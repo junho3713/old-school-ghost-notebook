@@ -1,0 +1,14 @@
+{
+  "name": "old-school-ghost-notebook",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node build.cjs",
+    "start": "node build.cjs && node server.cjs",
+    "test": "node --test",
+    "test:quick": "node --test test/verify-investigation.cjs test/verify-rules.cjs test/verify-quiet-preview.cjs"
+  }
+}

@@ -1,0 +1,22 @@
+param([string]$DestinationPath)
+$ErrorActionPreference = 'Stop'
+& node (Join-Path $PSScriptRoot 'build.cjs')
+if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
+
+$sourceFiles = @(
+    'index.html', 'server.cjs', 'world.js', 'rules.js', 'render.yaml', 'README.md',
+    'page.html', 'style.css', 'render.js', 'client.js', 'score-timing.js', 'music.js', 'elise.mp3',
+    'theme.js', 'game-theme.mp3', 'school-props.js', 'school-props.blend', 'make-school-props.py', 'make_notebook.py',
+    'make_washroom.py', 'washroom-fittings.blend', 'wash-entry.js', 'washroom-audio.js', 'mystery.js', 'mystery-art.js', 'build.cjs', 'package.ps1'
+) | ForEach-Object { Join-Path $PSScriptRoot $_ }
+if (-not $DestinationPath) {
+    $parentDir = Split-Path -Parent $PSScriptRoot
+    $workspaceOutputs = Join-Path (Split-Path -Parent $parentDir) 'outputs'
+    if ((Split-Path -Leaf $parentDir) -eq 'work' -and (Test-Path -LiteralPath $workspaceOutputs -PathType Container)) {
+        $DestinationPath = Join-Path $workspaceOutputs 'old-school-coop.zip'
+    } else {
+        $DestinationPath = Join-Path $PSScriptRoot 'old-school-coop.zip'
+    }
+}
+Compress-Archive -LiteralPath $sourceFiles -DestinationPath $DestinationPath -CompressionLevel Optimal -Force
+Write-Output $DestinationPath

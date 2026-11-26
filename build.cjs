@@ -1,0 +1,39 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+
+const source = __dirname;
+const parts = {
+  STYLE: 'style.css',
+  ENTRY: 'wash-entry.js',
+  WORLD: 'world.js',
+  SCORE_TIMING: 'score-timing.js',
+  RULES: 'rules.js',
+  PROPS: 'school-props.js',
+  MYSTERY_ART: 'mystery-art.js',
+  RENDER: 'render.js',
+  MUSIC: 'music.js',
+  THEME: 'theme.js',
+  MYSTERY: 'mystery.js',
+  WASHROOM_AUDIO: 'washroom-audio.js',
+  CLIENT: 'client.js'
+};
+let page = fs.readFileSync(path.join(source, 'page.html'), 'utf8');
+for (const [name, filename] of Object.entries(parts)) {
+  const marker = '/* INSERT_' + name + ' */';
+  if (page.split(marker).length !== 2) throw new Error('Expected one marker: ' + marker);
+  const content = fs.readFileSync(path.join(source, filename), 'utf8');
+  const endTag = name === 'STYLE' ? /<\/style\b/i : /<\/script\b/i;
+  if (endTag.test(content)) throw new Error('Unexpected HTML end tag in ' + filename);
+  page = page.replace(marker, () => content);
+}
+for (const [marker,filename] of [['@@ELISE_BASE64@@','elise.mp3'],['@@THEME_BASE64@@','game-theme.mp3']]) {
+  if (page.split(marker).length !== 2) throw new Error('Expected one audio marker for '+filename);
+  page = page.replace(marker,fs.readFileSync(path.join(source,filename)).toString('base64'));
+}
+fs.writeFileSync(path.join(source, 'index.html'), page, 'utf8');
+const workspaceOutputs = path.resolve(source, '..', '..', 'outputs');
+if (path.basename(path.dirname(source)) === 'work' && fs.existsSync(workspaceOutputs)) {
+  fs.writeFileSync(path.join(workspaceOutputs, 'old-school-3d.html'), page, 'utf8');
+}
+console.log('Built index.html (' + Buffer.byteLength(page) + ' bytes)');

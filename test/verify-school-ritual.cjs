@@ -1,0 +1,181 @@
+const assert=require('node:assert/strict');
+const w=require('../world.js');
+const r=require('../rules.js');
+let now=1000;
+const cell=.35,nx=Math.ceil(w.width/cell),nz=Math.ceil(w.depth/cell),layer=nx*nz;
+function key(q){return (q.floor-1)*layer+Math.floor(q.z/cell)*nx+Math.floor(q.x/cell);}
+function point(k){return {floor:1+Math.floor(k/layer),x:(k%nx+.5)*cell,z:(Math.floor((k%layer)/nx)+.5)*cell};}
+const edges=[new Map(),new Map()];
+function neighbours(k,unlocked){
+  const cache=edges[Number(unlocked)];
+  if(cache.has(k))return cache.get(k);
+  const cur=point(k),out=[];
+  for(const [dx,dz] of [[cell,0],[-cell,0],[0,cell],[0,-cell]]){
+    const end=w.move(cur.floor,cur.x,cur.z,dx,dz,unlocked);
+    if(Math.hypot(end.x-cur.x-dx,end.z-cur.z-dz)<.001)out.push(key(end));
+  }
+  cache.set(k,out);return out;
+}
+function route(p,dest,unlocked){
+  const start=key(p),goal=key(dest),seen=new Map([[start,null]]),open=[start];
+  for(let i=0;i<open.length;i++){
+    const k=open[i];
+    if(k===goal){
+      const result=[];
+      for(let a=k;a!==start;a=seen.get(a))result.unshift(point(a));
+      if(result.length)result.unshift(point(start));
+      result.push(dest);return result;
+    }
+    for(const n of neighbours(k,unlocked))if(!seen.has(n)){seen.set(n,k);open.push(n);}
+  }
+  throw Error('No walkable route from '+JSON.stringify(p)+' to '+JSON.stringify(dest));
+}
+function go(s,id,destination){
+  const p=s.players[id],dest=typeof destination==='string'?w.spots[destination]:destination;
+  for(const waypoint of route(p,dest,s.eastOpen)){
+    now+=76;
+    const result=r.step(s,id,{...p,...waypoint,yaw:dest.yaw??p.yaw},'',now);
+    assert(!result.teleport,'Rejected waypoint '+JSON.stringify(waypoint)+' at '+JSON.stringify(p)+' for '+destination);
+  }
+  if(dest.targetX!==undefined || dest===s.bookDrop){
+    const target=destination==='mannequin'?{...dest,targetX:s.science.x,targetZ:s.science.z}:dest;
+    r.step(s,id,{...p,...face(p,target)},'',now+=20);
+  }
+}
+const heights={book:.56,piano:.94,metronome:1.05,mannequin:1.25,heart:.99,cloth:.91,exit:1.2,rescue:1.10,east2:.67,musicDoor:.96,musicRearDoor:.96};
+function face(p,dest){
+  const dx=(dest.targetX ?? dest.x)-p.x,dz=(dest.targetZ ?? dest.z)-p.z;
+  const y=dest.targetY ?? heights[dest.id] ?? .10;
+  return {yaw:Math.atan2(dx,dz),pitch:Math.max(-1.25,Math.atan2(y-1.59,Math.hypot(dx,dz)))};
+}
+function act(s,id,action='use'){return r.step(s,id,null,action,now+=45);}
+function use(s,id,landmark){go(s,id,landmark);assert.equal(r.context(s,id).target,landmark);return act(s,id);}
+function perform(s,id){for(const n of s.music.pattern) act(s,id,'note:'+n);assert.equal(s.music.progress,3);act(s,id);assert(s.music.sealed);}
+function collectEvidence(s,id,goTo,useAt,press,advance){
+  const p=s.players[id];
+  p.lamp=true;
+  useAt(s,id,'deskMemo');assert(s.mystery.deskRead);
+  useAt(s,id,'broadcastLog');assert(s.mystery.broadcastRead);
+  goTo(s,id,'washKnock');p.lamp=false;
+  for(let i=0;i<3;i++){advance(480);press(s,id);}
+  assert(s.mystery.responseAt>0);
+  r.tick(s,advance(2600));assert(s.mystery.keyRevealed);
+  p.lamp=true;
+  useAt(s,id,'stallKey');useAt(s,id,'heartCabinet');useAt(s,id,'heartCabinet');
+  useAt(s,id,s.mystery.ragSpot);
+}
+function recordMelody(s,id,useAt){
+  useAt(s,id,'chalkCode');useAt(s,id,'tap:1');useAt(s,id,'mirrorCode');
+  assert.deepEqual([...s.mystery.chalkNotes,s.mystery.mirrorNote],s.music.pattern);
+}
+function sealFirstDay(s){
+  assert.equal(s.day,1);assert.equal(s.music.pattern.length,0);
+  collectEvidence(s,'p1',go,use,act,delta=>now+=delta);
+  if(s.mode==='coop')go(s,'p2','mannequin');
+  go(s,'p1','mannequin');
+  if(s.mode==='solo')act(s,'p1');
+  act(s,'p1');assert.equal(s.science.installed,true);
+  const before=structuredClone(s.players);
+  const result=act(s,'p1');
+  assert(result.teleport);
+  assert.equal(s.day,2);
+  assert(s.science.sealed && !s.music.startedAt && !s.music.sealed && s.music.pattern.length===3);
+  for(const [id,old] of Object.entries(before)){
+    const p=s.players[id];
+    assert.equal(p.floor,1);assert.equal(w.roomAt(1,p.x,p.z).id,'entrance');
+    assert(!p.trapped);assert.equal(p.warp,old.warp+1);
+    const entrance=structuredClone(p);
+    assert(r.step(s,id,old,'use',now+=45).teleport);
+    assert.deepEqual(p,entrance);
+  }
+  assert.equal(s.phase,'active');
+}
+module.exports={route,face,collectEvidence,recordMelody};
+if(require.main===module){
+for(const mode of ['solo','coop']){
+  const s=r.create(mode,now);
+  if(mode==='coop') r.addPlayer(s,now);
+  use(s,'p1','book');
+  assert.equal(s.practice,false);assert.match(r.notes(s,'p1'),/첫째 밤/);assert.doesNotMatch(r.notes(s,'p1'),/피아노|엘리제/);
+  const p=s.players.p1;
+  assert(r.step(s,'p1',{...p,floor:2},'',now+=50).teleport,'flat-ground floor jump');
+  go(s,'p1','musicDoor');assert.equal(p.floor,2);assert.equal(p.warp,0);assert.equal(s.music.startedAt,0);
+  assert.equal(r.context(s,'p1').target,null);act(s,'p1');assert(!s.music.startedAt);
+  use(s,'p1','exit');assert.equal(s.phase,'active');
+  sealFirstDay(s);assert.equal(s.book,'p1');assert.match(r.notes(s,'p1'),/둘째 밤/);
+  assert.match(r.notes(s,'p1'),/첫째 밤의 기록/);assert.match(r.notes(s,'p1'),/□.*□.*□/);
+  go(s,'p1','heart');assert.equal(r.context(s,'p1').target,null);recordMelody(s,'p1',use);use(s,'p1','musicDoor');
+  assert(s.music.hushUntil>s.music.startedAt && s.music.round===1);
+  if(mode==='coop'){
+    // P2 guards the doorway from the gallery, away from the instrument.
+    go(s,'p2','musicDoor');
+    const guard=s.players.p2, shade=s.music.shadow;
+    r.step(s,'p2',{...guard,yaw:Math.atan2(shade.x-guard.x,shade.z-guard.z)},'',now+=1000);
+    assert.equal(s.music.guardBy,'p2');
+  }else use(s,'p1','metronome');
+  go(s,'p1','piano');perform(s,'p1');
+  if(mode==='coop'){use(s,'p1','exit');assert.equal(s.phase,'active');go(s,'p2','exit');}
+  use(s,'p1','exit');assert.equal(s.phase,'won');
+  const retry=r.step(s,'p1',null,'restart',now+=50);
+  assert(retry.teleport);assert.equal(s.day,1);assert.equal(s.music.pattern.length,0);
+  console.log(mode,'day-scoped E targets and notebook, science, party warp to entrance, stale inputs, music, return, regroup and restart passed');
+}
+const practice=r.createMusicPractice(now);
+assert.equal(r.context(practice,'p1').target,'musicDoor');
+act(practice,'p1');use(practice,'p1','metronome');go(practice,'p1','piano');
+const wrong=r.pitches.find(n=>n!==practice.music.pattern[0]);
+act(practice,'p1','note:'+wrong);assert(practice.players.p1.trapped);assert(!practice.book);
+for(let i=0;i<3;i++)act(practice,'p1','knock');
+assert(!practice.players.p1.trapped);console.log('wrong note, dropped notebook and escape passed');
+const rehearsal=r.createMusicPractice(now);
+act(rehearsal,'p1');use(rehearsal,'p1','metronome');go(rehearsal,'p1','piano');perform(rehearsal,'p1');
+assert.equal(rehearsal.phase,'won');act(rehearsal,'p1','restart');
+assert(rehearsal.practice && rehearsal.day===2 && !rehearsal.music.sealed && rehearsal.phase==='active');
+const dropped=r.create('solo',now);
+use(dropped,'p1','book');go(dropped,'p1','mannequin');
+const captive=dropped.players.p1;
+r.step(dropped,'p1',{...captive,lamp:false,yaw:captive.yaw+Math.PI},'',now+=100);r.tick(dropped,now+=23000);
+assert(captive.trapped && !dropped.book && dropped.bookDrop.floor===2);
+for(let i=0;i<3;i++)act(dropped,'p1','knock');
+sealFirstDay(dropped);assert.equal(dropped.book,null);assert.deepEqual(dropped.bookDrop,w.spots.book);
+use(dropped,'p1','book');assert.match(r.notes(dropped,'p1'),/분필/);
+console.log('Practice win and practice restart; dropped book returns to entrance on the second day and opens the new page.');
+const clock=r.createMusicPractice(now);
+act(clock,'p1');
+for(let round=1;round<=4;round++){
+  assert.equal(clock.music.round,round);now=clock.music.due;r.tick(clock,now);
+}
+assert(clock.players.p1.trapped);assert(!clock.music.startedAt);console.log('fourth deadline passed');
+const pair=r.create('coop',now);r.addPlayer(pair,now);
+use(pair,'p1','book');sealFirstDay(pair);recordMelody(pair,'p1',use);go(pair,'p1','musicRearDoor');go(pair,'p2','metronome');
+act(pair,'p1');act(pair,'p2');assert.equal(pair.music.steadyBy,'p2');
+go(pair,'p1','piano');
+act(pair,'p1','note:'+r.pitches.find(n=>n!==pair.music.pattern[0]));
+assert(pair.players.p1.trapped);assert.equal(pair.bookDrop.floor,2);
+go(pair,'p2','rescue');act(pair,'p2');assert(!pair.players.p1.trapped);assert.equal(pair.players.p1.warp,3);
+go(pair,'p1',pair.bookDrop);act(pair,'p1');assert.equal(pair.book,'p1');
+use(pair,'p1','musicDoor');use(pair,'p2','metronome');go(pair,'p1','piano');perform(pair,'p1');
+console.log('co-op rear handle, metronome, capture, partner rescue, recover notebook, retry passed');
+use(pair,'p1','east2');assert(pair.eastOpen);
+const east=w.stairs.find(s=>s.id==='east'),[lower,upper]=east.flights;
+const lowerX=(lower.x1+lower.x2)/2,upperX=(upper.x1+upper.x2)/2;
+const halfZ=(east.landing.z1+east.landing.z2)/2;
+go(pair,'p1',{floor:2,x:upperX,z:upper.z2+.42});
+let previous=Infinity,changes=0;
+for(const [x,z] of [[upperX,halfZ],[lowerX,halfZ],[lowerX,lower.z2+.42]]){
+  for(let i=0;i<100;i++){
+    const p=pair.players.p1,oldFloor=p.floor,dx=x-p.x,dz=z-p.z;
+    const length=Math.hypot(dx,dz);
+    if(length<.00001)break;
+    const scale=Math.min(1,.095/length),v=w.move(p.floor,p.x,p.z,dx*scale,dz*scale,true);
+    assert(Math.hypot(v.x-p.x,v.z-p.z)>.000001,'Shortcut blocked');
+    assert(!r.step(pair,'p1',{...p,...v},'',now+=30).teleport);
+    if(oldFloor!==p.floor)changes++;
+    const height=(p.floor-1)*w.floorHeight+w.relativeHeight(p.floor,p.x,p.z);
+    assert(height<=previous+.00001);previous=height;
+  }
+  assert(Math.hypot(pair.players.p1.x-x,pair.players.p1.z-z)<.00001);
+}
+assert.equal(pair.players.p1.floor,1);assert.equal(changes,1);
+console.log('walkable east shortcut, both flights and half-landing, continuously descending, one floor transition passed');
+}

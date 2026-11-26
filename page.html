@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101614"><title>구교사 괴담 수첩</title><style>/* INSERT_STYLE */</style></head>
+<body>
+<canvas id="scene" aria-label="손전등으로 살피는 구교사 3D 공간" tabindex="-1"></canvas><div class="vignette"></div>
+<header><div class="brand"><i class="bookmark"></i><span>구교사 괴담 수첩</span></div><div class="settings"><button id="audio" disabled>음향</button><button id="quality">화질 기본</button><button id="pause" hidden>메뉴</button></div></header>
+<main id="home" class="home">
+  <div class="homeInner"><p class="eyebrow"><b></b> 1인칭 협동 공포</p><h1>구교사<br><span>괴담 수첩</span></h1><p class="intro">첫날 밤, 과학실에서 플라스틱이 바닥을 끄는 소리가 났다.<br>둘째 날엔 아무도 없는 음악실에서 피아노가 울렸다.</p><div class="entry"><button id="solo" class="primary">혼자 탐사</button><button id="party" class="secondary">2인 협동</button></div><button class="maplink" id="previewMap"><span class="mapIcon" aria-hidden="true">▦</span> 교사 배치도</button></div>
+  <div class="photoCaption"><i></i><span id="titleLoc">구교사 · 야간</span></div>
+</main>
+<div id="hud" hidden>
+  <aside class="mission"><div class="missionLine"><small id="chapter"></small><div class="track"><i id="seal1"></i><i id="seal2"></i><span id="sealed">봉인 0 / 2</span></div></div><p id="objective"></p><p id="musicCue" hidden></p><p id="partner"></p></aside>
+  <div id="dayNotice" role="status" hidden><small id="dayLead"></small><strong id="dayTitle"></strong></div>
+  <div id="aim"></div><div class="interact"><button id="use"><kbd>E</kbd> <span></span></button></div>
+  <div class="bottomControls"><div class="keys desktopOnly"><span><kbd>WASD</kbd> 이동</span><span>마우스 시점</span><span><kbd>F</kbd> 손전등</span></div><div class="hudButtons"><button id="lightBtn">손전등</button><button id="mapBtn"><kbd>M</kbd> 배치도</button><button id="bookBtn"><kbd>N</kbd> 수첩</button></div></div>
+  <div class="touchPad"><button data-key="KeyW" aria-label="앞으로">▲</button><div><button data-key="KeyA" aria-label="왼쪽">◀</button><button data-key="KeyS" aria-label="뒤로">▼</button><button data-key="KeyD" aria-label="오른쪽">▶</button></div></div>
+</div>
+<div id="overlay" hidden><section id="dialog" role="dialog" aria-modal="true" tabindex="-1"></section></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="hardError" hidden role="alert"></div>
+<audio id="schoolPiano" muted preload="none" src="data:audio/mpeg;base64,@@ELISE_BASE64@@"></audio>
+<audio id="schoolTheme" muted preload="none" src="data:audio/mpeg;base64,@@THEME_BASE64@@"></audio>
+<script>/* INSERT_ENTRY */</script><script>/* INSERT_WORLD */</script><script>/* INSERT_SCORE_TIMING */</script><script>/* INSERT_MYSTERY */</script><script>/* INSERT_RULES */</script><script>/* INSERT_PROPS */</script><script>/* INSERT_MYSTERY_ART */</script><script>/* INSERT_RENDER */</script><script>/* INSERT_MUSIC */</script><script>/* INSERT_THEME */</script><script>/* INSERT_WASHROOM_AUDIO */</script><script>/* INSERT_CLIENT */</script></body></html>

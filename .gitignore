@@ -1,0 +1,11 @@
+/index.html
+/old-school-coop.zip
+/node_modules/
+.env
+.env.*
+__pycache__/
+*.pyc
+*.blend[0-9]
+*.log
+Thumbs.db
+.DS_Store
