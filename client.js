@@ -360,8 +360,10 @@
     if(panel!=='piano'||!$('pianoInfo'))return;
     const m=game.music;
     const support=m.steadyBy?'박자가 일정하다':m.guardBy?'문틈의 그림자가 멎었다':'건반이 작게 떨린다';
-    setText($('pianoInfo'),'연주 '+m.round+' / 4　·　건반 '+m.progress+' / 3　·　'+support);
-    $('affix').disabled=m.progress!==3;
+    const missing=MYSTERY.missingSeal(game);
+    const status=m.progress===3?(missing||'두 조각의 먹선이 이어졌다.'):support;
+    setText($('pianoInfo'),'연주 '+m.round+' / 4　·　건반 '+m.progress+' / 3　·　'+status);
+    $('affix').disabled=m.progress!==3 || Boolean(missing);
     for(const b of dlg.querySelectorAll('[data-note]'))b.disabled=m.progress===3;
   }
   function keyNote(n){
@@ -373,12 +375,21 @@
   }
   function journalText(){
     setText($('journalText'),RULES.notes(game,seat));
+    const {sealLeft,sealRight}=game.mystery;
+    const rubbing=$('sealRubbing');
+    rubbing.hidden=game.day!==2 || game.book!==seat || !(sealLeft || sealRight);
+    if(!rubbing.hidden){
+      $('leftScrap').hidden=!sealLeft;
+      $('rightScrap').hidden=!sealRight;
+      rubbing.setAttribute('aria-label',sealLeft && sealRight?'양쪽 조각의 붉은 인장이 이어진 부적':sealLeft?'부적의 왼쪽 절반':'부적의 오른쪽 절반');
+    }
     $('giveBook').hidden=game.mode==='solo' || game.book!==seat;
   }
   function journal(read=true) {
     if(!game)return;
     if(read)command('read');
-    modal('journal','괴담 수첩','<div class="noteBody" id="journalText" aria-live="polite"></div><div class="row"><button id="giveBook" data-do="give">곁의 동료에게 건네기</button></div>','notebook');
+    const scraps='<div id="sealRubbing" class="sealRubbing" role="img" hidden><i id="leftScrap" aria-hidden="true"></i><i id="rightScrap" aria-hidden="true"></i></div>';
+    modal('journal','괴담 수첩',scraps+'<div class="noteBody" id="journalText" aria-live="polite"></div><div class="row"><button id="giveBook" data-do="give">곁의 동료에게 건네기</button></div>','notebook');
     journalText();
   }
   function pause(){

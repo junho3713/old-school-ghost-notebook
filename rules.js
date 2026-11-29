@@ -71,7 +71,8 @@
     p.floor=door.floor;p.pitch=-.20;
     p.yaw=Math.atan2(Math.sin(pullYaw)+Math.sin(pianoYaw),Math.cos(pullYaw)+Math.cos(pianoYaw));
     s.book='p1';s.bookDrop=null;
-    Object.assign(s.mystery,{bookFound:true,chalkNotes:s.music.pattern.slice(0,2),mirrorNote:s.music.pattern[2]});
+    Object.assign(s.mystery,{bookFound:true,chalkNotes:s.music.pattern.slice(0,2),mirrorNote:s.music.pattern[2],
+      sealLeft:true,sealRight:true});
     addLog(s,'음악실 문틈에서 낡은 피아노 소리가 새어 나온다.');
     return s;
   }
@@ -152,7 +153,8 @@
     const forward=Math.sin(p.yaw)*dx+Math.cos(p.yaw)*dz;
     if(horizontal>.22 && forward<0)return -Infinity;
     const alignment=(forward*Math.cos(p.pitch)+dy*Math.sin(p.pitch))/Math.max(.001,distance);
-    const isClue=['deskMemo','broadcastLog','chalkCode','mirrorCode','stallKey','heartCabinet'].includes(key)||key.startsWith('rag');
+    const isClue=['deskMemo','broadcastLog','chalkCode','mirrorCode','stallKey','heartCabinet'].includes(key)
+      || key.startsWith('rag') || Boolean(mystery().finds[key]);
     const angle=key.startsWith('plug:') ? .977 : (fixture || lightSwitch || isClue) ? .93 : .77;
     if(alignment<angle || blockedReach(w.floors[p.floor],p,{x,y,z},eyeY,key,s.washroom,s.tickAt))return -Infinity;
     // Prefer the subject nearest the reticle when the player can reach two objects.
@@ -336,9 +338,9 @@
     const labels={musicDoor:handleLabel,musicRearDoor:handleLabel,east2:'비상계단 빗장 풀기',washKnock:'마지막 칸에 노크하기',
       rescue:'동료 구출하기',
       exit:(s.science.sealed && s.music.sealed)?'현관문 열고 탈출하기':'현관 봉인 확인',
-      mannequin:s.science.sealed?'봉인된 모형 살펴보기':s.mode==='solo' && !s.science.stand?'손전등 받침대 설치':!s.science.installed?(s.items.heart?'심장 모형 끼우기':'빈 가슴 살피기'):(s.items.cloth?'하얀 천 덮어 봉인하기':'인체모형 살피기'),
+      mannequin:s.science.sealed?'봉인된 모형 살펴보기':s.mode==='solo' && !s.science.stand?'손전등 받침대 설치':!s.science.installed?(s.items.heart && s.mystery.chestPin && s.mystery.stubDriver?'심장 모형 끼워 고정하기':'빈 가슴 살피기'):(s.items.cloth?'하얀 천 덮어 봉인하기':'인체모형 살피기'),
       metronome:s.music.sealed?'멈춘 메트로놈 살펴보기':s.music.steadyBy===id?'메트로놈 놓기':s.mode==='solo'?'메트로놈 추 고정하기':'메트로놈 박자 붙잡기',
-      piano:s.music.sealed?'봉인된 피아노 살펴보기':s.music.progress===3?'피아노 뚜껑에 부적 붙이기':'피아노 건반 살펴보기'};
+      piano:s.music.sealed?'봉인된 피아노 살펴보기':s.music.progress===3?(mystery().missingSeal(s)?'뚜껑의 도장 자국 살피기':'피아노 뚜껑에 부적 붙이기'):'피아노 건반 살펴보기'};
     return result(key,labels[key] || '',key==='piano' && !s.music.sealed && s.music.progress<3 && s.music.startedAt?'piano':'use');
   }
   function objective(s,id) {
@@ -359,17 +361,24 @@
         '종이 한가운데가 길게 찢겼다. 남은 말은 ‘시선’과 ‘빈 가슴’뿐이다.'];
       if(clues.deskRead)entries.push('','책상 틈에서 꺼낸 당번 쪽지',
         '「셋째 칸 앞에서는 전등도 손전등도 꺼. 세 번 두드리고 대답이 끝날 때까지 꼼짝 마.」',
-        '그 아래, 다른 아이의 글씨가 이어진다. 「흰 천은 화장실에 두고 왔어. 오늘은 내가 청소 당번이니까.」');
+        '그 아래, 다른 아이의 글씨가 이어진다. 「흰 천은 화장실에 두고 왔어. 오늘은 내가 청소 당번이니까.」',
+        '뒷면엔 청소하다 주운 물건이 적혀 있다. 「가슴에서 빠진 놋쇠 핀은 표본장 앞 실험대에. 짧은 드라이버는 이젤 고치는 애가 빌려 감.」');
       if(clues.broadcastRead)entries.push('','숙직 일지의 먹지 자국',
         '「흰 커튼과 약 냄새. 가슴에서 빠진 모형은 그 방의 철제 장에 넣고 잠갔다. 여분 열쇠는 마지막 칸에서 돌려받을 것.」',
-        '여백에 순서가 그려져 있다. 시선을 붙든 모형, 빈 가슴에 들어가는 심장, 그 위를 덮는 천.');
+        '여백에 순서가 그려져 있다. 시선을 붙든 모형, 일자 홈의 핀으로 고정한 심장, 그 위를 덮는 천.');
+      if(clues.chestPin)entries.push('','황동 고정핀','홈에 눌린 물감이 말라붙어 있다. 짧은 일자드라이버가 맞겠다.');
+      if(clues.stubDriver)entries.push('','짧은 일자드라이버','손잡이에 감긴 테이프에 「표본실에서 빌림」이라고 쓰여 있다.');
       if(clues.keyTaken)entries.push('','뒤표지에 03호 열쇠의 녹 자국이 묻었다.');
       return entries.join('\n');
     }
     const chalk=clues.chalkNotes||[],last=clues.mirrorNote||'';
     const entries=['둘째 밤','악보를 떼어 낸 자리에 분필 가루가 묻어 있다. 끝 음이 있던 자리에는 손가락으로 김을 훔친 자국.',
       '「……물이 흐르는 동안만.」 그 아래로는 잉크가 번졌다.','',
-      '찢긴 악보　'+[chalk[0]||'□',chalk[1]||'□',last||'□'].join('　·　')];
+      '찢긴 악보　'+[chalk[0]||'□',chalk[1]||'□',last||'□'].join('　·　'),'',
+      '악보 뒷장에 붙은 쪽지','「찢어진 도장은 둘이 나눠 가졌다. 한 장은 주인 없는 교실 창가의 맨 끝 책상. 다른 한 장은 당직 선생님이 마지막 방송을 내보낸 자리.」',
+      '「음이 끊겨도 네 번째 연주가 끝날 시각은 바뀌지 않아. 그 전에 두 조각을 뚜껑에 붙여.」'];
+    if(clues.sealLeft)entries.push('','왼쪽 부적 조각','찢긴 가장자리까지 붉은 도장의 반원이 이어진다.');
+    if(clues.sealRight)entries.push('','오른쪽 부적 조각','뒤에 눌린 방송 날짜가 악보에 적힌 날짜와 같다.');
     if(chalk.length)entries.push('','칠판에서 옮긴 두 음　'+chalk.join(' · '),
       '「네 번째 연주가 끝나기 전에. 박자를 붙들면 건반 앞에 설 시간이 생긴다.」',
       '셋째 음 자리에 덧쓴 말이 있다. 「천장 불빛에선 사라지고, 손에 든 빛에선 떠오른다.」');
@@ -379,6 +388,7 @@
       entries.push('','앞장에서 접어 둔 첫째 밤의 기록');
       if(clues.deskRead)entries.push('당번 쪽지. 불을 모두 끄고 셋째 칸을 세 번 두드린 뒤, 답이 끝날 때까지 움직이지 않는다.');
       if(clues.broadcastRead)entries.push('숙직 일지. 흰 커튼과 약 냄새가 나는 방의 잠긴 보관함에 심장을 두었다.');
+      if(clues.chestPin && clues.stubDriver)entries.push('모형의 가슴을 닫을 때 쓴 황동 고정핀과 일자드라이버의 자국이 종이에 남았다.');
     }
     return entries.join('\n');
   }
@@ -401,7 +411,7 @@
       if(key!=='piano' || m.sealed || !m.startedAt) return '음악실 문고리를 잡고 피아노 앞에 서세요.';
       if(s.mystery.chalkNotes.length!==2 || !s.mystery.mirrorNote)return '찢긴 악보에 아직 빈칸이 남아 있다.';
       if(now<m.hushUntil) return '주변이 고요하다. 첫 연주를 기다리세요.';
-      if(m.progress>=3) return '피아노 뚜껑에 부적을 붙이세요.';
+      if(m.progress>=3) return mystery().missingSeal(s) || '피아노 뚜껑에 부적을 붙이세요.';
       if(!supportsPianist(m,id)) return s.mode==='solo'?'메트로놈의 추를 먼저 고정하세요.':'동료가 메트로놈을 잡거나 문틈의 검은 형체를 비춰야 한다.';
       const note=action.slice(5);
       if(!pitches.includes(note)) return '';
@@ -409,12 +419,18 @@
         capture(s,p,now); resetMusic(s); return '틀린 음. 뒤에서 누군가 손목을 잡았다.';
       }
       m.progress++;
-      if(m.progress===3) {m.shadow=null;m.guardBy=null;return '연주가 멎었다. 부적을 붙이세요.';}
+      if(m.progress===3) {
+        m.shadow=null;m.guardBy=null;
+        return '연주가 멎었다. '+(mystery().missingSeal(s) || '부적을 붙이세요.');
+      }
       return note+' … ('+m.progress+'/3)';
     }
     if(action!=='use') return '';
     const discovery=mystery().use(s,p,key,now);
-    if(discovery!==undefined)return discovery;
+    if(discovery!==undefined){
+      if(discovery && mystery().finds[key] && s.mystery[key])addLog(s,discovery);
+      return discovery;
+    }
     if(key && /^(tap|plug|stall):[12]$/.test(key)){
       const [type,n]=key.split(':'),i=Number(n)-1,state=s.washroom;
       if(type==='stall'){
@@ -448,7 +464,9 @@
         if(s.mode==='coop' && (!other || !looking(s,other))) return '동료가 손전등을 켜고 모형을 지켜봐야 한다.';
         if(!g.installed) {
           if(!s.items.heart) return '가슴의 빈 홈에 뭔가 끼웠던 자국이 있다.';
-          g.installed=true;return '심장이 맞물렸다. 이제 흰 천을 덮으세요.';
+          if(!s.mystery.chestPin)return '심장이 홈에서 미끄러진다. 표본 번호가 새겨진 황동 고정핀이 빠져 있다.';
+          if(!s.mystery.stubDriver)return '핀 머리에 일자 홈이 있다. 짧은 드라이버가 있어야 가슴 안에서 돌릴 수 있다.';
+          g.installed=true;return '일자드라이버로 황동 핀을 돌리자 심장이 맞물렸다. 이제 흰 천을 덮으세요.';
         }
         if(!s.items.cloth) return '모형의 어깨에 흰 실밥이 걸려 있다.';
         return returnForSecondDay(s,now);
@@ -456,13 +474,16 @@
         if(!m.startedAt || m.sealed) return '메트로놈이 고요하다. 음악실 문고리를 살펴보세요.';
         if(m.steadyBy===id) {m.steadyBy=null;return '메트로놈을 놓았다.';}
         m.steadyBy=s.mode==='solo'?'stand':id; return '메트로놈의 박자를 붙잡았다.';
-      case 'piano':
+      case 'piano':{
         if(m.sealed) return '낡은 피아노가 잠들었다.';
         if(!m.startedAt) return '먼저 음악실 문고리를 잡으세요.';
         if(m.progress!==3) return '수첩에 적힌 세 음을 연주하세요.';
+        const missing=mystery().missingSeal(s);
+        if(missing)return missing;
         m.sealed=true;m.due=0;m.steadyBy=null;m.guardBy=null;m.shadow=null;
         if(s.practice)s.phase='won';
         addLog(s,'피아노 뚜껑에 부적을 붙였다.');return s.practice?'음악실 봉인 연습 완료.':'음악실 봉인 완료. 1층 현관으로 돌아가세요.';
+      }
       case 'exit':
         if(!g.sealed || !m.sealed) return s.day===1?'아직 과학실의 봉인이 남아 있다.':'음악실을 봉인하면 현관문이 열린다.';
         if(other && (other.trapped || room(other)!==S('exit').room)) return '동료도 현관에 모여야 한다.';

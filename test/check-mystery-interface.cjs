@@ -17,7 +17,8 @@ function source(name){return fs.readFileSync(path.join(__dirname,'..',name+'.js'
 for(const name of ['wash-entry','world','score-timing','mystery','rules'])vm.runInContext(source(name),context);
 const harness=`globalThis.ui={
   enter(s,here,audio){game=s;camera={...here};audioCtx=audio;seat='p1';panel='';heardWash=false;},
-  hear(ms){soloClock=ms;washroomSound(ms);},hud,map:openMap,journal:()=>journal(false),refresh:journalText
+  hear(ms){soloClock=ms;washroomSound(ms);},hud,map:openMap,journal:()=>journal(false),refresh:journalText,
+  inspectPiano(){panel='piano';pianoStatus();}
 };`;
 vm.runInContext(source('client').replace("  window.addEventListener('resize',sceneSize);",harness+"\n  window.addEventListener('resize',sceneSize);"),context);
 const ui=context.ui,rules=context.RULES,world=context.WORLD,game=rules.create('solo',1000),clues=game.mystery;
@@ -36,6 +37,14 @@ game.book='p1';game.day=2;game.music.pattern=['라','미','솔'];ui.refresh();
 assert.match(element('journalText').textContent,/□　·　□　·　□/);
 clues.chalkNotes=['라','미'];ui.refresh();assert.match(element('journalText').textContent,/라　·　미　·　□/);
 clues.mirrorNote='솔';ui.refresh();assert.match(element('journalText').textContent,/라　·　미　·　솔/);
+assert(element('sealRubbing').hidden);
+clues.sealRight=true;ui.refresh();
+assert(!element('sealRubbing').hidden && element('leftScrap').hidden && !element('rightScrap').hidden);
+game.book='p2';ui.refresh();assert(element('sealRubbing').hidden);
+game.book='p1';game.music.progress=3;ui.inspectPiano();
+assert(element('affix').disabled && element('pianoInfo').textContent.includes('왼쪽'));
+clues.sealLeft=true;ui.inspectPiano();assert(!element('affix').disabled);
+ui.journal();assert(!element('leftScrap').hidden && !element('rightScrap').hidden);
 const pos=world.spots.washKnock;
 const audio={state:'running',currentTime:0,destination:{},createOscillator:()=>({
   frequency:{},connect:noop,disconnect:noop,stop:noop,start(){notes.push(this.frequency.value);}

@@ -30,3 +30,39 @@
 .missionLine .track i{width:14px}
 .maplayout.floorPlan{grid-template-columns:minmax(0,1fr)}
 .notebook .row:has(button[hidden]){display:none}
+.sealRubbing {
+  float: right;
+  position: relative;
+  width: 82px;
+  height: 106px;
+  margin: 3px 6px 10px 18px;
+  transform: rotate(4deg);
+  filter: drop-shadow(1px 2px 1px #3b301d55);
+}
+.sealRubbing i {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  color: #8a392e;
+  background: repeating-linear-gradient(173deg, transparent 0 7px, #85672a12 8px 9px),
+    linear-gradient(98deg, #c4a668, #ebd9a2 53%, #d7bd83);
+}
+.sealRubbing i::after {
+  content: "封";
+  display: grid;
+  place-content: center;
+  width: 48px;
+  height: 57px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  font: 700 34px/1 var(--serif);
+}
+.sealRubbing i::before {
+  content: "";
+  position: absolute;
+  inset: 6%;
+  border: 1px solid #934334;
+}
+#leftScrap { clip-path: polygon(2% 2%, 48% 0, 53% 17%, 43% 34%, 51% 53%, 46% 70%, 54% 85%, 49% 99%, 0 96%); }
+#rightScrap { clip-path: polygon(49% 0, 100% 3%, 97% 97%, 50% 99%, 55% 85%, 47% 70%, 52% 53%, 44% 34%, 54% 17%); }

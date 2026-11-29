@@ -29,6 +29,62 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
     m.beam([-.07,.013,0],[-.096,.013,-.034],.004,'#797464',metal);
     m.box(-.111,.012,-.055,.077,.012,.045,'#985446',paint);
   });
+  // Eight-sided turned hardware. Each station defines a cross-section along local X.
+  function turned(m,stations,height,colors,material){
+    const ring=([x,ry,rz])=>Array.from({length:8},(_,i)=>{
+      const a=(i+.5)*Math.PI/4;return [x,height+ry*Math.cos(a),rz*Math.sin(a)];
+    });
+    const rings=stations.map(ring);
+    for(let i=0;i<8;i++){
+      const j=(i+1)%8,a=(i+1)*Math.PI/4;
+      const normal=[0,Math.cos(a),Math.sin(a)];
+      for(let k=1;k<rings.length;k++){
+        m.face([rings[k-1][i],rings[k-1][j],rings[k][j],rings[k][i]],normal,colors[i%colors.length],material);
+      }
+      const end=rings.length-1;
+      m.face([[stations[0][0],height,0],rings[0][j],rings[0][i]],[-1,0,0],colors[0],material);
+      m.face([[stations[end][0],height,0],rings[end][i],rings[end][j]],[1,0,0],colors[0],material);
+    }
+  }
+  const pin=build(m=>{
+    const brass=['#c9a35e','#b28b48','#d5ba7a'];
+    turned(m,[[-.102,.036,.036],[-.092,.043,.043],[-.065,.043,.043],[-.057,.022,.022],
+      [.081,.020,.020],[.089,.014,.014],[.099,.014,.014],[.105,.019,.019],[.139,.012,.012]],.0397,brass,metal);
+    // The screwdriver engages a dark slot across the broad brass head.
+    m.box(-.1028,.0397,0,.0018,.008,.060,'#50402e',paint);
+    for(let k=0;k<5;k++)m.box(-.089+k*.005,.0796,0,.002,.001,.020,'#85683e',metal);
+  });
+  const driver=build(m=>{
+    turned(m,[[-.143,.020,.022],[-.129,.039,.042],[-.089,.043,.045],[-.048,.041,.043],
+      [-.014,.027,.030],[-.006,.034,.034],[.005,.027,.028]],.0397,['#a84c34','#6b3028','#bc6542'],paint);
+    turned(m,[[.005,.022,.023],[.021,.020,.020],[.026,.009,.009],[.119,.009,.009],
+      [.131,.005,.015],[.158,.002,.016]],.0397,['#bcbdb0','#929d9b'],metal);
+  });
+  // Both pieces sample one ink impression, split along an irregular common tear.
+  const sealUV=signTexture('봉','tornSeal');
+  const seam=[.49,.56,.50,.54,.45,.48,.42,.53,.51,.55,.48];
+  function sealHalf(side){
+    return build(m=>{
+      function vertex(u,v){
+        const lift=.003+.014*Math.pow(Math.abs(u-.5)*2,4)*Math.pow(v,4);
+        return [(u-(side<0?.25:.75))*.32,lift,(v-.5)*.37];
+      }
+      const [left,top,right,bottom]=sealUV;
+      for(let i=1;i<seam.length;i++){
+        const a=(i-1)/(seam.length-1),b=i/(seam.length-1),edge=side<0?0:1;
+        const quad=[[edge,a],[seam[i-1],a],[seam[i],b],[edge,b]];
+        if(side>0)quad.reverse();
+        m.face(quad.map(([u,v])=>vertex(u,v)),[0,1,0],'#f5e7c9',-1,.04,
+          quad.map(([u,v])=>[left+u*(right-left),top+v*(bottom-top)]));
+      }
+    });
+  }
+  const finds=[
+    {id:'chestPin',day:1,mesh:pin,y:.910,yaw:-.50},
+    {id:'stubDriver',day:1,mesh:driver,y:.830,yaw:.44},
+    {id:'sealLeft',day:2,mesh:sealHalf(-1),y:.830,yaw:-.30},
+    {id:'sealRight',day:2,mesh:sealHalf(1),y:.830,yaw:.24}
+  ];
   const cabinet=world.floors[1].props.find(p=>p.type==='cabinet'&&p.room==='infirmary');
   const cab=build(m=>{
     const B=m.box,w=cabinet.w,d=cabinet.d;
@@ -58,6 +114,11 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
   function draw(camera,game,bind,now,heart,cloth){
     const floor=camera.floor;
     const mystery=game?.mystery,rise=(floor-1)*world.floorHeight;
+    for(const find of finds){
+      const spot=S[find.id];
+      if(mystery && game.day===find.day && spot.floor===floor && !mystery[find.id])
+        bind(find.mesh,spot.targetX,rise+find.y,spot.targetZ,find.yaw);
+    }
     if(floor===1){
       bind(memo,S.deskMemo.targetX,.834,S.deskMemo.targetZ,-.17);
       bind(log,S.broadcastLog.targetX,.832,S.broadcastLog.targetZ,.19);

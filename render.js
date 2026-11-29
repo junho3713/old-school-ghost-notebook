@@ -426,6 +426,21 @@ function createSchoolRenderer(canvas) {
       stroke([[14,91],[89,91]],'#968978',1.2);
       lc.restore();
     }
+    if(type==='tornSeal'){
+      lc.save();lc.translate(x,y);lc.scale(2.56,.8);
+      lc.fillStyle='#e3c68b';lc.fillRect(0,0,100,100);
+      lc.strokeStyle='#b29464';lc.lineWidth=.6;
+      for(let j=0;j<55;j++){
+        const px=(j*37)%98,py=(j*23)%97;
+        lc.beginPath();lc.moveTo(px,py);lc.lineTo(px+2,py-.4);lc.stroke();
+      }
+      lc.strokeStyle='#934334';lc.lineWidth=1.3;lc.strokeRect(6,6,88,88);
+      lc.lineWidth=2.1;
+      lc.beginPath();lc.arc(50,48,30,0,Math.PI*2);lc.stroke();
+      lc.fillStyle='#9d3529';lc.font='bold 46px Batang, serif';lc.fillText('封',50,50);
+      lc.beginPath();lc.moveTo(35,80);lc.lineTo(64,79);lc.stroke();
+      lc.restore();
+    }
     if(type==='fieldNote'){
       lc.fillStyle='#c9bd98';lc.fillRect(x,y,256,80);
       lc.fillStyle='#443e33';lc.font='bold 16px Malgun Gothic, sans-serif';

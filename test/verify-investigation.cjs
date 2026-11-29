@@ -11,12 +11,26 @@ function at(s,key,id='p1',standing,target){
 }
 function press(s,id='p1',action='use'){return R.step(s,id,null,action,time+=40);}
 function useAt(s,key,id='p1'){assert.equal(at(s,key,id),key);return press(s,id);}
+function collectPart(s,key,id,roomLighting){
+  const spot=W.spots[key], p=s.players[id], room=spot.room;
+  p.lamp=false;s.lights[room]=false;
+  assert.notEqual(at(s,key,id),key);press(s,id);assert.equal(s.mystery[key],false);
+  p.lamp=!roomLighting;s.lights[room]=roomLighting;
+  at(s,key,id);p.yaw+=Math.PI;
+  assert.notEqual(R.context(s,id).target,key);
+  press(s,id);assert.equal(s.mystery[key],false);
+  useAt(s,key,id);assert.equal(s.mystery[key],true);
+  assert.notEqual(at(s,key,id),key);
+  p.lamp=true;
+}
 function knocks(s){
   at(s,'washKnock');s.players.p1.lamp=false;
   for(let i=0;i<3;i++){time+=470;press(s);}
 }
 const pair=R.create('coop',time);R.addPlayer(pair,time);
 const m=pair.mystery;
+at(pair,'chestPin');press(pair);assert.equal(m.chestPin,false,'the notebook has not been found yet');
+assert.notEqual(at(pair,'sealLeft'),'sealLeft','a second-night part is inactive on the first night');
 useAt(pair,'deskMemo');assert(!m.deskRead);
 knocks(pair);R.tick(pair,time+=3000);assert(!m.keyRevealed && m.scareAt>0);
 useAt(pair,'book');
@@ -35,6 +49,12 @@ R.tick(pair,time+=15);assert(m.keyRevealed && !m.keyTaken);
 useAt(pair,'stallKey','p2');assert(m.keyTaken);
 useAt(pair,'heartCabinet','p2');assert(m.cabinetOpen && !pair.items.heart);
 useAt(pair,'heartCabinet','p1');assert(pair.items.heart);
+at(pair,'mannequin','p2');
+useAt(pair,'mannequin');assert(!pair.science.installed && pair.items.heart);
+collectPart(pair,'chestPin','p1',true);
+useAt(pair,'mannequin');assert(!pair.science.installed && pair.items.heart);
+collectPart(pair,'stubDriver','p2',false);
+at(pair,'mannequin','p2');useAt(pair,'mannequin');assert(pair.science.installed);
 for(const key of ['ragRack','ragStall1','ragStall2']){
   const s=R.create('solo',time);
   assert(['ragRack','ragStall1','ragStall2'].includes(s.mystery.ragSpot));
@@ -49,6 +69,8 @@ for(const key of ['ragRack','ragStall1','ragStall2']){
 // Simulate the new night's mystery state without skipping a gate in the playable solution test.
 const nightly=R.createMusicPractice(time);
 nightly.practice=false;nightly.mystery.mirrorNote='';nightly.mystery.chalkNotes=[];
+nightly.mystery.sealLeft=false;nightly.mystery.sealRight=false;
+assert.notEqual(at(nightly,'stubDriver'),'stubDriver');
 const secret=nightly.music.pattern;
 const masked=()=>M.view(nightly,'p1');
 assert.deepEqual(masked().music.pattern,[]);
@@ -70,5 +92,9 @@ assert.equal(masked().mystery.visibleMirror,secret[2]);assert.deepEqual(masked()
 useAt(nightly,'mirrorCode');assert.equal(nightly.mystery.mirrorNote,secret[2]);
 assert.deepEqual(masked().music.pattern,secret);at(nightly,'piano');
 for(const note of secret)press(nightly,'p1','note:'+note);
-assert.equal(nightly.music.progress,3);press(nightly);assert(nightly.music.sealed);
-console.log('Notebook and flashlight discovery, two recoverable knock failures, timed response, physical key and cabinet, all three rag placements, split melody privacy and the gated three-note ritual passed.');
+assert.equal(nightly.music.progress,3);press(nightly);assert(!nightly.music.sealed);
+collectPart(nightly,'sealRight','p1',false);
+useAt(nightly,'piano');assert(!nightly.music.sealed);
+collectPart(nightly,'sealLeft','p1',true);
+useAt(nightly,'piano');assert(nightly.music.sealed);
+console.log('Notebook and light requirements, physical key and cabinet, all cloth sites, sight and day gates for four finds, shared heart hardware, split melody privacy and talisman assembly passed.');

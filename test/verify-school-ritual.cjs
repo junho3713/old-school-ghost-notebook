@@ -63,10 +63,14 @@ function collectEvidence(s,id,goTo,useAt,press,advance){
   p.lamp=true;
   useAt(s,id,'stallKey');useAt(s,id,'heartCabinet');useAt(s,id,'heartCabinet');
   useAt(s,id,s.mystery.ragSpot);
+  useAt(s,id,'stubDriver');useAt(s,id,'chestPin');
+  assert(s.mystery.stubDriver && s.mystery.chestPin);
 }
-function recordMelody(s,id,useAt){
+function collectSecondNightEvidence(s,id,useAt){
   useAt(s,id,'chalkCode');useAt(s,id,'tap:1');useAt(s,id,'mirrorCode');
   assert.deepEqual([...s.mystery.chalkNotes,s.mystery.mirrorNote],s.music.pattern);
+  useAt(s,id,'sealLeft');useAt(s,id,'sealRight');
+  assert(s.mystery.sealLeft && s.mystery.sealRight);
 }
 function sealFirstDay(s){
   assert.equal(s.day,1);assert.equal(s.music.pattern.length,0);
@@ -90,7 +94,7 @@ function sealFirstDay(s){
   }
   assert.equal(s.phase,'active');
 }
-module.exports={route,face,collectEvidence,recordMelody};
+module.exports={route,face,collectEvidence,collectSecondNightEvidence};
 if(require.main===module){
 for(const mode of ['solo','coop']){
   const s=r.create(mode,now);
@@ -104,7 +108,7 @@ for(const mode of ['solo','coop']){
   use(s,'p1','exit');assert.equal(s.phase,'active');
   sealFirstDay(s);assert.equal(s.book,'p1');assert.match(r.notes(s,'p1'),/둘째 밤/);
   assert.match(r.notes(s,'p1'),/첫째 밤의 기록/);assert.match(r.notes(s,'p1'),/□.*□.*□/);
-  go(s,'p1','heart');assert.equal(r.context(s,'p1').target,null);recordMelody(s,'p1',use);use(s,'p1','musicDoor');
+  go(s,'p1','heart');assert.equal(r.context(s,'p1').target,null);collectSecondNightEvidence(s,'p1',use);use(s,'p1','musicDoor');
   assert(s.music.hushUntil>s.music.startedAt && s.music.round===1);
   if(mode==='coop'){
     // P2 guards the doorway from the gallery, away from the instrument.
@@ -118,6 +122,7 @@ for(const mode of ['solo','coop']){
   use(s,'p1','exit');assert.equal(s.phase,'won');
   const retry=r.step(s,'p1',null,'restart',now+=50);
   assert(retry.teleport);assert.equal(s.day,1);assert.equal(s.music.pattern.length,0);
+  for(const key of ['stubDriver','chestPin','sealLeft','sealRight'])assert.equal(s.mystery[key],false);
   console.log(mode,'day-scoped E targets and notebook, science, party warp to entrance, stale inputs, music, return, regroup and restart passed');
 }
 const practice=r.createMusicPractice(now);
@@ -128,6 +133,7 @@ act(practice,'p1','note:'+wrong);assert(practice.players.p1.trapped);assert(!pra
 for(let i=0;i<3;i++)act(practice,'p1','knock');
 assert(!practice.players.p1.trapped);console.log('wrong note, dropped notebook and escape passed');
 const rehearsal=r.createMusicPractice(now);
+assert(rehearsal.mystery.sealLeft && rehearsal.mystery.sealRight);
 act(rehearsal,'p1');use(rehearsal,'p1','metronome');go(rehearsal,'p1','piano');perform(rehearsal,'p1');
 assert.equal(rehearsal.phase,'won');act(rehearsal,'p1','restart');
 assert(rehearsal.practice && rehearsal.day===2 && !rehearsal.music.sealed && rehearsal.phase==='active');
@@ -147,7 +153,7 @@ for(let round=1;round<=4;round++){
 }
 assert(clock.players.p1.trapped);assert(!clock.music.startedAt);console.log('fourth deadline passed');
 const pair=r.create('coop',now);r.addPlayer(pair,now);
-use(pair,'p1','book');sealFirstDay(pair);recordMelody(pair,'p1',use);go(pair,'p1','musicRearDoor');go(pair,'p2','metronome');
+use(pair,'p1','book');sealFirstDay(pair);collectSecondNightEvidence(pair,'p1',use);go(pair,'p1','musicRearDoor');go(pair,'p2','metronome');
 act(pair,'p1');act(pair,'p2');assert.equal(pair.music.steadyBy,'p2');
 go(pair,'p1','piano');
 act(pair,'p1','note:'+r.pitches.find(n=>n!==pair.music.pattern[0]));

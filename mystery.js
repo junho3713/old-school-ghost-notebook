@@ -3,12 +3,29 @@
   'use strict';
   const w=()=>root.WORLD;
   const ragSpots=['ragRack','ragStall1','ragStall2'];
-  const subject=key=>w().spots[key];
   const canRead=(s,p,key)=>p && !p.trapped && root.RULES.canInspect(s,p,key);
+  const finds={
+    chestPin:{day:1,room:'science',name:'황동 고정핀',notice:'표본 번호가 새겨진 황동 고정핀을 챙겼다.'},
+    stubDriver:{day:1,room:'art',name:'짧은 일자드라이버',notice:'물감이 묻은 짧은 일자드라이버를 챙겼다.'},
+    sealLeft:{day:2,room:'empty2',name:'왼쪽 부적 조각',notice:'접힌 종이를 폈다. 붉은 도장의 왼쪽 절반이 남아 있다.'},
+    sealRight:{day:2,room:'broadcast',name:'오른쪽 부적 조각',notice:'방송 조정대에서 오른쪽 부적 조각을 거뒀다. 가장자리에 녹음 일자가 찍혀 있다.'}
+  };
+  function findVisible(s,p,key,room){
+    const find=finds[key];
+    return find && s.day===find.day && room===find.room && s.mystery.bookFound && !s.mystery[key] &&
+      (p.lamp || s.lights[room]);
+  }
+  function missingSeal(s){
+    const {sealLeft,sealRight}=s.mystery;
+    if(sealLeft && sealRight)return '';
+    if(!sealLeft && !sealRight)return '뚜껑에 끊어진 도장 자국이 있다. 부적의 양쪽 조각이 필요하다.';
+    return (sealLeft?'오른쪽':'왼쪽')+' 부적 조각이 비어 있다. 찢긴 도장의 짝을 찾아야 한다.';
+  }
   function create(){
     return {bookFound:false,deskRead:false,broadcastRead:false,knocks:0,knockBy:null,responseAt:0,
       knockX:0,knockZ:0,scareAt:0,answerAt:0,keyRevealed:false,keyTaken:false,cabinetOpen:false,
-      ragSpot:ragSpots[Math.floor(Math.random()*ragSpots.length)],chalkNotes:[],mirrorNote:''};
+      ragSpot:ragSpots[Math.floor(Math.random()*ragSpots.length)],chalkNotes:[],mirrorNote:'',
+      chestPin:false,stubDriver:false,sealLeft:false,sealRight:false};
   }
   function mirrorVisible(s,p){
     return Boolean(s && p?.lamp && !s.lights.restroom && s.washroom?.taps.some(Boolean) && canRead(s,p,'mirrorCode'));
@@ -31,7 +48,10 @@
     const m=s.mystery,room=w().roomAt(p.floor,p.x,p.z)?.id;
     switch(room){
       case 'class1a':return s.day===1?['deskMemo']:[];
-      case 'broadcast':return s.day===1?['broadcastLog']:[];
+      case 'broadcast':return s.day===1?['broadcastLog']:findVisible(s,p,'sealRight',room)?['sealRight']:[];
+      case 'science':return findVisible(s,p,'chestPin',room)?['chestPin']:[];
+      case 'art':return findVisible(s,p,'stubDriver',room)?['stubDriver']:[];
+      case 'empty2':return findVisible(s,p,'sealLeft',room)?['sealLeft']:[];
       case 'infirmary':return s.day===1?['heartCabinet']:[];
       case 'music':return chalkVisible(s,p)?['chalkCode']:[];
       case 'restroom':{
@@ -46,6 +66,7 @@
   }
   function label(s,key){
     const m=s.mystery;
+    if(finds[key])return finds[key].name+' 줍기';
     if(key===m.ragSpot)return '흰 천 집어 들기';
     const labels={deskMemo:m.deskRead?'당번 쪽지 다시 읽기':'접힌 쪽지 펼치기',broadcastLog:m.broadcastRead?'숙직 일지 다시 읽기':'먹지 자국 살피기',
       heartCabinet:m.cabinetOpen?(s.items.heart?'빈 보관함 살피기':'심장 모형 꺼내기'):'보관함 자물쇠 살피기',
@@ -92,6 +113,12 @@
     if(!label(s,key))return;
     if(key==='mirrorCode' && s.day===1)return mirrorText(s);
     if(!m.bookFound)return '흔적이 금세 흐려진다. 옮겨 적을 것이 필요하다.';
+    if(finds[key]){
+      const room=w().roomAt(p.floor,p.x,p.z)?.id;
+      if(!findVisible(s,p,key,room) || !canRead(s,p,key))return '';
+      m[key]=true;
+      return finds[key].notice;
+    }
     switch(key){
       case 'deskMemo':
         if(!p.lamp)return '잉크가 바랬다. 쪽지에 손전등을 비추자.';
@@ -128,6 +155,6 @@
     return {...s,mystery:{...m,visibleChalk,visibleMirror},
       music:{...s.music,pattern:complete && s.book===id?s.music.pattern:[]}};
   }
-  root.MYSTERY={create,targets,label,use,tick,view,mirrorVisible,mirrorText,chalkVisible,chalkText};
+  root.MYSTERY={create,targets,label,use,tick,view,mirrorVisible,mirrorText,chalkVisible,chalkText,finds,missingSeal};
   if(typeof module!=='undefined' && module.exports)module.exports=root.MYSTERY;
 })(globalThis);

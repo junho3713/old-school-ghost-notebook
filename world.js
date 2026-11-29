@@ -307,6 +307,10 @@ const WORLD = (() => {
   spot('chalkCode','지워진 악보',2,1.14,1.87,{x:.278,z:2.10,targetY:1.56});
   spot('mirrorCode','김이 서린 거울',1,1.52,3.77,{x:.19,z:3.76,targetY:1.70});
   spot('ragRack','천 조각',1,9.78,4.36,{x:10.30,z:4.51,targetY:.066});
+  spot('chestPin','황동 고정핀',2,29.21,5.82,{x:29.07,z:4.95,targetY:.927});
+  spot('stubDriver','짧은 일자드라이버',2,39.14,2.05,{x:39.21,z:1.20,targetY:.854});
+  spot('sealLeft','찢긴 부적 왼쪽',2,49.16,3.32,{x:49.40,z:2.46,targetY:.835});
+  spot('sealRight','찢긴 부적 오른쪽',1,30.69,3.67,{x:30.76,z:2.82,targetY:.835});
   for(let i=0;i<2;i++){
     const x=washroom.centres[i];
     spot('ragStall'+(i+1),'천 조각',1,x+.14,1.74,{x:x+.64,z:1.04,targetY:.066});

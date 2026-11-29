@@ -14,8 +14,9 @@ const pause=t=>new Promise(r=>setTimeout(r,t));
       assert.equal(res.status,200);return res.json();
     }
     const host=await api('create',{}), guest=await api('join',{code:host.code});
+    host.seq=0;guest.seq=0;
     async function sync(who,pose=null,action='',teleport=false){
-      const snap=await api('sync',{code:host.code,token:who.token,pose,action});
+      const snap=await api('sync',{code:host.code,token:who.token,pose,action,seq:++who.seq});
       assert.equal(snap.teleport,teleport,'unexpected server reconciliation for '+who.id+' '+action);who.state=snap.state;
       return snap;
     }
@@ -55,9 +56,14 @@ const pause=t=>new Promise(r=>setTimeout(r,t));
     }
     assert.equal(host.state.mystery.knocks,3);await pause(2600);await sync(host);assert(host.state.mystery.keyRevealed);
     await walk(host,'stallKey');await sync(host,null,'use');assert(host.state.mystery.keyTaken);
-    await Promise.all([walk(host,'heartCabinet'),walk(guest,'mannequin')]);await sync(host,null,'use');
+    await Promise.all([walk(host,'heartCabinet'),walk(guest,'stubDriver')]);await sync(host,null,'use');
     assert(host.state.mystery.cabinetOpen && !host.state.items.heart);
+    await sync(guest,null,'use');assert(guest.state.mystery.stubDriver);
     await sync(host,null,'use');assert(host.state.items.heart);
+    assert(host.state.mystery.stubDriver);
+    await Promise.all([walk(host,'chestPin'),walk(guest,'mannequin')]);
+    await sync(host,null,'use');await sync(guest);
+    assert(guest.state.mystery.chestPin && guest.state.mystery.stubDriver);
     await walk(host,'mannequin');await sync(host,null,'use');
     assert(host.state.science.installed);
     const oldGuest=guest.state.players.p2;
@@ -68,6 +74,11 @@ const pause=t=>new Promise(r=>setTimeout(r,t));
     const reconnected=await api('sync',{code:host.code,token:guest.token});
     assert.equal(reconnected.state.players.p2.warp,oldGuest.warp+1);assert.equal(reconnected.state.day,2);
     assert.equal(host.state.music.pattern.length,0);
+    await Promise.all([walk(host,'sealRight'),walk(guest,'sealLeft')]);
+    await sync(host,null,'use');await sync(guest,null,'use');await sync(host);
+    for(const player of [host,guest])assert(player.state.mystery.sealRight && player.state.mystery.sealLeft);
+    const duplicate=await api('sync',{code:host.code,token:guest.token,seq:guest.seq,action:'use'});
+    assert.equal(duplicate.notice,'');assert(duplicate.state.mystery.sealLeft && duplicate.state.mystery.sealRight);
     await Promise.all([walk(host,'tap:1'),walk(guest,'chalkCode')]);await sync(host,null,'use');await sync(guest,null,'use');
     assert(host.state.washroom.taps[0]);assert.equal(guest.state.mystery.chalkNotes.length,2);
     await walk(host,'mirrorCode');await sync(host,null,'use');assert(host.state.mystery.mirrorNote);
@@ -80,6 +91,6 @@ const pause=t=>new Promise(r=>setTimeout(r,t));
     assert(host.state.music.sealed&&guest.state.music.sealed&&host.state.science.sealed);
     await walk(host,'exit');await sync(host,null,'use');assert.equal(host.state.phase,'active');
     await walk(guest,'exit');await sync(host,null,'use');await sync(guest);assert.equal(guest.state.phase,'won');
-    console.log('Two HTTP clients discovered the notes, solved the 03 knock, unlocked the heart, recovered randomized cloth and reunited at the entrance. They reconnected, read the lit chalk and dark wet mirror, sealed the piano and escaped. Private pages, wrong-floor shortcuts and stale day 1 actions passed.');
+    console.log('Two HTTP clients solved the 03 knock, shared the pin and screwdriver, recovered the heart and cloth and reunited at the entrance. They reconnected, shared two talisman halves, read the chalk and mirror, sealed the piano and escaped. Private pages, wrong-floor shortcuts and stale day 1 actions passed.');
   }finally{proc.kill();}
 })().catch(err=>{console.error(err);process.exitCode=1;});
