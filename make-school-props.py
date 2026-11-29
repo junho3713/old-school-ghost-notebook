@@ -341,7 +341,8 @@ def mannequin():
             # Cleanly separated supraorbital, malar and masseter planes. The
             # shell on its anatomical half is cut back into the cheek and jaw.
             r=socket(x,y)
-            relief=-(.041 if intact else .058)*math.exp(-r**4/.81)
+            # Clear the separate recessed insert even under a frontal inspection light.
+            relief=-(.041 if intact else .087)*math.exp(-r**4/.81)
             relief+=(.008 if intact else .014)*math.exp(-((r-1.06)/.23)**2)
             relief+=.015*hill(abs(x),y,.048,1.747,.048,.018)
             relief+=.016*hill(abs(x),y,.072,1.678,.032,.019)
@@ -393,8 +394,8 @@ def mannequin():
             if side>0:
                 tone=2
             r=socket(x,y)
-            if r<.67 and x<0:
-                tone=5
+            if r<.67:
+                tone=5 if x<0 else 6
             centre,gap=mouth(x)
             if abs(x-.002)<.047 and abs(y-centre)<.88*gap:
                 tone=6
