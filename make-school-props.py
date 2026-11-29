@@ -13,6 +13,7 @@ from pathlib import Path
 import bpy
 import bmesh
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 OUT = Path(__file__).resolve().parent
 ASSETS = ("grand", "mannequin", "heart", "shroud", "notebook", "washbasin", "toilet", "stallDoor", "tapHandle", "basinPlug", "pianist")
@@ -62,8 +63,45 @@ def material(name):
         shader.inputs["Base Color"].default_value = rgba
         shader.inputs["Metallic"].default_value = .65 if surface == 3 else .05
         shader.inputs["Roughness"].default_value = {2:.30,3:.30,22:.18}.get(surface,.67)
+        if 22<=surface<=29:
+            finish_figure_material(mat,shader,surface)
         materials[name] = mat
     return materials[name]
+
+
+def finish_figure_material(mat,shader,surface):
+    # Keep a native, editable equivalent of the game's glass, serge and casting finishes.
+    roughness={22:(.12,.23),23:(.49,.66),24:(.25,.44),25:(.69,.89),
+               26:(.78,.95),27:(.30,.54),28:(.35,.58),29:(.27,.52)}[surface]
+    shader.inputs["Metallic"].default_value=1 if surface==29 else 0
+    if surface==23:
+        shader.inputs["Subsurface Weight"].default_value=.075
+        shader.inputs["Subsurface Scale"].default_value=.004
+    if surface==25:
+        shader.inputs["Sheen Weight"].default_value=.22
+    if surface in (22,27):
+        shader.inputs["Coat Weight"].default_value=.32 if surface==22 else .14
+        shader.inputs["Coat Roughness"].default_value=roughness[0]
+    nodes,links=mat.node_tree.nodes,mat.node_tree.links
+    coord=nodes.new("ShaderNodeTexCoord")
+    coord.location=(-650,60)
+    noise=nodes.new("ShaderNodeTexNoise")
+    noise.location=(-440,60)
+    noise.inputs["Scale"].default_value=65 if surface in (23,25,26) else 23
+    noise.inputs["Detail"].default_value=2
+    links.new(coord.outputs["Object"],noise.inputs["Vector"])
+    remap=nodes.new("ShaderNodeMapRange")
+    remap.location=(-205,65)
+    remap.inputs["To Min"].default_value,remap.inputs["To Max"].default_value=roughness
+    links.new(noise.outputs["Fac"],remap.inputs["Value"])
+    links.new(remap.outputs["Result"],shader.inputs["Roughness"])
+    if surface in (25,26):
+        bump=nodes.new("ShaderNodeBump")
+        bump.location=(-205,-175)
+        bump.inputs["Strength"].default_value=.15
+        bump.inputs["Distance"].default_value=.0006
+        links.new(noise.outputs["Fac"],bump.inputs["Height"])
+        links.new(bump.outputs["Normal"],shader.inputs["Normal"])
 
 
 def mesh(name, vertices, faces, mat, bevel=0):
@@ -223,49 +261,14 @@ def mannequin():
     # This is a classroom torso on a turned pedestal, with a solid cast back.
     profiles("Tabletop support",[(0,h,-.01,r,r) for h,r in
              [(.151,.17),(.18,.17),(.207,.115),(.22,.068),(.59,.043),(.642,.095)]],"Bakelite",12)
-    profiles("Pelvis / shell",[(0,.56,-.012,.12,.085),(0,.61,-.01,.17,.118),(0,.73,-.01,.205,.131),
-             (0,.81,-.015,.184,.113),(0,.86,-.032,.159,.091)],"Teaching plaster",14)
-    profiles("Posterior thorax",[(0,.77,-.039,.16,.101),(0,.90,-.05,.16,.101),
-            (0,1.09,-.037,.191,.122),(0,1.24,-.024,.222,.128),(0,1.39,-.032,.244,.126),
-            (0,1.45,-.02,.218,.109),(0,1.519,-.004,.10,.075)],"Teaching plaster",16)
-    for s in [-1,1]:
-        oval("Deltoid / shoulder",s*.222,1.365,-.012,.098,.112,.109,
-             "Painted muscle" if s<0 else "Teaching plaster")
-        profiles("Upper-arm cut",[(s*.245,1.182,0,.061,.060),(s*.26,1.21,0,.066,.065),
-                 (s*.254,1.294,-.002,.079,.081),(s*.243,1.367,-.013,.086,.091)],
-                 "Painted muscle" if s<0 else "Teaching plaster",10)
-    # Recess, removable lung pieces and labeled chest cavity.
-    oval("Recess / dark lining",.015,1.15,.071,.158,.272,.048,"Cutaway well",14)
-    for s in [-1,1]:
-        profiles("Removable lung lobe",[(s*.125,1.071,.09,.046,.035),(s*.14,1.107,.096,.062,.043),
-             (s*.134,1.205,.103,.064,.050),(s*.105,1.315,.106,.054,.047),
-             (s*.080,1.387,.080,.029,.027)],"Lung model",12)
-    tube("Trachea",[(0,1.49,.076),(0,1.402,.109),(.006,1.317,.122)],.023,"Bronchial blue",8)
-    for s in [-1,1]:
-        tube("Primary bronchus",[(.006,1.317,.12),(s*.055,1.284,.133),(s*.099,1.207,.148)],[.016,.013,.006],"Bronchial blue",7)
-        tube("Collar bone",[(s*.012,1.421,.109),(s*.074,1.409,.127),(s*.158,1.435,.092),(s*.213,1.423,.064)],
-             [.018,.022,.02,.014],"Chalk highlights",7)
-    for i in range(5):
-        y=1.365-i*.048
-        tube("Sectioned teaching rib", [(-.20,y+.018,.068),(-.174,y,.119),(-.128,y-.018,.168),(-.087,y-.012,.170)],
-             [.011,.014,.012,.010],"Teaching plaster",7)
-    oval("Vacant cardiac socket",.020,1.242,.143,.072,.100,.022,"Cavity gasket",14)
-    oval("Socket shadow",.020,1.242,.158,.061,.084,.015,"Cutaway well",14)
-    oval("Retaining stud",.020,1.234,.173,.014,.013,.007,"Aged brass",8)
-    oval("Liver insert",-.055,1.048,.095,.122,.063,.066,"Liver model",14)
-    for i in range(5):
-        y=.994-i*.039
-        tube("Intestinal coil", [(-.099,y,.079),(-.104,y+.012,.115),(-.050,y+.016,.135),
-             (0,y,.150),(.063,y-.010,.142),(.106,y,.107)], [.018,.021,.022,.021,.019,.016],"Intestine model",8)
-    for s in [-1,1]:
-        tube("Neck tendon", [(s*.053,1.549,.037),(s*.041,1.49,.075),(s*.012,1.455,.106)],
-             [.026,.021,.013],"Painted muscle" if s<0 else "Teaching plaster",8)
-    MATERIALS.update({"Calcined porcelain":("adb7b9",4), "Waxed calvarium":("afaaa0",4),
-                      "Exposed grey plaster":("7e898c",0), "Faded shell edge":("829290",4),
-                      "Raw chalk chip":("ccd0c7",0), "Section line":("485052",10),
-                      "Orbital recess":("282d30",10), "Unpainted dental cast":("c6c3ad",4),
+    from make_anatomy import torso, brain_insert, face_castings, smooth
+    torso(globals())
+    MATERIALS.update({"Calcined porcelain":("a7afa8",27), "Waxed calvarium":("b2a995",26),
+                      "Exposed grey plaster":("918c7c",26), "Faded shell edge":("858575",26),
+                      "Raw chalk chip":("c8c4b1",26), "Section line":("645f52",28),
+                      "Orbital recess":("383a36",28), "Unpainted dental cast":("bdb59f",27),
                       "Eye enamel":("b7c6be",22), "Smoked glass":("4a6160",22),
-                      "Aged lip pigment":("847976",4)})
+                      "Aged lip pigment":("8e7b73",27)})
     head_start=set(collection.objects)
     # Keep the saw cut, bone, undercut lips and orbital rim in the continuous
     # molding. Surface wear is assigned to these same faces inside the mesh.
@@ -283,7 +286,8 @@ def mannequin():
           (1.789,.125,.116,-.002),(1.795,.125,.117,-.003),(1.808,.124,.116,-.005),
           (1.825,.121,.113,-.007),(1.846,.112,.107,-.011),(1.868,.096,.093,-.012),
           (1.883,.072,.073,-.013),(1.893,.042,.046,-.012)]
-    sides=72
+    angles=[math.pi*i/36 for i in range(36)]+[math.pi+math.pi*i/16 for i in range(16)]
+    sides=len(angles)
     def hill(x,y,cx,cy,w,h):
         return math.exp(-((x-cx)/w)**2-((y-cy)/h)**2)
     def limit(value):
@@ -315,6 +319,12 @@ def mannequin():
             if 1.779<=h<=1.795:
                 x-=.006*chip
                 z-=.008*chip
+            # Only the intact hemisphere retains its calvarium. The lip and
+            # outer table surround the seated wax teaching insert on the right.
+            if math.cos(a)>0:
+                cut=limit((h-1.779)/.016)
+                cut=cut*cut*(3-2*cut)
+                x=(1-cut)*x-cut*.0025*math.cos(a)
         if front>.01:
             intact=x<0
             if 1.703<=h<=1.735:
@@ -338,8 +348,8 @@ def mannequin():
             relief-=.015*hill(abs(x),y,.080,1.644,.027,.033)
             if not intact:
                 relief-=.015*hill(x,y,.078,1.649,.035,.024)
-            relief+=.022*hill(x,y,-.003,1.698,.016,.057)
-            relief+=.030*hill(x,y,-.005,1.666,.019,.016)
+            relief+=.029*hill(x,y,-.003,1.698,.014,.053)
+            relief+=.035*hill(x,y,-.005,1.666,.020,.014)
             relief+=.013*hill(abs(x+.003),y,.017,1.660,.010,.008)
             relief-=.012*hill(abs(x+.003),y,.014,1.655,.006,.004)
             relief-=.005*hill(x,y,-.002,1.645,.006,.012)
@@ -350,12 +360,19 @@ def mannequin():
             relief+=.011*hill(x,y,-.015,1.617,.027,.006)
             relief+=.014*hill(x,y,.008,1.585,.044,.014)
             z+=relief*front
+            # The medial edge of the removable face plate is an actual
+            # continuous mesh meridian that diverts around the nose and mouth.
+            # Both cast materials meet exactly on that curved edge.
+            meridian=.013*hill(0,y,0,1.661,1,.019)+.025*hill(0,y,0,1.627,1,.017)
+            weight=math.exp(-(x/.033)**2)*front**3
+            z-=.0038*math.exp(-(x/.0055)**2)*front
+            x+=meridian*weight
             # The loose lower jaw has shifted toward the mounted side.
             x+=.010*limit((1.632-y)/.044)*front
             y-=.009*limit((x+.01)/.088)*limit((1.635-y)/.043)*front
         return x,y,z
-    rings=[[shell_point(row,TAU*i/sides) for i in range(sides)] for row in rows]
-    head=loft("Slipped skull cap and hinged face",rings,"Calcined porcelain")
+    rings=[[shell_point(row,a) for a in angles] for row in rows]
+    head=smooth(loft("Slipped skull cap and hinged face",rings,"Calcined porcelain"))
     palette=["Calcined porcelain","Waxed calvarium","Exposed grey plaster","Faded shell edge",
              "Raw chalk chip","Section line","Orbital recess","Aged lip pigment"]
     for name in palette[1:]:
@@ -372,20 +389,12 @@ def mannequin():
         elif -depth>.035:
             # The removable left facial mask follows the nasal ala, mouth
             # corner, and mandible. Its other half is a grey sectioned casting.
-            divide=.004+.024*math.exp(-((y-1.659)/.019)**2)+.044*math.exp(-((y-1.626)/.015)**2)
-            if x>divide:
+            side=sum(math.cos(angles[i%sides]) for i in face.vertices)
+            if side>0:
                 tone=2
-            if abs(x-divide)<.004 and y>1.553:
-                tone=3
             r=socket(x,y)
-            if r<.67:
-                tone=6
-            elif r<.91:
-                tone=5 if x>0 else 3
-            elif r<1.08 and x>0:
-                tone=3
-            if x>.029 and 1.655<y<1.688 and .82<hill(x,y,.069,1.668,.045,.022)<1:
-                tone=3
+            if r<.67 and x<0:
+                tone=5
             centre,gap=mouth(x)
             if abs(x-.002)<.047 and abs(y-centre)<.88*gap:
                 tone=6
@@ -393,20 +402,17 @@ def mannequin():
                 tone=7
             if -.026<x<.021 and .60<hill(abs(x+.003),y,.014,1.656,.007,.004):
                 tone=5
-        # Small, grouped chips expose the lighter substrate on impact points.
-        if -depth>.039 and (hill(x,y,-.077,1.746,.010,.005)>.51 or
-               hill(x,y,-.083,1.676,.009,.010)>.53 or hill(x,y,.080,1.780,.012,.010)>.53 or
-               hill(x,y,-.048,1.808,.009,.006)>.53 or hill(x,y,-.036,1.579,.006,.009)>.51):
-            tone=4
         face.material_index=tone
-    for side in (-1,1):
-        oval("Moulded ear",side*.112,1.691,.002,.017,.036,.023,
-             "Calcined porcelain" if side<0 else "Exposed grey plaster",12)
+    used={p.material_index for p in head.data.polygons}
+    for i in reversed(range(len(head.data.materials))):
+        if i not in used:
+            head.data.materials.pop(index=i)
+    brain_insert(globals())
+    face_castings(globals())
     # All fittings enter the cast, including the back of the recessed eye.
     oval("Clouded prosthetic eye",-.052,1.711,.083,.026,.014,.022,"Eye enamel",16)
     oval("Off-centre iris",-.058,1.713,.102,.009,.009,.004,"Smoked glass",12)
     oval("Prosthetic pupil",-.059,1.713,.105,.004,.005,.002,"Orbital recess",10)
-    oval("Exposed eye detent",.052,1.722,.065,.006,.006,.009,"Aged brass",10)
     # A short teaching section displays three modeled upper teeth. The mouth
     # closes to a hairline at the intact corner and has no continuous toothbar.
     for n,(x,y,z,w) in enumerate([(.010,1.626,.113,.007),(.023,1.625,.112,.0065),(.035,1.622,.109,.0045)]):
@@ -422,14 +428,15 @@ def mannequin():
     angle=math.radians(9)
     c,s=math.cos(angle),math.sin(angle)
     for obj in set(collection.objects)-head_start:
+        if obj!=head:
+            smooth(obj)
         for vertex in obj.data.vertices:
             x,depth,y=vertex.co
-            h=y-1.690
-            vertex.co=(x*c-h*s,depth,1.690+x*s+h*c)
+            h=(y-1.690)*.94
+            x*=.94
+            vertex.co=(x*c-h*s,depth-.009*limit((y-1.536)/.19),1.682+x*s+h*c)
         obj.data.update()
-    # Painted numbered inserts and tiny metal registry hardware stay part of the model.
-    for x,y,z in [(-.144,1.332,.15),(.147,1.142,.140),(-.076,1.047,.160),(.064,.922,.154)]:
-        oval("Insert pin",x,y,z,.01,.010,.006,"High brass",8)
+
 
 
 def heart():
@@ -466,21 +473,92 @@ def shroud():
         polygon.material_index=1
 
 
+def figure_buffers(collection, inverse_anchor, deps, palette_index):
+    """Preserve Blender's split corner normals and bake short-range self-occlusion."""
+    positions, normals, faces = [], [], []
+    known = {}
+    indices, joints = bytearray(), bytearray()
+    for obj in sorted((o for o in collection.objects if o.type=='MESH'),key=lambda o:o.name):
+        evaluated = obj.evaluated_get(deps)
+        data = evaluated.to_mesh()
+        try:
+            data.calc_loop_triangles()
+            transform = inverse_anchor @ evaluated.matrix_world
+            normal_transform = transform.to_3x3().inverted().transposed()
+            points = []
+            for v in data.vertices:
+                x,y,z = transform @ v.co
+                points.append((round(x*10000),round(z*10000),round(-y*10000)))
+            corners = []
+            for loop,cn in zip(data.loops,data.corner_normals):
+                x,y,z = (normal_transform @ cn.vector).normalized()
+                normal = (round(x*127),round(z*127),round(-y*127))
+                point = points[loop.vertex_index]
+                key = (point,normal)
+                if key not in known:
+                    known[key] = len(positions)
+                    positions.append(point)
+                    normals.append(normal)
+                corners.append(known[key])
+            for tri in data.loop_triangles:
+                a,b,c = (corners[i] for i in tri.loops)
+                if len({positions[a],positions[b],positions[c]})<3:
+                    continue
+                faces.append((a,b,c))
+                mat = data.materials[tri.material_index]
+                indices.extend(struct.pack('<HHHB',a,b,c,palette_index(mat,collection.name)))
+                if collection.name=='pianist':
+                    joints.append(obj.get('pianist_joint',0))
+        finally:
+            evaluated.to_mesh_clear()
+    points = [Vector(p)*.0001 for p in positions]
+    surface = BVHTree.FromPolygons(points, faces, all_triangles=True)
+    samples = []
+    for i in range(32):
+        radius = math.sqrt((i+.5)/32)
+        angle = i*2.3999632297
+        samples.append((radius*math.cos(angle),radius*math.sin(angle),math.sqrt(1-radius*radius)))
+    attributes = bytearray()
+    for point, packed_normal in zip(points,normals):
+        n = Vector(packed_normal).normalized()
+        tangent = n.orthogonal().normalized()
+        axis = n.cross(tangent)
+        origin = point+n*.0011
+        occlusion = 0.
+        for x,y,z in samples:
+            distance = surface.ray_cast(origin,x*tangent+y*axis+z*n,.092)[3]
+            if distance is not None:
+                occlusion += (1-distance/.092)**1.4
+        visibility = 1-.82*occlusion/len(samples)
+        attributes.extend(struct.pack('<bbbB',*packed_normal,round(255*visibility)))
+    vertices = b''.join(struct.pack('<hhh',*v) for v in positions)
+    blocks = [vertices,indices]
+    if joints:
+        blocks.append(joints)
+    return blocks, attributes
+
+
 def export():
     palette=[]; packed={}
+    figure_attributes={}
     material_indices={}
 
-    def palette_index(mat):
-        if mat not in material_indices:
+    def palette_index(mat,figure=None):
+        key=(mat,figure)
+        if key not in material_indices:
             color=mat.get("game_hex")
             if color is None:
                 rgb=[12.92*v if v<=.0031308 else 1.055*v**(1/2.4)-.055 for v in mat.diffuse_color[:3]]
                 color=''.join('%02x'%round(max(0,min(1,v))*255) for v in rgb)
-            entry=["#"+color,mat.get("game_surface",10)]
+            surface=mat.get("game_surface",10)
+            if figure and surface<22:
+                # Shared Blender materials still render as wood/metal/plaster on school furniture.
+                surface={0:23 if figure=="pianist" else 26,3:29,4:27,9:25,7:25}.get(surface,28)
+            entry=["#"+color,surface]
             if entry not in palette:
                 palette.append(entry)
-            material_indices[mat]=palette.index(entry)
-        return material_indices[mat]
+            material_indices[key]=palette.index(entry)
+        return material_indices[key]
 
     bpy.context.view_layer.update()
     deps=bpy.context.evaluated_depsgraph_get()
@@ -488,8 +566,13 @@ def export():
         coll=bpy.data.collections[name]
         anchor=next(o for o in coll.objects if o.type=='EMPTY')
         inv=anchor.matrix_world.inverted()
+        if name in ("pianist","mannequin"):
+            blocks,attributes=figure_buffers(coll,inv,deps,palette_index)
+            packed[name]=[base64.b64encode(block).decode() for block in blocks]
+            figure_attributes[name]=base64.b64encode(attributes).decode()
+            print(name,len(blocks[0])//6,"vertices,",len(blocks[1])//7,"triangles")
+            continue
         unique={};positions=[];indices=bytearray()
-        joints=bytearray() if name=="pianist" else None
         for obj in sorted((o for o in coll.objects if o.type=='MESH'),key=lambda o:o.name):
             result=obj.evaluated_get(deps); data=result.to_mesh()
             data.calc_loop_triangles()
@@ -506,14 +589,12 @@ def export():
                 if len({a,b,c})<3: continue
                 mat=data.materials[tri.material_index]
                 indices.extend(struct.pack('<HHHB',a,b,c,palette_index(mat)))
-                if joints is not None:
-                    joints.append(obj.get("pianist_joint",0))
             result.to_mesh_clear()
         vertices=b''.join(struct.pack('<hhh',*v) for v in positions)
-        blocks=(vertices,indices) if joints is None else (vertices,indices,joints)
+        blocks=(vertices,indices)
         packed[name]=[base64.b64encode(block).decode() for block in blocks]
         print(name,len(positions),"vertices,",len(indices)//7,"triangles")
-    payload=json.dumps({"palette":palette,"models":packed},separators=(',',':'))
+    payload=json.dumps({"palette":palette,"models":packed,"figureAttributes":figure_attributes},separators=(',',':'))
     (OUT/'school-props.js').write_text('/* Blender export; positions are signed tenths of a millimetre. */\nconst SCHOOL_PROPS='+payload+';\n',encoding='utf-8')
 
 

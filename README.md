@@ -65,7 +65,7 @@ Render 대시보드에서 **New → Blueprint**를 선택하고 이 저장소를
 | 방 배치, 책상·칠판 방향, 문·창문 위치, 이동 충돌 | `world.js` |
 | 벽·창틀·가구의 3D 모양, 재질, 조명 | `render.js` |
 | 그랜드 피아노, 반주자 귀신, 과학실 인체모형, 괴담 수첩의 Blender 원본과 게임용 메시 | `school-props.blend`, `school-props.js` |
-| 반주자 귀신 모델 생성 | `make_pianist.py` |
+| 반주자 귀신과 해부 교구 조형 | `make_pianist.py`, `make_anatomy.py` |
 | 서령고 방탈출 화장실에서 가져온 세면대·변기·칸 문과 원본을 불러오는 코드 | `washroom-fittings.blend`, `make_washroom.py` |
 | 혼자 탐사와 협동의 시선 판정, 봉인 순서, 감금·구출 | `rules.js` |
 | 단서 발견 조건, 수첩 조각과 노크의 응답 상태 | `mystery.js` |

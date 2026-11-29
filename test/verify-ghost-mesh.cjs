@@ -37,3 +37,34 @@ test('glass highlights are confined to each figure’s eye area',()=>{
     assert.ok(glassFaces>0,name+' includes a reflective eye');
   }
 });
+
+test('the game export retains sculpted corner normals, contact shade and WebGL 1 indices',()=>{
+  for(const name of ['pianist','mannequin']){
+    const [vertices,triangles,joints]=unpack(name);
+    const detail=Buffer.from(assets.figureAttributes[name],'base64');
+    assert.equal(detail.length/4,vertices.length/6);
+    let open=0,recessed=0,smoothFaces=0;
+    const keys=new Set();
+    for(let n=0;n<detail.length;n+=4){
+      const length=Math.hypot(detail.readInt8(n),detail.readInt8(n+1),detail.readInt8(n+2));
+      assert.ok(Math.abs(length-127)<1, 'normalized direction in '+name);
+      if(detail[n+3]>245)open++;
+      if(detail[n+3]<205)recessed++;
+    }
+    for(let i=0;i<triangles.length;i+=7){
+      const swatch=triangles[i+6],joint=joints?.[i/7]||0;
+      assert.ok(assets.palette[swatch][1]>=22 && assets.palette[swatch][1]<=29);
+      const cornerNormals=new Set();
+      for(let j=0;j<3;j++){
+        const index=triangles.readUInt16LE(i+2*j);
+        assert.ok(index<detail.length/4);
+        keys.add((index*256+swatch)*4+joint);
+        cornerNormals.add(detail.readUIntLE(index*4,3));
+      }
+      if(cornerNormals.size>1)smoothFaces++;
+    }
+    assert.ok(open>0 && recessed>0,name+' has open and sheltered surfaces');
+    assert.ok(smoothFaces>triangles.length/7*.30,name+' interpolates curved surfaces');
+    assert.ok(keys.size<=65536,name+' fits one indexed WebGL 1 draw');
+  }
+});

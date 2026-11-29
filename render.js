@@ -1,3 +1,112 @@
+// The figures have their own surfaces. All material grain uses rest-pose metres.
+const FIGURE_SURFACE_GLSL = `
+  float figureHash(vec3 cell){
+    vec3 a=fract(cell*vec3(.173,.137,.197)+vec3(.21,.49,.14));
+    a+=dot(a,a.yzx+.53);
+    return fract((a.x+a.y)*a.z*3.17);
+  }
+  float figureMottle(vec3 p){
+    vec3 i=floor(p),f=fract(p);
+    f*=f*(3.-2.*f);
+    vec4 lower=vec4(figureHash(i),figureHash(i+vec3(1.,0.,0.)),
+                    figureHash(i+vec3(0.,1.,0.)),figureHash(i+vec3(1.,1.,0.)));
+    i.z+=1.;
+    vec4 upper=vec4(figureHash(i),figureHash(i+vec3(1.,0.,0.)),
+                    figureHash(i+vec3(0.,1.,0.)),figureHash(i+vec3(1.,1.,0.)));
+    vec4 slice=mix(lower,upper,f.z);
+    return mix(mix(slice.x,slice.y,f.x),mix(slice.z,slice.w,f.x),f.y);
+  }
+  // Scale the highlight with the light's incidence; deep painted creases stay dark.
+  vec3 figureLight(float m,vec3 dye,vec3 n,vec3 view,vec3 l,
+                   float exponent,vec3 reflection,float ao){
+    float nl=max(0.,dot(n,l));
+    vec3 sum=view+l;
+    vec3 h=sum*inversesqrt(max(.001,dot(sum,sum)));
+    float nh=max(0.,dot(n,h));
+    float diffuse=.055+.945*nl;
+    float lobe=pow(nh,exponent);
+    if(m>22.5&&m<23.5){
+      // Soft tissue catches a little light just beyond a convex cheek or knuckle.
+      diffuse=.92*diffuse+.08*max(0.,(dot(n,l)+.38)/1.38);
+    }else if(m>23.5&&m<24.5){
+      vec3 guide=abs(n.y)<.95?vec3(0.,1.,0.):vec3(0.,0.,1.);
+      vec3 tangent=normalize(guide-n*dot(guide,n));
+      float along=dot(tangent,h)+.17-.26*nh;
+      lobe=pow(max(0.,1.-along*along),13.)*nh*nh*nh;
+    }else if(m>24.5&&m<25.5){
+      // Small grazing reflection from the nap, strongest at a turned sleeve edge.
+      lobe=pow(1.-max(0.,dot(n,view)),3.)*(.36+.64*nh);
+    }
+    float highlightMask=smoothstep(-.025,.28,dot(n,l))*(.28+.72*nl);
+    return dye*diffuse*mix(.59,1.,ao)+reflection*lobe*highlightMask*mix(.42,1.,ao);
+  }
+  vec3 shadeFigure(float m,vec3 dye,vec3 p,vec3 n,vec3 view,vec4 fixture,
+                   vec3 position,float beam,float d2,float ao){
+    float distanceToEye=sqrt(d2);
+    float fine=1.-smoothstep(1.1,3.4,distanceToEye);
+    float middle=1.-smoothstep(3.5,8.,distanceToEye);
+    float broad=figureMottle(p*8.4+vec3(2.7,.6,5.1))-.5;
+    float exponent=13.;
+    vec3 reflection=vec3(.045);
+    if(m<22.5){
+      // Clouded glass retains a small pale catchlight over a dark painted iris.
+      exponent=78.;
+      reflection=vec3(.76,.83,.86);
+    }else if(m<23.5){
+      float skin=smoothstep(.12,.42,dot(dye,vec3(.28,.57,.15)));
+      float stain=smoothstep(.02,.37,broad)*middle*skin;
+      dye*=mix(vec3(1.),vec3(.94,.955,1.008),stain);
+      dye*=1.+broad*.035;
+      exponent=23.;
+      reflection=vec3(.044,.049,.054)*skin;
+    }else if(m<24.5){
+      float clumps=figureMottle(vec3(p.x*28.+p.z*8.,p.y*5.,p.z*23.))-.5;
+      float fibres=sin(p.x*564.+p.z*219.+p.y*27.+9.*clumps);
+      dye*=1.+middle*.24*clumps+.027*fibres*fine;
+      reflection=vec3(.12,.132,.145)*(.89+.55*clumps);
+    }else if(m<25.5){
+      float across=p.x+.67*p.z;
+      float twill=sin(across*388.+p.y*352.)*sin(p.y*225.-across*154.);
+      dye*=1.+.087*broad*middle+.033*twill*fine;
+      reflection=mix(vec3(.079,.085,.09),dye,.19);
+    }else if(m<26.5){
+      float pits=smoothstep(.72,.93,figureMottle(p*72.))*fine;
+      dye*=1.+middle*.15*broad-.12*pits;
+      reflection=vec3(.021,.023,.023);
+    }else if(m<27.5){
+      float scuff=smoothstep(.06,.41,broad)*middle;
+      dye*=1.+.064*broad*middle;
+      exponent=mix(29.,12.,scuff);
+      reflection=mix(vec3(.12,.128,.123),vec3(.045,.05,.048),scuff);
+    }else if(m<28.5){
+      dye*=1.+.11*broad*middle;
+      exponent=22.;
+      reflection=vec3(.091,.087,.082)*(.83+.37*broad);
+    }else{
+      float patina=smoothstep(.02,.39,broad);
+      dye*=1.-patina*.105*middle;
+      exponent=mix(46.,18.,patina);
+      reflection=mix(.16+.24*dye,.076+.08*dye,patina);
+    }
+    float upward=clamp(n.y*.5+.5,0.,1.);
+    vec3 result=dye*mix(vec3(.079,.107,.133),vec3(.161,.213,.248),upward)*ao;
+    if(beam>.001){
+      // The torch sits just below the eye and to one side of the lens.
+      vec3 l=normalize(view*distanceToEye+vec3(-direction.z*.15,-.12,direction.x*.15));
+      result+=figureLight(m,dye,n,view,l,exponent,reflection,ao)
+             *vec3(1.,.93,.82)*beam*1.73/(1.+d2*.075);
+    }
+    if(fixture.w>.5){
+      vec3 delta=fixture.xyz-position;
+      float d=max(.01,dot(delta,delta));
+      result+=dye*vec3(.185,.207,.178)*ao;
+      result+=figureLight(m,dye,n,view,delta*inversesqrt(d),exponent,reflection,ao)
+             *vec3(.95,1.,.88)*1.38/(1.+d*.115);
+    }
+    return result;
+  }
+`;
+
 /* A single static mesh per floor, with separate reusable meshes for moving actors. */
 function createSchoolRenderer(canvas) {
   const gl = canvas.getContext('webgl', {alpha:false, antialias:false, powerPreference:'low-power'});
@@ -45,6 +154,7 @@ function createSchoolRenderer(canvas) {
     uniform vec2 scale, spin;
     uniform mediump vec4 basinShape, washMotion;
     uniform vec4 pianistPose;
+    varying mediump vec4 figurePoint;
     varying vec3 world, normal, tint;
     varying vec2 coords, style;
     varying float depth;
@@ -54,6 +164,7 @@ function createSchoolRenderer(canvas) {
     }
     void main(){
       vec3 localPos=pos;
+      figurePoint=vec4(pos,uv.x);
       vec3 localNormal=norm;
       vec2 material=surface;
       // This mesh uses the otherwise unused emission slot for its Blender joint tags.
@@ -103,6 +214,7 @@ function createSchoolRenderer(canvas) {
   const frag = `
     precision mediump float;
     varying vec3 world,normal,tint;
+    varying mediump vec4 figurePoint;
     varying vec2 coords,style;
     varying float depth;
     uniform sampler2D tex, labels, mirrorInk;
@@ -121,9 +233,26 @@ function createSchoolRenderer(canvas) {
       float d2=max(.01,dot(ray,ray));
       return lamp*smoothstep(.90,.992,dot(ray*inversesqrt(d2),direction))/(1.+d2*.06);
     }
+    ${FIGURE_SURFACE_GLSL}
+    vec3 toneAndFog(vec3 color){
+      float peak=max(max(color.r,color.g),color.b);
+      float excess=max(0.,peak-.62);
+      color*=1.-excess*excess/((.42+excess)*max(peak,.001));
+      float fog=1.-exp(-max(0.,depth-3.)*.032);
+      return mix(color,vec3(.055,.092,.113),min(.87,fog));
+    }
     void main(){
       float m=style.x;
       vec4 fixture=roomLamp(world+.025*normal);
+      if(m>=22. && m<30.){
+        vec3 ray=world-eye;
+        float d2=max(.008,dot(ray,ray));
+        vec3 view=-ray*inversesqrt(d2);
+        float angle=dot(-view,direction);
+        float cone=smoothstep(.88,.972,angle)*(.32+.68*smoothstep(.955,.994,angle));
+        vec3 paint=shadeFigure(m,tint,figurePoint.xyz,normalize(normal),view,fixture,world,lamp*cone,d2,figurePoint.w);
+        gl_FragColor=vec4(toneAndFog(paint),1.);return;
+      }
       if(m>18.5&&m<21.5){
         float lit=.19+.54*fixture.w+.64*torchOnGlass();
         if(m<19.5){
@@ -333,22 +462,7 @@ function createSchoolRenderer(canvas) {
       // Negative emission identifies a switch-controlled tube or pilot.
       float emission=style.y<0.?-style.y*fixture.w:style.y;
       vec3 color=base*(illumination+vec3(emission));
-      if(m>21.5&&m<22.5){
-        // Glass eyes catch an actual light source as the viewer moves.
-        float glint=lamp*cone*pow(max(0.,dot(n,-toSurface)),24.)/(1.+dist2*.14);
-        if(fixture.w>.5){
-          vec3 halfway=normalize(normalize(fixture.xyz-world)-toSurface);
-          glint+=.46*pow(max(0.,dot(n,halfway)),28.);
-        }
-        color+=vec3(.74,.80,.87)*glint;
-      }
-      // Keep the flashlight's bright center from clipping ink and painted relief.
-      float peak=max(max(color.r,color.g),color.b);
-      float excess=max(0.,peak-.62);
-      color*=1.-excess*excess/((.42+excess)*max(peak,.001));
-      float fog=1.-exp(-max(0.,depth-3.)*.032);
-      color=mix(color,vec3(.055,.092,.113),min(.87,fog));
-      gl_FragColor=vec4(color,1.);
+      gl_FragColor=vec4(toneAndFog(color),1.);
     }`;
   function shader(type,source) {
     const s=gl.createShader(type); gl.shaderSource(s,source); gl.compileShader(s);
@@ -516,15 +630,46 @@ function createSchoolRenderer(canvas) {
     const n=parseInt(h.slice(1),16), c=[(n>>16)/255,((n>>8)&255)/255,(n&255)/255];colorCache.set(h,c);return c;
   }
   const assetBuffers=new Map();
+  function decodeBlock(encoded){
+    return new DataView(Uint8Array.from(atob(encoded),c=>c.charCodeAt(0)).buffer);
+  }
   function assetBuffersFor(name){
     if(!assetBuffers.has(name)){
-      const blocks=SCHOOL_PROPS.models[name].map(encoded=>{
-        const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
-        return new DataView(bytes.buffer);
-      });
+      const blocks=SCHOOL_PROPS.models[name].map(decodeBlock);
       assetBuffers.set(name,blocks);
     }
     return assetBuffers.get(name);
+  }
+  // Preserve the sculpt's corner normals and AO with one indexed draw per figure.
+  function figureMesh(name){
+    const [position,triangles,joints]=assetBuffersFor(name);
+    const shading=decodeBlock(SCHOOL_PROPS.figureAttributes[name]);
+    const vertices=[],indices=new Uint16Array(triangles.byteLength/7*3);
+    const known=new Map();
+    let next=0;
+    for(let i=0;i<triangles.byteLength;i+=7){
+      const swatch=triangles.getUint8(i+6),joint=joints?.getUint8(i/7)||0;
+      const [hex,surface]=SCHOOL_PROPS.palette[swatch],color=rgb(hex);
+      for(let corner=0;corner<3;corner++){
+        const id=triangles.getUint16(i+2*corner,true),key=(id*256+swatch)*4+joint;
+        if(!known.has(key)){
+          const index=vertices.length/13;
+          if(index>65535)throw new Error('Figure exceeds the WebGL vertex limit: '+name);
+          known.set(key,index);
+          const p=id*6,n=id*4;
+          vertices.push(position.getInt16(p,true)*.0001,position.getInt16(p+2,true)*.0001,position.getInt16(p+4,true)*.0001,
+            shading.getInt8(n)/127,shading.getInt8(n+1)/127,shading.getInt8(n+2)/127,...color,
+            shading.getUint8(n+3)/255,0,surface,joint?-4-joint:0);
+        }
+        indices[next++]=known.get(key);
+      }
+    }
+    const buffer=gl.createBuffer(),elements=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elements);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
+    return {buffer,elements,count:indices.length};
   }
   function meshBuilder(){
     const data=[];let originX=0,originZ=0,turn=0,co=1,si=0;
@@ -542,7 +687,7 @@ function createSchoolRenderer(canvas) {
       for(const i of points.length===3?[0,1,2]:[0,1,2,0,2,3])data.push(...vertex[i]);
     }
     function asset(name,scale=[1,1,1],offset=[0,0,0]){
-      const [positions,triangles,joints]=assetBuffersFor(name),points=[];
+      const [positions,triangles]=assetBuffersFor(name),points=[];
       for(let i=0;i<positions.byteLength;i+=6){
         points.push(scale.map((s,axis)=>positions.getInt16(i+axis*2,true)*.0001*s+offset[axis]));
       }
@@ -552,8 +697,7 @@ function createSchoolRenderer(canvas) {
         const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,len=Math.hypot(nx,ny,nz);
         if(len<1e-9)continue;
         const [tint,mat]=SCHOOL_PROPS.palette[triangles.getUint8(i+6)];
-        const joint=joints?.getUint8(i/7);
-        face([a,b,c],[nx/len,ny/len,nz/len],tint,mat,joint?-4-joint:0);
+        face([a,b,c],[nx/len,ny/len,nz/len],tint,mat);
       }
     }
     function box(x,y,z,w,h,d,c,m=PLAIN,e=0){
@@ -1141,21 +1285,15 @@ function createSchoolRenderer(canvas) {
     return m.finish();
   }
   function actor(kind){
+    if(kind==='model')return figureMesh('mannequin');
+    if(kind==='shadow')return figureMesh('pianist');
     const m=meshBuilder(), {box:B,round:R}=m;
-    if(kind==='model'){
-      m.asset('mannequin');
-      return m.finish();
-    }
     if(kind==='heart'){
       m.asset('heart',[1,1,1],[.022,1.145,.159]);
       return m.finish();
     }
     if(kind==='sheet'){
       m.asset('shroud');
-      return m.finish();
-    }
-    if(kind==='shadow'){
-      m.asset('pianist');
       return m.finish();
     }
     const shirt='#697b88',head='#c6aa93',pants='#37464f';
@@ -1347,7 +1485,7 @@ function createSchoolRenderer(canvas) {
   const roomPower=new Float32Array(powerSlots*4);
   let lastBuffer=null,lightsUploaded=false;
   let performanceStart=null,lastPoseTime=0,bodyYaw=0,lookYaw=0,playingHand=0;
-  function drawAccompanist(game,camera,time){
+  function drawAccompanist(game,camera,time,visible){
     const music=game.music,ghost=music.shadow;
     const watcher=game.players?.[music.guardBy] || game.players?.[music.playerStarted] || camera;
     const facing=Math.atan2(watcher.x-ghost.x,watcher.z-ghost.z);
@@ -1375,7 +1513,7 @@ function createSchoolRenderer(canvas) {
     const neck=Math.max(-.84,Math.min(.84,angleDelta(lookYaw,bodyYaw)));
     gl.uniform4f(uniforms.pianistPose,neck,.31+(left-.31)*playingHand,.20+(right-.20)*playingHand,
       -.12+(.24+.026*Math.sin(seconds*1.8))*playingHand);
-    bind(actors.shadow,ghost.x,rise,ghost.z,bodyYaw);
+    if(visible)bind(actors.shadow,ghost.x,rise,ghost.z,bodyYaw);
   }
   function bind(mesh,x=0,y=0,z=0,yaw=0){
     if(mesh.buffer!==lastBuffer){
@@ -1387,7 +1525,10 @@ function createSchoolRenderer(canvas) {
       }
     }
     gl.uniform3f(uniforms.offset,x,y,z);gl.uniform2f(uniforms.spin,Math.cos(yaw),Math.sin(yaw));
-    gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+    if(mesh.elements){
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.elements);
+      gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_SHORT,0);
+    }else gl.drawArrays(gl.TRIANGLES,0,mesh.count);
   }
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.clearColor(.055,.092,.113,1);
   function draw(camera,game,peers=[],quality,gameNow){
@@ -1423,11 +1564,24 @@ function createSchoolRenderer(canvas) {
     if(!game?.eastOpen)bind(barrierMesh);
     if(viewWashroom)drawBasinParts();
     if(floor===2||nearStairs){
+      // Both figures fit inside a 1.15 m sphere centred a metre above their base.
+      // Test all four view planes, including the pitched camera on the stair landing.
+      const halfX=width/(1.48*height),halfY=1/1.48,radius=1.15;
+      const marginX=radius*Math.hypot(1,halfX),marginY=radius*Math.hypot(1,halfY);
+      const figureVisible=(px,pz)=>{
+        const dx=px-x,dz=pz-z,dy=rise+1-y;
+        const forward=dx*sy+dz*cy,depth=forward*cp+dy*sp;
+        return depth>-radius && Math.abs(dz*sy-dx*cy)<=depth*halfX+marginX
+          && Math.abs(dy*cp-forward*sp)<=depth*halfY+marginY;
+      };
       const model=WORLD.spots.mannequin;
       const modelX=game?.science?.x??model.targetX, modelZ=game?.science?.z??model.targetZ;
-      bind(game?.science?.sealed?actors.sheet:actors.model,modelX,rise,modelZ);
-      if(game?.science?.installed && !game.science.sealed)bind(actors.heart,modelX,rise,modelZ);
-      if(game?.music?.shadow)drawAccompanist(game,camera,gameNow??game.tickAt);
+      if(figureVisible(modelX,modelZ)){
+        bind(game?.science?.sealed?actors.sheet:actors.model,modelX,rise,modelZ);
+        if(game?.science?.installed && !game.science.sealed)bind(actors.heart,modelX,rise,modelZ);
+      }
+      const ghost=game?.music?.shadow;
+      if(ghost)drawAccompanist(game,camera,gameNow??game.tickAt,figureVisible(ghost.x,ghost.z));
       if(game?.music?.sealed)bind(sealMesh,piano.x,rise,piano.z,piano.yaw);
     }
     investigation.draw(camera,game,bind,gameNow??game?.tickAt??0,pickups.heart.mesh,pickups.cloth.mesh);

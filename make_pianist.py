@@ -1,301 +1,469 @@
-"""The music-room accompanist. All dimensions are in the game's Y-up metres."""
-from math import cos, sin, sqrt, tau
-
+"""A posed school accompanist, sculpted in local game metres (Y up, +Z forward)."""
+from math import asin, cos, exp, pi, sin, sqrt, tau
 from mathutils import Vector
 
 
 def pianist(tools):
-    tools["asset"]("pianist", 6.0)
-    tools["MATERIALS"].update({
-        "Pressed school serge": ("434953", 9),
-        "Concert skirt": ("383941", 9),
-        "Uniform folds": ("50545b", 9),
-        "Smoke-stained collar": ("c6c1a6", 9),
-        "Recital ribbon": ("74504a", 9),
-        "Faded music club felt": ("64575c", 9),
-        "Tarnished music pin": ("b09a72", 3),
-        "Dusty stockings": ("636763", 9),
-        "Cracked shoe leather": ("363833", 10),
-        "Ash skin": ("a1a1b4", 0),
-        "Cold knuckles": ("b8b7c8", 0),
-        "Wasted cheek": ("817f94", 0),
-        "Under-eye shadow": ("656174", 0),
-        "Unlit socket": ("2d2933", 0),
-        "Clouded eye": ("d5d2b8", 22),
-        "Soot-black hair": ("25292b", 10),
-        "Hair ridges": ("34383a", 10),
-    })
-    loft, mesh = tools["loft"], tools["mesh"]
-    oval, tube, profiles = tools["oval"], tools["tube"], tools["profiles"]
+    tools["asset"]("pianist",6.)
+    materials={
+        "Blazer wool":("343d46",25),"Pressed lapel":("454e57",25),"Skirt wool":("363940",25),
+        "Collar cotton":("aaa9a2",25),"Old school tie":("68505a",25),"Club felt":("64515b",25),
+        "Music pin":("a38c66",29),"Jacket button":("615c57",29),"Ink stockings":("53565b",25),
+        "Loafer leather":("383a39",28),"Sole":("292b2d",28),"Ash skin":("aaa5a9",23),
+        "Under-eye mauve":("817683",23),"Pale eyelid":("aaa0a4",23),"Chapped lips":("87777f",23),
+        "Inner lip":("5d4d5b",23),"Mouth well":("342d36",23),
+        "Lashes":("474147",24),"Clouded eye":("bcbdb5",22),"Old iris":("8a8e86",22),
+        "Ink pupil":("303036",22),"Soot-black hair":("25292c",24),"Hair ribbons":("33363a",24),
+        "Wet locks":("292b2e",24),
+    }
+    tools["MATERIALS"].update(materials)
+    loft,mesh,oval,profiles=tools["loft"],tools["mesh"],tools["oval"],tools["profiles"]
 
-    for sign in (-1, 1):
-        # One heel has slid behind the other. The feet still carry the body's weight.
-        x = sign * .080
-        z = -.084 if sign < 0 else .045
-        profiles("Scuffed school loafer", [
-            (x,.000,z+.048,.047,.105), (x,.018,z+.048,.053,.114),
-            (x,.047,z+.053,.053,.108), (x,.076,z+.017,.044,.077),
-            (x,.085,z-.003,.036,.048)], "Cracked shoe leather")
-        profiles("Worn stocking", [
-            (x,.055,z-.003,.032,.038), (x,.133,z,.033,.040),
-            (x+sign*.010,.315,z-.016,.047,.053),
-            (x+sign*.013,.456,z+.009,.043,.049),
-            (x+sign*.002,.566,z+.002,.048,.050),
-            (x,.710,z-.006,.045,.044)], "Dusty stockings", 10)
+    def sweep(name,controls,widths,mat,sides=10,samples=3,wrinkled=False):
+        """Transport an elliptical section along a sampled Catmull-Rom guide."""
+        pts=[Vector(p) for p in controls]
+        path=[];sizes=[]
+        for j in range(len(pts)-1):
+            a,b,c,d=pts[max(0,j-1)],pts[j],pts[j+1],pts[min(len(pts)-1,j+2)]
+            for k in range(samples):
+                t=k/samples
+                path.append(.5*(2*b+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t))
+                sizes.append(tuple(v*(1-t)+w*t for v,w in zip(widths[j],widths[j+1])))
+        path.append(pts[-1]);sizes.append(widths[-1])
+        u=Vector((1,0,0))
+        if abs((path[1]-path[0]).normalized().dot(u))>.90:u=Vector((0,1,0))
+        rings=[]
+        for j,(c,(w,h)) in enumerate(zip(path,sizes)):
+            direction=(path[min(j+1,len(path)-1)]-path[max(0,j-1)]).normalized()
+            u=(u-u.dot(direction)*direction).normalized()
+            v=direction.cross(u); t=j/(len(path)-1)
+            ring=[]
+            for k in range(sides):
+                angle=tau*k/sides
+                fold=1.
+                if wrinkled:
+                    fold+=.028*sin(angle*5+t*9)+.086*sin(t*49+2*sin(angle))*(
+                        exp(-((t-.57)/.16)**2)+.6*exp(-((t-.87)/.13)**2))
+                ring.append(tuple(c+fold*(w*cos(angle)*u+h*sin(angle)*v)))
+            rings.append(ring)
+        return loft(name,rings,mat)
 
-    # The box pleats and their broken hem read even when the figure is backlit.
-    skirt = []
-    for y, width, depth, fold in [(.475,.218,.157,.020),(.51,.215,.155,.020),
-                                  (.79,.187,.144,.014),(.99,.145,.119,.005),
-                                  (1.055,.122,.103,.002)]:
-        row = []
-        for i in range(32):
-            a = i*tau/32
-            crease = fold * (1 if i % 4 in (1,2) else -.65)
-            hem = (.035*sin(a-.35) + .010*cos(8*a)) if y < .6 else 0
-            row.append((-.018+(width+crease)*cos(a), y+hem, -.013+(depth+crease)*sin(a)))
-        skirt.append(row)
-    loft("Concert skirt with pressed pleats", skirt, "Concert skirt")
-    torso = []
-    for y,w,d,lean in [(.938,.149,.111,-.018),(1.01,.158,.115,-.014),
-                        (1.16,.135,.103,-.012),(1.31,.161,.117,-.004),
-                        (1.413,.188,.122,.002),(1.463,.151,.091,.017),
-                        (1.493,.064,.057,.028)]:
-        torso.append([(lean+w*cos(a*tau/16),y-.031*cos(a*tau/16),
-                       .010+d*sin(a*tau/16)) for a in range(16)])
-    loft("Sloping uniform shoulders", torso, "Pressed school serge")
+    def patch(name,outline,thickness,mat):
+        return loft(name,[[(x,y,z-thickness) for x,y,z in outline],outline],mat)
 
-    def appliqué(name, outline, thickness, mat):
-        """A folded patch with a back embedded in the garment."""
-        loft(name, [[(x,y,z-thickness) for x,y,z in outline], outline], mat)
+    for sign in (-1,1):
+        x=sign*.080
+        z=-.084 if sign<0 else .045
+        profiles("Stitched loafer sole",[(x,.000,z+.04,.040,.108),(x,.011,z+.04,.049,.116),
+                 (x,.020,z+.04,.050,.116),(x,.026,z+.04,.046,.107)],"Sole",14)
+        profiles("Leather school loafer",[(x,.017,z+.044,.046,.109),(x,.033,z+.047,.050,.110),
+                 (x,.050,z+.042,.051,.101),(x,.060,z+.033,.049,.087),(x,.078,z+.012,.044,.067),
+                 (x,.086,z-.001,.037,.048)],"Loafer leather",14)
+        profiles("Fine rib stocking",[(x,.058,z,.029,.037),(x,.108,z,.033,.039),
+                 (x+sign*.004,.18,z-.007,.034,.043),(x+sign*.013,.315,z-.022,.047,.054),
+                 (x+sign*.012,.398,z-.010,.043,.049),(x+sign*.006,.473,z+.009,.040,.045),
+                 (x+sign*.004,.54,z,.045,.048),(x,.705,z-.005,.045,.045)],"Ink stockings",12)
 
-    # Fold each collar over the convex breast, including a raised central ridge.
-    def collar(name, corners, ridge):
-        back=[(x,y,z-.032) for x,y,z in corners]
-        faces=[(3,2,1,0)]
-        for i in range(4):
-            j=(i+1)%4
-            faces.extend([(i,j,4+j,4+i),(4+i,4+j,8)])
-        mesh(name,back+corners+[ridge],faces,"Smoke-stained collar")
+    skirt=[]
+    for y,w,d,fold in [(.472,.215,.152,.017),(.488,.215,.154,.017),(.55,.210,.151,.016),
+                         (.69,.192,.143,.016),(.80,.18,.137,.011),(.93,.155,.12,.006),
+                         (1.00,.145,.115,.003),(1.052,.130,.10,.001)]:
+        ring=[]
+        for i in range(60):
+            a=tau*i/60
+            crease=fold*(.80*cos(12*a+.82*y)+.33*cos(24*a+1.64*y))
+            hem=(.033*sin(a-.36)+.009*cos(5*a))*max(0,1-(y-.472)/.40)
+            ring.append((-.018+(w+crease)*cos(a),y+hem,-.014+(d+crease)*sin(a)))
+        skirt.append(ring)
+    loft("Pressed knife pleats and sagging hem",skirt,"Skirt wool")
+    torso=[]
+    sections=[(.928,.151,.110,-.018),(.95,.156,.112,-.018),(1.00,.154,.111,-.016),
+        (1.056,.143,.104,-.014),(1.115,.133,.098,-.013),(1.172,.137,.099,-.012),
+        (1.228,.146,.108,-.010),(1.29,.157,.118,-.006),(1.35,.172,.12,-.003),
+        (1.40,.181,.115,.003),(1.426,.182,.107,.007),(1.449,.155,.094,.015),
+        (1.472,.109,.073,.022),(1.489,.061,.051,.026)]
+    for y,w,d,bias in sections:
+        ring=[]
+        for i in range(28):
+            a=tau*i/28;front=max(0,sin(a))
+            fold=.004*sin(7*a+y*21)*exp(-((y-1.11)/.19)**2)
+            chest=.007*front*exp(-((y-1.32)/.077)**2)*cos(2*a)**2
+            ring.append((bias+(w+fold)*cos(a),y-.031*cos(a),.010+(d+fold)*sin(a)+chest))
+        torso.append(ring)
+    loft("Fitted single-breasted blazer",torso,"Blazer wool")
 
-    collar("Left starched collar", [(-.110,1.456,.111),(.005,1.466,.130),
-           (.021,1.394,.148),(-.046,1.363,.144)],(-.048,1.412,.153))
-    collar("Right starched collar", [(.033,1.464,.128),(.130,1.422,.110),
-           (.094,1.350,.139),(.020,1.393,.145)],(.073,1.406,.148))
-    appliqué("Narrow recital ribbon", [(.005,1.402,.136),(.030,1.402,.137),
-            (.021,1.364,.141),(.037,1.283,.127),(.008,1.254,.128),
-            (-.008,1.286,.136),(.003,1.366,.141)],.019,"Recital ribbon")
-    appliqué("Faded name strip", [(-.142,1.330,.098),(-.077,1.336,.119),
-            (-.080,1.353,.121),(-.143,1.345,.093)],.020,"Hem")
-    # A brass eighth-note pin on the faded shield of the school music club.
-    def badge_surface(points, offset):
-        return [(.099+x,1.293+y,.113-.59*x+.04*y+offset) for x,y in points]
+    # Project garment patterns over the convex chest, then turn their edges
+    # under. A planar front would pierce the lapel halfway along its length.
+    def jacket_front(x,y):
+        h=y
+        for attempt in range(3):
+            for low,high in zip(sections,sections[1:]):
+                if h<=high[0] or high==sections[-1]:break
+            t=max(0,min(1,(h-low[0])/(high[0]-low[0])))
+            w,d,b=[a+(v-a)*t for a,v in zip(low[1:],high[1:])]
+            angle=asin(max(-.99,min(.99,(x-b)/w)))
+            h=y+.031*sin(angle)
+        a=pi/2-angle
+        drape=.004*sin(7*a+h*21)*exp(-((h-1.11)/.19)**2)
+        chest=.007*sin(a)*exp(-((h-1.32)/.077)**2)*cos(2*a)**2
+        return .010+(d+drape)*sin(a)+chest
+    def pattern(name,rows,mat,offset):
+        rings=[]
+        for y,left,right in rows:
+            front=[]
+            for k in range(6):
+                x=left+(right-left)*k/5
+                front.append((x,y,jacket_front(x,y)+offset+.0018*sin(pi*k/5)))
+            rings.append(front+[(x,h,z-.011) for x,h,z in reversed(front)])
+        cloth=loft(name,rings,mat)
+        for face in cloth.data.polygons:
+            if len(face.vertices)==4 and all(i%12<6 for i in face.vertices):
+                face.use_smooth=True
+        return cloth
+    pattern("Old poplin shirtfront",[(1.237,.004,.008),(1.280,-.010,.028),
+            (1.352,-.030,.044),(1.413,-.046,.059),(1.450,-.037,.064),
+            (1.471,-.021,.048)],"Collar cotton",.003)
+    stand=[]
+    for y,w,d,x,z in [(1.449,.068,.057,.023,.041),(1.462,.062,.052,.026,.041),
+                       (1.493,.053,.047,.031,.042),(1.502,.048,.045,.032,.044)]:
+        stand.append([(x+w*sin(k*tau/24),y-.008*sin(k*tau/24),z+d*cos(k*tau/24)) for k in range(24)])
+    loft("Collar stand around the neck",stand,"Collar cotton")
+    for sign in (-1,1):
+        def cut(rows):
+            return [(y-.012*sign,sign*x,sign*z) for y,x,z in rows]
+        pattern("Turned wool lapel",cut([(1.226,.010,.014),(1.307,.014,.046),
+                (1.370,.024,.087),(1.377,.025,.066),(1.405,.027,.092),
+                (1.431,.030,.083),(1.455,.035,.060)]),"Pressed lapel",.0060)
+        pattern("Starched shirt point",cut([(1.380,.046,.048),(1.403,.027,.055),
+                (1.435,.016,.066),(1.453,.015,.055),(1.468,.021,.042)]),"Collar cotton",.0130)
+        pattern("Angled pocket welt",cut([(1.080,.074,.079),(1.092,.074,.12),
+                (1.103,.093,.135),(1.112,.128,.135)]),"Pressed lapel",.004)
+    pattern("Slim worn tie",[(1.270,.007,.012),(1.282,-.004,.022),(1.340,.001,.019),
+            (1.391,.006,.016),(1.407,.001,.023),(1.422,.001,.024)],"Old school tie",.015)
+    for y,z in [(1.209,.118),(1.134,.111),(1.058,.111)]:
+        oval("Dull horn blazer button",.009,y,z,.007,.007,.0045,"Jacket button",9)
+    def badge(points,dz):
+        return [(.102+x,1.306+y,.111-.62*x+.025*y+dz) for x,y in points]
+    patch("Cloth school music shield",badge([(-.022,.020),(.019,.019),(.021,-.002),
+          (.010,-.016),(-.002,-.023),(-.021,-.012)],0),.013,"Club felt")
+    patch("Brass eighth-note pin",badge([(-.011,-.012),(-.015,-.008),(-.012,-.003),
+          (-.005,-.002),(-.005,.014),(.010,.009),(.011,.002),(0,.007),
+          (0,-.007),(-.003,-.012)],.003),.008,"Music pin")
 
-    shield=[(-.024,.021),(.020,.023),(.022,-.002),(.011,-.017),
-            (-.002,-.026),(-.020,-.014)]
-    appliqué("Music club shield",badge_surface(shield,0),.019,"Faded music club felt")
-    note=[(-.010,-.014),(-.016,-.011),(-.016,-.006),(-.012,-.002),
-          (-.005,-.001),(-.005,.016),(.010,.011),(.013,.003),
-          (.008,.006),(.000,.009),(.000,-.007),(-.003,-.012)]
-    appliqué("Tarnished eighth-note pin",badge_surface(note,.0025),.011,
-             "Tarnished music pin")
-
-    # The left hand is still holding a chord in the air; the right hand hangs.
-    for hanging in (False, True):
+    for hanging in (False,True):
         if hanging:
-            sleeve=[(.150,1.388,.012),(.212,1.320,.004),(.245,1.035,-.018),
-                    (.263,.901,.009),(.300,.764,.038)]
-            wrist=(.305,.748,.042)
-            palm=(.312,.701,.054)
+            sleeve=[(.108,1.422,.010),(.159,1.391,.002),(.198,1.347,-.007),
+                    (.23,1.211,-.013),(.252,1.046,-.018),(.270,.914,.008),(.301,.765,.038)]
+            wrist=(.305,.748,.042);palm=(.312,.701,.054)
         else:
-            sleeve=[(-.146,1.443,.005),(-.226,1.353,-.008),(-.288,1.136,.018),
-                    (-.306,1.203,.115),(-.327,1.325,.231)]
-            wrist=(-.332,1.331,.237)
-            palm=(-.345,1.313,.300)
-        tube("Uniform sleeve",sleeve,[.070,.072,.049,.046,.054],"Pressed school serge",9)
-        before = sleeve[-2]
-        cuff_start = tuple(a*.16+b*.84 for a,b in zip(before,wrist))
-        tube("Exposed shirt cuff",[cuff_start,wrist],[.043,.040],"Smoke-stained collar",9)
-        tube("Wrist tendon",[wrist,palm],[.029,.025],"Ash skin",8)
-        x,y,z = palm
-        oval("Pianist palm",x,y,z,.039,.054 if hanging else .024,
-             .026 if hanging else .046,"Ash skin",10)
-        for finger,(spread,length) in enumerate([(-.030,.090),(-.010,.122),(.010,.114),(.029,.081)]):
-            curl = (.016,.003,-.010,.020)[finger]
+            sleeve=[(-.100,1.452,.002),(-.165,1.423,-.001),(-.215,1.358,-.005),
+                    (-.254,1.239,.001),(-.282,1.144,.021),(-.302,1.196,.106),(-.327,1.323,.232)]
+            wrist=(-.332,1.331,.237);palm=(-.345,1.313,.300)
+        sweep("Set-in sleeve with compressed elbow",sleeve,[(.047,.047),(.066,.069),
+              (.063,.062),(.051,.054),(.044,.045),(.045,.046),(.039,.041)],
+              "Blazer wool",14,3,True)
+        before=Vector(sleeve[-2]); cuff=Vector(wrist).lerp(before,.14)
+        sweep("Exposed cotton cuff",[cuff,Vector(wrist)],[(.040,.042),(.036,.038)],"Collar cotton",14)
+        sweep("Wrist tendon",[wrist,palm],[(.027,.022),(.030,.023)],"Ash skin",12)
+        x,y,z=palm
+        oval("Palm and metacarpals",x,y,z,.038,.049 if hanging else .019,
+             .023 if hanging else .047,"Ash skin",12)
+        for finger,(spread,length) in enumerate([(-.029,.086),(-.010,.118),(.010,.110),(.028,.080)]):
+            curl=(.016,.003,-.010,.020)[finger]
             if hanging:
-                joints=[(x+spread,y-.026,z+.004),
-                        (x+1.15*spread,y-.028-length*.63,z+.014),
-                        (x+1.22*spread,y-.026-length,z+.031+curl)]
+                root=Vector((x+spread,y-.022,z+.004))
+                knuckle=Vector((x+1.14*spread,y-.025-length*.60,z+.014))
+                tip=Vector((x+1.28*spread,y-.024-length,z+.035+curl))
             else:
-                joints=[(x+spread,y+.005,z+.024),
-                        (x+spread*1.46,y+.022+curl,z+.058+length*.23),
-                        (x+spread*1.61,y-.028-curl*.7,z+.074+length*.30)]
-            # Each bent finger lies almost in the YZ plane. Use one stable frame
-            # along its entire length, including the forward-pointing knuckle.
-            pts=[Vector(p) for p in joints]
-            rings=[]
-            for i,(point,rad) in enumerate(zip(pts,(.009,.008,.0045))):
-                d=(pts[min(2,i+1)]-pts[max(0,i-1)]).normalized()
-                u=d.cross(Vector((1,0,0))).normalized()
-                v=d.cross(u)
-                rings.append([tuple(point+rad*(u*cos(k*tau/6)+v*sin(k*tau/6))) for k in range(6)])
-            digit=loft("Long piano finger",rings,"Cold knuckles")
-            if not hanging:
-                digit["pianist_joint"]=3
-        side = -1 if hanging else 1
-        tube("Folded thumb",[(x+side*.026,y,z),(x+side*.063,y-.028,z+.031),
-             (x+side*.053,y-.055,z+.047)],[.013,.011,.006],"Ash skin",7)
-        # The hanging sleeve has one frayed pennant still sewn to the seam.
-        if hanging:
-            tube("Loose strand of serge",[(.315,.797,.005),(.342,.740,.017),
-                 (.349,.691,.027)],[.014,.009,.0026],"Uniform folds",5)
+                root=Vector((x+spread,y+.004,z+.025))
+                knuckle=Vector((x+spread*1.44,y+.021+curl,z+.056+length*.23))
+                tip=Vector((x+spread*1.61,y-.028-curl*.7,z+.074+length*.30))
+            middle=knuckle.lerp(tip,.61);middle.z+=.004
+            finger=sweep("Bent piano finger",[root,root.lerp(knuckle,.60),knuckle,middle,tip],
+                  [(.0085,.0080),(.0081,.0078),(.0085,.0079),(.0065,.0064),(.0037,.0038)],
+                  "Ash skin",8,2)
+            if not hanging:finger["pianist_joint"]=3
+        side=-1 if hanging else 1
+        sweep("Adducted thumb",[(x+side*.021,y+.001,z),(x+side*.047,y-.010,z+.021),
+              (x+side*.055,y-.028,z+.033),(x+side*.050,y-.047,z+.046)],
+              [(.014,.013),(.011,.011),(.0095,.0085),(.0056,.005)],"Ash skin",10,2)
 
-    neck=tube("Neck with forward cant",[(.021,1.434,.031),(.034,1.504,.047),
-         (.069,1.565,.082),(.080,1.609,.091)],
-         [.056,.048,.046,.061],"Ash skin",12)
+    neck=sweep("Canted neck",[(.021,1.435,.030),(.033,1.503,.049),
+               (.063,1.554,.077),(.084,1.617,.092)],[(.054,.049),(.041,.042),
+               (.039,.043),(.052,.056)],"Ash skin",16)
     neck["pianist_joint"]=1
     body=set(tools["collection"].objects)
-
-    # Work in the skull's own coordinates so eyes, hair and jaw share one cant.
     def head(p):
-        x,y,z=p
-        yaw=.14
-        xx=x*cos(yaw)+z*sin(yaw)
-        zz=z*cos(yaw)-x*sin(yaw)
-        cant=.43
-        return (.118+xx*cos(cant)+y*sin(cant),1.695-xx*sin(cant)+y*cos(cant),.097+zz)
+        x,y,z=p; yaw=.09; lean=.34
+        y+=.012*min(1,max(0,(-.075-y)/.052))
+        lateral=x*cos(yaw)+z*sin(yaw)
+        return (.098+lateral*cos(lean)+y*sin(lean),1.689-lateral*sin(lean)+y*cos(lean),
+                .093+z*cos(yaw)-x*sin(yaw))
 
-    # Cut the mouth into the face. Its inner rim shares the outer lip's edges;
-    # the lower jaw drags to one side and the cheek collapses below the orbit.
-    levels=[(-.150,.030,.038,.035),(-.133,.051,.057,.033),
-            (-.104,.066,.073,.025),(-.084,.074,.077,.024),
-            (-.064,.079,.079,.024),(-.042,.085,.084,.020),
-            (-.010,.097,.096,.008),(.018,.101,.093,.007),
-            (.047,.100,.094,.004),(.085,.098,.100,.001),
-            (.127,.079,.085,-.003),(.148,.034,.045,-.006)]
-    sides=24
-    verts=[]
-    for row,(y,rx,rz,offset) in enumerate(levels):
+    # The front of the skull and the nose are one continuous surface. The
+    # transverse profiles locate the jaw angle, zygoma, temples and occiput.
+    levels=[(-.128,.014,.048,.029),(-.121,.034,.063,.037),(-.112,.045,.071,.043),
+            (-.101,.054,.071,.052),(-.089,.060,.068,.062),(-.080,.063,.068,.071),
+            (-.071,.065,.073,.081),(-.066,.066,.077,.086),(-.062,.067,.079,.087),
+            (-.058,.068,.079,.089),(-.054,.069,.080,.091),(-.049,.070,.080,.094),
+            (-.044,.071,.078,.096),(-.037,.073,.077,.098),(-.030,.074,.077,.099),
+            (-.023,.076,.078,.100),(-.016,.079,.080,.101),(-.011,.080,.080,.102),
+            (-.006,.081,.081,.104),(.000,.082,.083,.106),(.007,.082,.085,.107),
+            (.014,.082,.086,.108),(.021,.081,.087,.110),(.029,.081,.087,.110),
+            (.037,.081,.090,.110),(.044,.082,.092,.109),(.053,.082,.093,.107),
+            (.066,.081,.093,.104),(.080,.078,.091,.099),(.096,.072,.085,.091),
+            (.110,.061,.073,.077),(.122,.044,.049,.054),(.128,.019,.024,.025)]
+    def profile(y):
+        for j in range(1,len(levels)):
+            if y<=levels[j][0]:
+                low,high=levels[j-1],levels[j]
+                t=max(0,(y-low[0])/(high[0]-low[0]))
+                return [a+(b-a)*t for a,b in zip(low[1:],high[1:])]
+        return levels[-1][1:]
+    def bump(x,y,cx,cy,wx,wy):
+        return exp(-((x-cx)/wx)**2-((y-cy)/wy)**2)
+    def surface_z(x,y):
+        w,z,_=profile(y)
+        f=sqrt(max(.002,1-(x/w)**2))
+        side=abs(x)
+        # Submalar hollows, high bony cheek and infraorbital hollow.
+        relief=.010*bump(side,y,.052,-.003,.021,.014)-.013*bump(side,y,.052,-.042,.018,.025)
+        relief-=.014*bump(side,y,.036,.018,.024,.015)
+        relief+=.009*bump(side,y,.033,.039,.026,.008)
+        relief-=.004*bump(side,y,.030,.001,.023,.005)
+        # Piriform opening, bridge, tip, alar wings, columella and nostrils.
+        relief+=.018*bump(x,y,0,.007,.011,.033)+.028*bump(x,y,.000,-.019,.013,.012)
+        relief+=.012*bump(side,y,.014,-.022,.007,.006)-.006*bump(side,y,.010,-.027,.005,.004)
+        relief+=.006*bump(x,y,0,-.029,.004,.006)
+        relief+=.004*bump(side,y,.005,-.040,.0028,.011)-.0028*bump(x,y,0,-.040,.003,.010)
+        relief+=.004*bump(x,y,.004,-.108,.022,.011)-.003*bump(x,y,0,-.082,.024,.006)
+        return z*f+relief*min(1,2.8*f)
+    def jaw_shift(y):
+        return .009*min(1,max(0,(-.048-y)/.075))
+    def skin(x,y,d=0):
+        return head((x+jaw_shift(y),y,surface_z(x,y)+d))
+    sides=64
+    mouth_left,mouth_right=-5,5
+    below,lower,upper,above=7,8,10,11
+    verts=[];faces=[];face_mats={}
+    for j,(y,w,front,back) in enumerate(levels):
         for i in range(sides):
-            u,v=cos(i*tau/sides),sin(i*tau/sides)
-            x=rx*u+.022*min(1,max(0,(-.053-y)/.084))
-            z=offset+rz*v
-            cheek=max(0,1-abs(u+.60)/.46)*max(0,1-abs(y+.037)/.049)
-            z-=.023*cheek*max(0,v)
+            col=i-sides//2
+            phi=tau*col/sides
+            magnitude=abs(phi)
+            phi=(1 if phi>=0 else -1)*(.8*magnitude if magnitude<pi/2 else .4*pi+1.2*(magnitude-pi/2))
+            x=w*sin(phi)
             h=y
-            if row in (2,3,4) and 4<=i<=8:
-                spread=(1-abs(i-6)/2)**.72
-                h=-.081+.015*u+(y+.084)*(.24+.76*spread)
-                if row==2:
-                    x+=.004*spread
-            verts.append((x,h,z))
-    faces=[tuple(reversed(range(sides)))]
-    cheek_faces=set()
-    for row in range(len(levels)-1):
+            if mouth_left<=col<=mouth_right and below-1<=j<=above+1:
+                t=col/5;arc=max(0,1-t*t)**.65
+                # The jaw hangs lower on one side. Cupid's bow pinches at centre.
+                line=-.059+.0027*t-.0016*cos(t*pi*1.14)
+                bottom=line-.0066*arc*(1-.28*t)
+                top=line+.0042*arc+.0016*arc*exp(-((abs(t)-.28)/.18)**2)
+                values={below-1:bottom-.009,above+1:top+.011,below:bottom-.0032*arc-.001,lower:bottom-.0007,
+                        lower+1:(bottom+top)*.5,upper:top+.0007,above:top+.0036*arc+.001}
+                h=values[j]
+            z=surface_z(x,h) if cos(phi)>=0 else cos(phi)*back
+            if mouth_left<=col<=mouth_right and j in (lower,upper):
+                z+=.0027*max(0,1-(col/5)**2)
+            verts.append((x+jaw_shift(h),h,z))
+    def add(face,mat=0):
+        faces.append(face)
+        if mat:face_mats[frozenset(face)]=mat
+    add(tuple(reversed(range(sides))))
+    for j in range(len(levels)-1):
         for i in range(sides):
-            if row in (2,3) and 4<=i<8:
-                continue
-            j=(i+1)%sides
-            quad=(row*sides+i,row*sides+j,(row+1)*sides+j,(row+1)*sides+i)
-            faces.append(quad)
-            if (row==5 and i in (8,9)) or (row==4 and i==8):
-                cheek_faces.add(frozenset(quad))
-    top=(len(levels)-1)*sides
-    faces.append(tuple(top+i for i in range(sides)))
-    lip=[2*sides+i for i in range(4,9)]+[3*sides+8]+[
-        4*sides+i for i in range(8,3,-1)]+[3*sides+4]
+            col=i-sides//2
+            if lower<=j<upper and mouth_left<=col<mouth_right:continue
+            k=(i+1)%sides
+            pigment=1 if (j in (below,upper) and mouth_left<=col<mouth_right) else 0
+            add((j*sides+i,j*sides+k,(j+1)*sides+k,(j+1)*sides+i),pigment)
+    add(tuple((len(levels)-1)*sides+i for i in range(sides)))
+    lip=[lower*sides+sides//2+i for i in range(mouth_left,mouth_right+1)]
+    lip+=[(lower+1)*sides+sides//2+mouth_right]
+    lip+=[upper*sides+sides//2+i for i in range(mouth_right,mouth_left-1,-1)]
+    lip+=[(lower+1)*sides+sides//2+mouth_left]
     well=len(verts)
     for index in lip:
         x,y,z=verts[index]
-        verts.append((x*.87+.002,-.082+(y+.082)*.80,z-.025))
+        verts.append((x*.89,-.059+(y+.059)*.89,z-.012))
     for i,a in enumerate(lip):
-        j=(i+1)%len(lip)
-        faces.append((a,lip[j],well+j,well+i))
-    faces.append(tuple(well+i for i in range(len(lip))))
-    # Discard the three unused surface vertices behind the mouth opening.
-    used=sorted({i for polygon in faces for i in polygon})
+        k=(i+1)%len(lip)
+        add((a,lip[k],well+k,well+i),2)
+    add(tuple(well+i for i in range(len(lip))),3)
+    used=sorted({i for face in faces for i in face})
     compact={old:new for new,old in enumerate(used)}
-    face=mesh("Hollow face and displaced jaw",[head(verts[i]) for i in used],
-              [tuple(compact[i] for i in polygon) for polygon in faces],"Ash skin")
-    for mat in ("Wasted cheek","Under-eye shadow","Unlit socket"):
-        face.data.materials.append(tools["material"](mat))
-    for p in face.data.polygons:
-        indices=[used[i] for i in p.vertices]
-        if min(indices)>=well:
-            p.material_index=3
-        elif max(indices)>=well:
-            p.material_index=2
-        elif frozenset(indices) in cheek_faces:
-            p.material_index=1
+    skull=mesh("Sculpted cranium with recessed lips",[head(verts[i]) for i in used],
+               [tuple(compact[i] for i in f) for f in faces],"Ash skin")
+    for m in ("Chapped lips","Inner lip","Mouth well"):skull.data.materials.append(tools["material"](m))
+    # Grade pigment around the eyes, temples and hollow cheeks in the baked palette.
+    for step in range(1,9):
+        color="".join(f"{round(a+(b-a)*step/9):02x}" for a,b in zip((170,165,169),(116,109,127)))
+        name=f"Orbital complexion {step}"
+        tools["MATERIALS"][name]=(color,23)
+        skull.data.materials.append(tools["material"](name))
+    for poly in skull.data.polygons:
+        ids=[used[i] for i in poly.vertices]
+        poly.material_index=3 if min(ids)>=well else face_mats.get(frozenset(ids),0)
+        if not poly.material_index:
+            x,y,z=(sum(verts[i][k] for i in ids)/len(ids) for k in range(3))
+            if z>.025:
+                stain=.86*bump(abs(x),y,.035,.016,.025,.018)
+                stain+=.50*bump(abs(x),y,.054,-.034,.023,.025)
+                stain+=.24*bump(abs(x),y,.068,.042,.018,.032)
+                band=min(8,round(9*stain))
+                if band:poly.material_index=3+band
+    def facial_loft(label,rings,mat):
+        return loft(label,[[skin(x,y,z) for x,y,z in r] for r in rings],mat)
+    def disc(label,cx,cy,wx,hy,offset,mat,curvature=0.,segments=16):
+        rings=[]
+        for scale,d in [(.80,-.006),(1.,offset-.0006),(.80,offset+curvature*.60),(.25,offset+curvature)]:
+            rings.append([(cx+wx*scale*cos(i*tau/segments),cy+hy*scale*sin(i*tau/segments),d)
+                         for i in range(segments)])
+        return facial_loft(label,rings,mat)
+    for sign in (-1,1):
+        cx=sign*.034; cy=.018+(sign+1)*.0006
+        def lid(t,height):
+            # Both inner tear ducts are lower than their temporal corners.
+            k=sin(pi*t)
+            return (sign*(.015+.040*t),cy+.002*(t-.5)+height*k**.8)
+        upper_lid=.0074 if sign<0 else .0047
+        lower_lid=-.0050 if sign<0 else -.0034
+        def rim(t,height):
+            x,y=lid(t,height)
+            return x,y,.0034+.0025*sin(pi*t)
+        # An almond of milky cornea tucked into the socket; the two eyelids
+        # overlap the sclera. The iris sits on the curved surface of the eye.
+        outline=[rim(k/16,upper_lid) for k in range(17)]
+        outline +=[rim(k/16,lower_lid) for k in range(15,0,-1)]
+        centre=Vector((cx,cy,.0080))
+        rings=[]
+        for scale,d in [(.86,-.008),(1.,-.0018),(.68,.001),(.19,.0003)]:
+            rings.append([tuple(centre+(Vector(p)-centre)*scale+Vector((0,0,d))) for p in outline])
+        facial_loft("Cornea inside eyelid margins",rings,"Clouded eye")
+        pupil_x=cx-.0028
+        disc("Clouded iris",pupil_x,cy+.0005,.0051,.0049,.0098,"Old iris",.0006,16)
+        disc("Deep iris pupil",pupil_x-.0003,cy+.0009,.0027,.0032,.012,"Ink pupil",.0004,16)
+        for top in (True,False):
+            # A closed, tapered fold with a darker wet lash margin.
+            rows=[]
+            for k in range(19):
+                t=.005+.99*k/18
+                x,y,z=rim(t,upper_lid if top else lower_lid)
+                thickness=(.0018+.0041*sin(pi*t))*(1 if top else -1)
+                rows.append([(x,y,z+.0005),(x,y+thickness*.38,z+.0022),
+                             (x,y+thickness*1.25,z-.001),(x,y+thickness*1.80,-.003),
+                             (x,y,-.005)])
+            eyelid=facial_loft("Folded upper lid" if top else "Tear trough",rows,
+                               "Pale eyelid" if top else "Under-eye mauve")
+            if top:
+                eyelid.data.materials.append(tools["material"]("Lashes"))
+                for poly in eyelid.data.polygons:
+                    if len(poly.vertices)==4 and all(i%5 in (0,1) for i in poly.vertices):poly.material_index=1
+        # A thin brow following the supraorbital shelf, separated from the eyelid.
+        brow=[]
+        for k in range(14):
+            t=k/13;x=sign*(.016+t*.044);y=.035+.008*sin(pi*t)-.002*t
+            h=.0012+.0023*sin(pi*t)**.65
+            brow.append([(x,y-h,.0016),(x,y,.0027),(x,y+h,.0014),(x,y,-.003)])
+        facial_loft("Damp tapered eyebrow",brow,"Lashes")
+        disc("Nostril hollow",sign*.010,-.027,.0033,.0019,.0064,"Inner lip",.0003,12)
 
-    def facial_inset(name, levels, mat):
-        loft(name,[[head(p) for p in ring] for ring in levels],mat)
+        # External ear, bowl and rolled helix remain visible in profile.
+        ear=[]
+        for scale,rise in [(.20,.002),(.61,.004),(1.,.003),(.88,.010),(.59,.008),(.38,.004)]:
+            ring=[]
+            for i in range(20):
+                a=tau*i/20
+                ring.append(head((sign*(.074+rise),.003+scale*.027*sin(a),
+                                  -.010+scale*(.015*cos(a)+.005*sin(a)))))
+            ear.append(ring)
+        loft("Auricle and conchal bowl",ear,"Ash skin")
 
-    # Dark, deep eye surrounds. The gum-coloured lids enclose one faded eye.
-    def eye_shape(name,cx,cy,cz,rx,ry,tilt,mat):
-        outline=[(-1,-.13),(-.57,.72),(.08,1),(.65,.67),(1,.04),
-                 (.55,-.58),(-.06,-.80),(-.63,-.60)]
-        rim=[(cx+u*rx,cy+v*ry+u*tilt,cz+.094*(sqrt(max(.06,1-((cx+u*rx)/.101)**2))-1)) for u,v in outline]
-        front=[(x,y,z+.003) for x,y,z in rim]
-        back=[(x,y,z-.021) for x,y,z in rim]
-        facial_inset(name,[back,front],mat)
 
-    eye_shape("Sleepless lower eyelid",-.046,.025,.105,.037,.027,.005,"Under-eye shadow")
-    eye_shape("Exposed eye socket",-.047,.032,.108,.033,.016,.004,"Unlit socket")
-    eye_shape("Clouded crescent",-.049,.032,.111,.020,.008,-.001,"Clouded eye")
-    eye_shape("Pinpoint pupil",-.053,.033,.116,.004,.006,0,"Unlit socket")
-    eye_shape("Other hollow socket",.044,.034,.104,.032,.012,-.006,"Unlit socket")
-    facial_inset("Narrow nasal bridge", [
-        [(-.015,-.027,.089),(.018,-.027,.090),(.012,.046,.091),(-.008,.045,.091)],
-        [(-.018,-.020,.111),(.011,-.025,.124),(.009,.037,.110),(-.006,.034,.110)]
-    ],"Cold knuckles")
+    # A scalp volume with a visible off-centre part. The front hem recedes at
+    # the exposed eye, while the opposite side follows the malar plane.
+    def hair_point(angle,t,outer=0.):
+        sa,ca=sin(angle),cos(angle)
+        fringe=max(0,ca)**3
+        hem=-.150+.225*fringe+.072*max(0,-sa)*fringe-.072*max(0,sa)*fringe
+        hem+=.006*sin(5*angle+.6)+.004*sin(11*angle)
+        # First part is a cranium-conforming dome, below that the damp locks
+        # hang close to the cheeks and slightly forward at the nape.
+        y=.148+(hem-.148)*t**1.22
+        if y>.020:
+            radius=sqrt(max(.003,1-((y-.020)/.129)**2))
+            w=.100*radius;d=(.123+.016*max(0,ca))*radius
+        else:
+            q=min(1,(.02-y)/.19)
+            w=.100+q*.005;d=.123+.016*max(0,ca)-q*.008
+        ridges=.0020*sin(17*angle-2.1*t+.45*sin(3*angle))+.0012*cos(27*angle+3*t)
+        scale=max(.12,min(1,t*4))
+        w+=scale*ridges+outer;d+=scale*ridges+outer
+        return (w*sa-.012*(1-t)**2+.007*sa*t*t,y,-.011+d*ca+.011*t*t)
+    sections=(.008,.062,.13,.21,.29,.37,.46,.55,.66,.78,.90,1.)
+    n=38
+    rings=[[head(hair_point(tau*i/n,t)) for i in range(n)] for t in sections]
+    # A narrow turned-under opening prevents a cap cutting across the cheeks.
+    inner=[[head(hair_point(tau*i/n,t,-.009)) for i in range(n)] for t in (1.,.72,.45,.23)]
+    hverts=sum(rings+inner,[])
+    hfaces=[tuple(reversed(range(n)))]
+    for j in range(len(rings)+len(inner)-1):
+        for i in range(n):
+            k=(i+1)%n;off=j*n
+            hfaces.append((off+i,off+k,off+n+k,off+n+i))
+    centre=len(hverts);hverts.append(head((0,.114,-.018)))
+    last=(len(rings)+len(inner)-1)*n
+    for i in range(n):hfaces.append((last+i,last+(i+1)%n,centre))
+    mesh("Parted scalp and nape undergrowth",hverts,hfaces,"Soot-black hair")
 
-    # Solid shell with an uneven bob, cut high above one temple and long over the other eye.
-    count=28
-    bands=[[],[],[],[],[]]
-    for i in range(count):
-        a=tau*i/count
-        xx,zz=cos(a),sin(a)
-        # Rear and sides drape to the neck; an off-centre diagonal fringe crosses one eye.
-        fringe=max(0,zz)**3
-        hem=-.215+fringe*(.265-.129*xx)+.013*cos(7*a)
-        for band,(y,rx,rz) in zip(bands,[(hem,.124,.115),
-                (hem*.53+.044,.129,.124),(.093,.117,.119),
-                (.139,.091,.101),(.162,.044,.052)]):
-            band.append(head((rx*xx,y,-.013+rz*zz)))
-    # Use a thin lip with the inside drawn toward the temple, rather than a cap across the face.
-    inner=[head((.106*cos(tau*i/count),
-                 -.205+max(0,sin(tau*i/count))**3*(.265-.129*cos(tau*i/count))+.013*cos(7*tau*i/count),
-                 -.013+.100*sin(tau*i/count))) for i in range(count)]
-    crown=head((0,.167,-.014))
-    verts=sum(bands,[])+inner+[crown]
-    faces=[]
-    for k in range(4):
-        for i in range(count):
-            j=(i+1)%count
-            faces.append((k*count+i,k*count+j,(k+1)*count+j,(k+1)*count+i))
-    inner_base=5*count
-    for i in range(count):
-        j=(i+1)%count
-        faces.extend([(4*count+i,4*count+j,len(verts)-1),
-                      (i,inner_base+i,inner_base+j,j)])
-    # Inner surface rises behind the visible face into the scalp.
-    inner_top=len(verts)
-    verts.append(head((0,.143,-.020)))
-    for i in range(count):
-        faces.append((inner_base+i,inner_top,inner_base+(i+1)%count))
-    hair=mesh("Uneven ink-black bob",verts,faces,"Soot-black hair")
-    hair.data.materials.append(tools["material"]("Hair ridges"))
-    for poly in hair.data.polygons:
-        if poly.index < 4*count and poly.index%count in (1,6,9,15,21,24):
-            poly.material_index=1
+    # Ribbon-shaped locks sit partly beneath the scalp. Their wavy guides
+    # split near the jaw, with tapered ends that break up the bouffant outline.
+    for k in range(20):
+        a=(k+.43)*tau/20
+        final=a if a<pi else a-tau
+        flank=abs(sin(a));front=max(0,cos(a))
+        length=.018+.027*(.5+.5*cos(k*2.26))+.020*flank
+        if front>.55 and sin(a)<0:length*=.15
+        rings=[]
+        for j in range(10):
+            t=j/9
+            travel=.11+.89*t
+            ang=final+.35*(1-t)*sin(a+.57)+.105*sin(pi*t)*sin(2*a)+.045*sin(2*pi*t+k)
+            stand_off=.0015+.0020*sin(k*.77)
+            if k in (2,18):stand_off+=.0027
+            px,py,pz=hair_point(ang,travel,stand_off)
+            fall=max(0,(t-.59)/.41)**1.8
+            py-=length*fall
+            px+=.007*sin(k+1.6*t)*fall;pz+=.012*sin(a+.8)*fall
+            width=(.010+.004*flank)*(.25+.75*sin(pi*t)**.65)*(1-.78*t**4)
+            depth=.0026+.0037*sin(pi*t)
+            if j==9:depth=.0015
+            tangent=Vector((cos(ang),.08*sin(k*.7),-sin(ang)))
+            radial=Vector((sin(ang),.08,cos(ang)))
+            c=Vector((px,py,pz))
+            rings.append([head(c+width*cos(i*tau/6)*tangent+depth*sin(i*tau/6)*radial) for i in range(6)])
+        loft("Separated wet lock",rings,"Hair ribbons" if k%5==1 else "Wet locks")
 
-    # Two clumped locks break the cheek outline without making eyes glow in the dark.
-    for number,(u,v) in enumerate([(.056,.080),(.088,.032)]):
-        rows=[(u*.70,.137,v*.75,.030,.023),(u,.060,v+.016,.027,.021),
-              (u+.006,-.004,v+.026,.025,.015),(u-.013,-.079,v+.040,.016,.011),
-              (u-.021,-.123-number*.044,v+.035,.003,.004)]
-        loft("Separated fringe lock",[[head((x+rx*cos(i*tau/8),y,z+rz*sin(i*tau/8)))
-             for i in range(8)] for x,y,z,rx,rz in rows],"Soot-black hair")
+    # Three strands have sprung loose across one cheek. The roots lead to
+    # the part rather than appearing to grow from the sides of the face.
+    for k in range(3):
+        track=[(-.007+k*.015,.113,.071+k*.002),(.017+k*.014,.084,.106),
+               (.044+k*.014,.048,.108-k*.004),(.052+k*.013,.002,.094-k*.005),
+               (.048+k*.014,-.034,.098-k*.006),(.040+k*.016,-.077-k*.005,.093-k*.006),
+               (.031+k*.017,-.098-k*.014,.086-k*.006)]
+        sweep("Loose temple strand",[head(p) for p in track],[(.0026,.004),(.0048,.005),
+              (.0058,.005),(.0047,.004),(.0033,.0035),(.0020,.0020),(.0009,.001)],
+              "Wet locks" if k!=1 else "Hair ribbons",6,2)
     for part in set(tools["collection"].objects)-body:
         part["pianist_joint"]=2
+    for part in tools["collection"].objects:
+        if part.type!="MESH":continue
+        # Keep garment folds, hard buttons and badge embroidery sharply edged.
+        mat=part.data.materials[0].name
+        organic=mat in ("Ash skin","Lashes","Pale eyelid","Under-eye mauve","Clouded eye","Old iris",
+                        "Ink pupil","Inner lip","Ink stockings","Loafer leather","Soot-black hair",
+                        "Wet locks","Hair ribbons")
+        if organic or part.name.startswith(("Set-in sleeve","Fitted single","Pressed knife","Palm","Collar stand")):
+            for poly in part.data.polygons:
+                poly.use_smooth=True
