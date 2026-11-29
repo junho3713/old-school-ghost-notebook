@@ -44,11 +44,41 @@ function createSchoolRenderer(canvas) {
     uniform vec4 basis;
     uniform vec2 scale, spin;
     uniform mediump vec4 basinShape, washMotion;
+    uniform vec4 pianistPose;
     varying vec3 world, normal, tint;
     varying vec2 coords, style;
     varying float depth;
+    mat2 turnY(float a){
+      float c=cos(a),s=sin(a);
+      return mat2(c,-s,s,c);
+    }
     void main(){
       vec3 localPos=pos;
+      vec3 localNormal=norm;
+      vec2 material=surface;
+      // This mesh uses the otherwise unused emission slot for its Blender joint tags.
+      if(surface.y < -4.5){
+        float joint=-surface.y-4.;
+        material.y=0.;
+        if(joint<2.5){
+          float w=joint>1.5?1.:smoothstep(1.44,1.565,pos.y);
+          vec3 pivot=vec3(.069,1.565,.082);
+          mat2 pitch=turnY(-pianistPose.w*w), yaw=turnY(pianistPose.x*w);
+          localPos-=pivot;
+          localPos.yz=pitch*localPos.yz;
+          localPos.xz=yaw*localPos.xz;
+          localPos+=pivot;
+          localNormal.yz=pitch*localNormal.yz;
+          localNormal.xz=yaw*localNormal.xz;
+        }else{
+          vec2 knuckle=vec2(1.318,.324);
+          float group=smoothstep(-.36,-.333,pos.x);
+          float curl=mix(pianistPose.y,pianistPose.z,group)*smoothstep(.316,.36,pos.z);
+          mat2 bend=turnY(-curl);
+          localPos.yz=knuckle+bend*(pos.yz-knuckle);
+          localNormal.yz=bend*localNormal.yz;
+        }
+      }
       if(surface.x>18.5&&surface.x<21.5){
         if(surface.x<19.5){
           localPos=vec3(pos.x*basinShape.x,basinShape.z,pos.z*basinShape.y);
@@ -62,13 +92,13 @@ function createSchoolRenderer(canvas) {
         }
       }
       vec3 p=vec3(localPos.x*spin.x+localPos.z*spin.y,localPos.y,-localPos.x*spin.y+localPos.z*spin.x)+offset;
-      vec3 n=vec3(norm.x*spin.x+norm.z*spin.y,norm.y,-norm.x*spin.y+norm.z*spin.x);
+      vec3 n=vec3(localNormal.x*spin.x+localNormal.z*spin.y,localNormal.y,-localNormal.x*spin.y+localNormal.z*spin.x);
       vec3 delta=p-eye;
       float ahead=dot(delta.xz,basis.xy);
       depth=ahead*basis.z+delta.y*basis.w;
       gl_Position=vec4((delta.z*basis.x-delta.x*basis.y)*scale.x,
         (delta.y*basis.z-ahead*basis.w)*scale.y,1.0004*depth-.085,depth);
-      world=p; normal=n; tint=col; coords=uv; style=surface;
+      world=p; normal=n; tint=col; coords=uv; style=material;
     }`;
   const frag = `
     precision mediump float;
@@ -180,12 +210,23 @@ function createSchoolRenderer(canvas) {
           float st=(first+2.*pitch-.07-world.x)/dx;
           vec3 ghost=world+st*r;
           float side=ghost.z-front-.085;
-          vec2 head=vec2((side+.023)/.090,(ghost.y-1.62)/.123);
-          float halfBody=mix(.151,.083,smoothstep(1.30,1.52,ghost.y));
-          float coat=step(.72,ghost.y)*step(ghost.y,1.535)*step(abs(side),halfBody+.026*(1.-ghost.y/1.6));
-          float legs=step(.20,ghost.y)*step(ghost.y,.76)*step(abs(abs(side)-.068),.036);
-          if(st>0.&&st<t&&(dot(head,head)<1.||coat+legs>.5)){
-            t=st;silver=vec3(.040,.059,.062)+.013*smoothstep(-.10,.1,side);
+          if(st>0.&&st<t&&abs(side)<.32&&ghost.y>.09&&ghost.y<1.89){
+            // The shoulders stay inside the door; the head leans into the gap.
+            float lean=smoothstep(1.31,1.76,ghost.y);
+            vec2 head=vec2((side+.12*lean+.037)/.114,(ghost.y-1.68)/.171);
+            float shoulder=mix(.115,.192,smoothstep(.94,1.43,ghost.y));
+            shoulder=mix(shoulder,.048,smoothstep(1.43,1.57,ghost.y));
+            bool coat=ghost.y>.67&&ghost.y<1.58&&abs(side+.035*lean)<shoulder;
+            bool legs=ghost.y<.71&&abs(abs(side)-.067)<.038;
+            bool lock=ghost.y>1.39&&ghost.y<1.72&&abs(side+.21+(ghost.y-1.45)*.19)<.035;
+            if(dot(head,head)<1.||coat||legs||lock){
+              silver=vec3(.041,.055,.057);
+              if(dot(head,head)<.92 && head.y<.26-head.x*.84 && head.x>-.58){
+                silver=vec3(.39,.40,.34)*(.85+.15*head.x);
+                if(abs(head.x-.21)<.26&&abs(head.y+.06)<.11)silver=vec3(.075,.083,.073);
+              }
+              t=st;
+            }
           }
         }
         float grain=texture2D(tex,(vec2(.018)+fract(coords*vec2(5.,2.))*.96)/4.).r;
@@ -292,6 +333,15 @@ function createSchoolRenderer(canvas) {
       // Negative emission identifies a switch-controlled tube or pilot.
       float emission=style.y<0.?-style.y*fixture.w:style.y;
       vec3 color=base*(illumination+vec3(emission));
+      if(m>21.5&&m<22.5){
+        // Glass eyes catch an actual light source as the viewer moves.
+        float glint=lamp*cone*pow(max(0.,dot(n,-toSurface)),24.)/(1.+dist2*.14);
+        if(fixture.w>.5){
+          vec3 halfway=normalize(normalize(fixture.xyz-world)-toSurface);
+          glint+=.46*pow(max(0.,dot(n,halfway)),28.);
+        }
+        color+=vec3(.74,.80,.87)*glint;
+      }
       // Keep the flashlight's bright center from clipping ink and painted relief.
       float peak=max(max(color.r,color.g),color.b);
       float excess=max(0.,peak-.62);
@@ -311,7 +361,7 @@ function createSchoolRenderer(canvas) {
   if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
   gl.useProgram(program);
   const uniforms={};
-  for(const key of ['eye','offset','basis','scale','spin','tex','labels','lamp','direction','power[0]','basinShape','washMotion','stallPlanes[0]','mirrorInk','mirrorState']) uniforms[key]=gl.getUniformLocation(program,key);
+  for(const key of ['eye','offset','basis','scale','spin','tex','labels','lamp','direction','power[0]','basinShape','washMotion','stallPlanes[0]','mirrorInk','mirrorState','pianistPose']) uniforms[key]=gl.getUniformLocation(program,key);
   const attributes=['pos','norm','col','uv','surface'].map(name=>gl.getAttribLocation(program,name));
   attributes.forEach(index=>gl.enableVertexAttribArray(index));
   function artboard(w,h){const c=document.createElement('canvas'); c.width=w;c.height=h;return c;}
@@ -492,7 +542,7 @@ function createSchoolRenderer(canvas) {
       for(const i of points.length===3?[0,1,2]:[0,1,2,0,2,3])data.push(...vertex[i]);
     }
     function asset(name,scale=[1,1,1],offset=[0,0,0]){
-      const [positions,triangles]=assetBuffersFor(name),points=[];
+      const [positions,triangles,joints]=assetBuffersFor(name),points=[];
       for(let i=0;i<positions.byteLength;i+=6){
         points.push(scale.map((s,axis)=>positions.getInt16(i+axis*2,true)*.0001*s+offset[axis]));
       }
@@ -502,7 +552,8 @@ function createSchoolRenderer(canvas) {
         const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,len=Math.hypot(nx,ny,nz);
         if(len<1e-9)continue;
         const [tint,mat]=SCHOOL_PROPS.palette[triangles.getUint8(i+6)];
-        face([a,b,c],[nx/len,ny/len,nz/len],tint,mat);
+        const joint=joints?.getUint8(i/7);
+        face([a,b,c],[nx/len,ny/len,nz/len],tint,mat,joint?-4-joint:0);
       }
     }
     function box(x,y,z,w,h,d,c,m=PLAIN,e=0){
@@ -1104,13 +1155,7 @@ function createSchoolRenderer(canvas) {
       return m.finish();
     }
     if(kind==='shadow'){
-      R(0,1.61,0,.135,.205,.12,'#1b2026',FABRIC);
-      R(0,1.24,0,.22,.29,.13,'#1d2329',FABRIC);
-      for(const sign of [-1,1]){
-        m.beam([sign*.18,1.36,.01],[sign*.29,.89,.05],.064,'#20252b',FABRIC);
-        m.beam([sign*.085,.93,0],[sign*.13,.05,.042],.080,'#20252a',FABRIC);
-      }
-      B(0,.94,0,.33,.18,.21,'#21252a',FABRIC);
+      m.asset('pianist');
       return m.finish();
     }
     const shirt='#697b88',head='#c6aa93',pants='#37464f';
@@ -1301,6 +1346,37 @@ function createSchoolRenderer(canvas) {
   }
   const roomPower=new Float32Array(powerSlots*4);
   let lastBuffer=null,lightsUploaded=false;
+  let performanceStart=null,lastPoseTime=0,bodyYaw=0,lookYaw=0,playingHand=0;
+  function drawAccompanist(game,camera,time){
+    const music=game.music,ghost=music.shadow;
+    const watcher=game.players?.[music.guardBy] || game.players?.[music.playerStarted] || camera;
+    const facing=Math.atan2(watcher.x-ghost.x,watcher.z-ghost.z);
+    const shoulder=(music.door==='musicRearDoor'?-1:1)*.62*(1-ghost.progress);
+    const playing=!(ghost.held || time<music.hushUntil || music.progress===3);
+    const dt=Math.min(.25,Math.max(0,(time-lastPoseTime)/1000));
+    const angleDelta=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
+    if(performanceStart!==music.startedAt || time<lastPoseTime || time-lastPoseTime>1500){
+      bodyYaw=facing+shoulder;lookYaw=facing;playingHand=Number(playing);
+      performanceStart=music.startedAt;
+    }else{
+      bodyYaw+=angleDelta(facing+shoulder,bodyYaw)*(1-Math.exp(-1.45*dt));
+      lookYaw+=angleDelta(facing,lookYaw)*(1-Math.exp(-10*dt));
+      playingHand+=(Number(playing)-playingHand)*(1-Math.exp(-8*dt));
+    }
+    lastPoseTime=time;
+    const round=Math.max(0,music.round-1);
+    const duration=ELISE_SCORE.roundDurationsMs[round];
+    const seconds=Math.max(0,(time-music.due+duration)/1000)*ELISE_SCORE.rates[round];
+    // Two alternating keys followed by a rest. The fingers settle when the beam holds her.
+    const beat=seconds/.30,phrase=beat%8;
+    const press=phase=>Math.pow(Math.max(0,Math.sin(Math.PI*phase)),2);
+    const release=Math.min(1,Math.max(0,5.5-phrase));
+    const left=.12+.71*press(beat)*release,right=.04+.64*press(beat-1)*release;
+    const neck=Math.max(-.84,Math.min(.84,angleDelta(lookYaw,bodyYaw)));
+    gl.uniform4f(uniforms.pianistPose,neck,.31+(left-.31)*playingHand,.20+(right-.20)*playingHand,
+      -.12+(.24+.026*Math.sin(seconds*1.8))*playingHand);
+    bind(actors.shadow,ghost.x,rise,ghost.z,bodyYaw);
+  }
   function bind(mesh,x=0,y=0,z=0,yaw=0){
     if(mesh.buffer!==lastBuffer){
       gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);lastBuffer=mesh.buffer;
@@ -1351,8 +1427,7 @@ function createSchoolRenderer(canvas) {
       const modelX=game?.science?.x??model.targetX, modelZ=game?.science?.z??model.targetZ;
       bind(game?.science?.sealed?actors.sheet:actors.model,modelX,rise,modelZ);
       if(game?.science?.installed && !game.science.sealed)bind(actors.heart,modelX,rise,modelZ);
-      const s=game?.music?.shadow;
-      if(s)bind(actors.shadow,s.x,rise,s.z,Math.atan2(x-s.x,z-s.z));
+      if(game?.music?.shadow)drawAccompanist(game,camera,gameNow??game.tickAt);
       if(game?.music?.sealed)bind(sealMesh,piano.x,rise,piano.z,piano.yaw);
     }
     investigation.draw(camera,game,bind,gameNow??game?.tickAt??0,pickups.heart.mesh,pickups.cloth.mesh);

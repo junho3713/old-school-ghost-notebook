@@ -15,7 +15,7 @@ import bmesh
 from mathutils import Vector
 
 OUT = Path(__file__).resolve().parent
-ASSETS = ("grand", "mannequin", "heart", "shroud", "notebook", "washbasin", "toilet", "stallDoor", "tapHandle", "basinPlug")
+ASSETS = ("grand", "mannequin", "heart", "shroud", "notebook", "washbasin", "toilet", "stallDoor", "tapHandle", "basinPlug", "pianist")
 MATERIALS = {
     "Ebonised pearwood": ("302d2c", 2), "Polished lid": ("423c37", 2),
     "Walnut edge": ("705443", 2), "Burr walnut": ("866148", 2),
@@ -61,7 +61,7 @@ def material(name):
         shader = next(node for node in mat.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
         shader.inputs["Base Color"].default_value = rgba
         shader.inputs["Metallic"].default_value = .65 if surface == 3 else .05
-        shader.inputs["Roughness"].default_value = .3 if surface in (2, 3) else .67
+        shader.inputs["Roughness"].default_value = {2:.30,3:.30,22:.18}.get(surface,.67)
         materials[name] = mat
     return materials[name]
 
@@ -260,21 +260,173 @@ def mannequin():
     for s in [-1,1]:
         tube("Neck tendon", [(s*.053,1.549,.037),(s*.041,1.49,.075),(s*.012,1.455,.106)],
              [.026,.021,.013],"Painted muscle" if s<0 else "Teaching plaster",8)
-    profiles("Sectioned head", [(0,1.51,.024,.063,.070),(0,1.558,.043,.070,.075),
-             (0,1.60,.039,.093,.095),(0,1.65,.019,.111,.113),(0,1.72,.008,.121,.121),
-             (0,1.795,-.003,.123,.118),(0,1.854,-.008,.107,.106),(0,1.892,-.015,.057,.065)],
-             "Teaching plaster",16)
-    for s in [-1,1]:
-        oval("Ear",s*.115,1.686,.004,.023,.039,.029,"Teaching plaster",9)
-        oval("Eye socket",s*.048,1.717,.112,.032,.017,.010,"Cutaway well",10)
-        oval("Glass eye",s*.048,1.716,.122,.022,.012,.008,"Chalk highlights",10)
-        oval("Glass pupil",s*.048+.005,1.718,.13,.008,.009,.003,"Bakelite",8)
-        tube("Brow ridge",[(s*.019,1.751,.118),(s*.052,1.752,.117),(s*.087,1.743,.095)], [.012,.014,.008],"Teaching plaster",7)
-    oval("Nasal bridge",0,1.687,.131,.020,.043,.024,"Teaching plaster",10)
-    oval("Nose",0,1.666,.145,.025,.016,.017,"Chalk highlights",10)
-    tube("Mouth seam",[(-.033,1.618,.124),(-.007,1.62,.135),(.009,1.619,.137),(.033,1.618,.124)],.0035,"Cutaway well",6)
-    tube("Removable cranial cap seam",[(-.118,1.758,-.017),(-.102,1.763,.071),(-.058,1.767,.11),
-         (0,1.770,.128),(.059,1.766,.109),(.102,1.762,.071),(.119,1.757,-.014)],.003,"Cavity gasket",5)
+    MATERIALS.update({"Calcined porcelain":("adb7b9",4), "Waxed calvarium":("afaaa0",4),
+                      "Exposed grey plaster":("7e898c",0), "Faded shell edge":("829290",4),
+                      "Raw chalk chip":("ccd0c7",0), "Section line":("485052",10),
+                      "Orbital recess":("282d30",10), "Unpainted dental cast":("c6c3ad",4),
+                      "Eye enamel":("b7c6be",22), "Smoked glass":("4a6160",22),
+                      "Aged lip pigment":("847976",4)})
+    head_start=set(collection.objects)
+    # Keep the saw cut, bone, undercut lips and orbital rim in the continuous
+    # molding. Surface wear is assigned to these same faces inside the mesh.
+    rows=[(1.508,.052,.057,.022),(1.537,.055,.062,.025),(1.552,.058,.069,.036),
+          (1.562,.063,.077,.040),(1.574,.072,.085,.040),(1.584,.079,.091,.037),
+          (1.595,.086,.093,.035),(1.603,.089,.094,.033),(1.611,.093,.097,.031),
+          (1.617,.095,.098,.028),(1.621,.096,.099,.026),(1.626,.097,.100,.025),
+          (1.631,.098,.100,.024),(1.636,.099,.101,.024),(1.643,.100,.103,.023),
+          (1.650,.102,.106,.021),(1.656,.104,.108,.020),(1.662,.106,.110,.018),
+          (1.669,.109,.111,.017),(1.678,.112,.113,.013),(1.686,.114,.114,.012),
+          (1.696,.116,.115,.010),(1.703,.118,.116,.009),(1.709,.119,.117,.008),
+          (1.716,.120,.117,.008),(1.726,.121,.117,.007),(1.735,.123,.118,.005),
+          (1.746,.124,.119,.003),(1.758,.124,.120,.001),(1.769,.124,.119,0),
+          (1.779,.124,.117,-.002),(1.782,.122,.114,-.004),(1.786,.121,.113,-.004),
+          (1.789,.125,.116,-.002),(1.795,.125,.117,-.003),(1.808,.124,.116,-.005),
+          (1.825,.121,.113,-.007),(1.846,.112,.107,-.011),(1.868,.096,.093,-.012),
+          (1.883,.072,.073,-.013),(1.893,.042,.046,-.012)]
+    sides=72
+    def hill(x,y,cx,cy,w,h):
+        return math.exp(-((x-cx)/w)**2-((y-cy)/h)**2)
+    def limit(value):
+        return max(0,min(1,value))
+    def socket(x,y):
+        # The bare bony orbit is rounder and substantially deeper than the
+        # slot left between the two eyelids on the glazed half.
+        skeleton=x>0
+        eye_y=1.716+(.005 if skeleton else -.004)
+        u=(abs(x)-.052)/(.045 if skeleton else .040)
+        v=(y-eye_y-.004*u)/(.029 if skeleton else .019)
+        return math.hypot(u,v)
+    def mouth(x):
+        u=(x-.002)/.047
+        arch=max(.055,1-min(1,u*u))
+        return 1.626-.095*x-.003*u*u,(.003+.009*limit((x+.018)/.051))*arch
+    def shell_point(row,a):
+        h,rx,rz,cz=row
+        x=rx*math.cos(a)
+        front=math.sin(a)
+        y=h
+        z=cz+rz*front
+        # The original mold opens at a downward-sloping rear cut. The exposed
+        # corner above the empty temple has broken in a short scallop.
+        if h>=1.758:
+            chip=math.exp(-((math.atan2(math.sin(a-.69),math.cos(a-.69)))/.14)**2)
+            influence=limit((h-1.758)/.021)*limit((1.846-h)/.051)
+            y+=influence*(.014*math.sin(a-.33)+.004*math.cos(2*a)-.010*chip)
+            if 1.779<=h<=1.795:
+                x-=.006*chip
+                z-=.008*chip
+        if front>.01:
+            intact=x<0
+            if 1.703<=h<=1.735:
+                u=(abs(x)-.052)/(.045 if not intact else .040)
+                arc=math.sqrt(max(.07,1-u*u))
+                span=(.029 if not intact else .019)*arc
+                middle=1.716+(.005 if not intact else -.004)+.004*max(-1,min(1,u))
+                offset={1.703:-1.0,1.709:-.62,1.716:0,1.726:.70,1.735:1.0}[h]
+                y=middle+offset*span if abs(u)<=1.18 else h
+            centre,gap=mouth(x)
+            if abs(x)<.051 and 1.617<=h<=1.636:
+                offset={1.617:-1.2,1.621:-.82,1.626:0,1.631:.8,1.636:1.25}[h]
+                y=centre+offset*gap
+            # Cleanly separated supraorbital, malar and masseter planes. The
+            # shell on its anatomical half is cut back into the cheek and jaw.
+            r=socket(x,y)
+            relief=-(.041 if intact else .058)*math.exp(-r**4/.81)
+            relief+=(.008 if intact else .014)*math.exp(-((r-1.06)/.23)**2)
+            relief+=.015*hill(abs(x),y,.048,1.747,.048,.018)
+            relief+=.016*hill(abs(x),y,.072,1.678,.032,.019)
+            relief-=.015*hill(abs(x),y,.080,1.644,.027,.033)
+            if not intact:
+                relief-=.015*hill(x,y,.078,1.649,.035,.024)
+            relief+=.022*hill(x,y,-.003,1.698,.016,.057)
+            relief+=.030*hill(x,y,-.005,1.666,.019,.016)
+            relief+=.013*hill(abs(x+.003),y,.017,1.660,.010,.008)
+            relief-=.012*hill(abs(x+.003),y,.014,1.655,.006,.004)
+            relief-=.005*hill(x,y,-.002,1.645,.006,.012)
+            relief+=.005*hill(abs(x),y,.012,1.635,.012,.006)
+            if abs(x-.002)<.050:
+                width=limit((.050-abs(x-.002))/.012)
+                relief-=.036*width*math.exp(-((y-centre)/(gap+.0007))**4/.68)
+            relief+=.011*hill(x,y,-.015,1.617,.027,.006)
+            relief+=.014*hill(x,y,.008,1.585,.044,.014)
+            z+=relief*front
+            # The loose lower jaw has shifted toward the mounted side.
+            x+=.010*limit((1.632-y)/.044)*front
+            y-=.009*limit((x+.01)/.088)*limit((1.635-y)/.043)*front
+        return x,y,z
+    rings=[[shell_point(row,TAU*i/sides) for i in range(sides)] for row in rows]
+    head=loft("Slipped skull cap and hinged face",rings,"Calcined porcelain")
+    palette=["Calcined porcelain","Waxed calvarium","Exposed grey plaster","Faded shell edge",
+             "Raw chalk chip","Section line","Orbital recess","Aged lip pigment"]
+    for name in palette[1:]:
+        head.data.materials.append(material(name))
+    for face in head.data.polygons:
+        x,depth,y=face.center
+        ring=min(face.vertices)//sides
+        h=rows[ring][0]
+        tone=0
+        if h>=1.789:
+            tone=1
+        elif h>=1.779:
+            tone=5 if h<=1.782 else 2
+        elif -depth>.035:
+            # The removable left facial mask follows the nasal ala, mouth
+            # corner, and mandible. Its other half is a grey sectioned casting.
+            divide=.004+.024*math.exp(-((y-1.659)/.019)**2)+.044*math.exp(-((y-1.626)/.015)**2)
+            if x>divide:
+                tone=2
+            if abs(x-divide)<.004 and y>1.553:
+                tone=3
+            r=socket(x,y)
+            if r<.67:
+                tone=6
+            elif r<.91:
+                tone=5 if x>0 else 3
+            elif r<1.08 and x>0:
+                tone=3
+            if x>.029 and 1.655<y<1.688 and .82<hill(x,y,.069,1.668,.045,.022)<1:
+                tone=3
+            centre,gap=mouth(x)
+            if abs(x-.002)<.047 and abs(y-centre)<.88*gap:
+                tone=6
+            elif -.045<x<.016 and abs(y-centre)<.004+gap:
+                tone=7
+            if -.026<x<.021 and .60<hill(abs(x+.003),y,.014,1.656,.007,.004):
+                tone=5
+        # Small, grouped chips expose the lighter substrate on impact points.
+        if -depth>.039 and (hill(x,y,-.077,1.746,.010,.005)>.51 or
+               hill(x,y,-.083,1.676,.009,.010)>.53 or hill(x,y,.080,1.780,.012,.010)>.53 or
+               hill(x,y,-.048,1.808,.009,.006)>.53 or hill(x,y,-.036,1.579,.006,.009)>.51):
+            tone=4
+        face.material_index=tone
+    for side in (-1,1):
+        oval("Moulded ear",side*.112,1.691,.002,.017,.036,.023,
+             "Calcined porcelain" if side<0 else "Exposed grey plaster",12)
+    # All fittings enter the cast, including the back of the recessed eye.
+    oval("Clouded prosthetic eye",-.052,1.711,.083,.026,.014,.022,"Eye enamel",16)
+    oval("Off-centre iris",-.058,1.713,.102,.009,.009,.004,"Smoked glass",12)
+    oval("Prosthetic pupil",-.059,1.713,.105,.004,.005,.002,"Orbital recess",10)
+    oval("Exposed eye detent",.052,1.722,.065,.006,.006,.009,"Aged brass",10)
+    # A short teaching section displays three modeled upper teeth. The mouth
+    # closes to a hairline at the intact corner and has no continuous toothbar.
+    for n,(x,y,z,w) in enumerate([(.010,1.626,.113,.007),(.023,1.625,.112,.0065),(.035,1.622,.109,.0045)]):
+        profiles("Dental cast / incisor" if n<2 else "Dental cast / canine",
+                 [(x,y-.005,z+.001,w*.64,.003),(x,y,z,w,.006),(x,y+.009,z-.006,w,.008),
+                  (x,y+.014,z-.012,w*.55,.003)],"Unpainted dental cast",8)
+    # A threaded plug at the mandibular hinge and its smaller brass retainer
+    # explain how this specimen is assembled when seen in profile.
+    tube("cast jaw hinge",[(.101,1.644,.027),(.109,1.644,.029)],.010,"Section line",12)
+    tube("cast jaw hinge screw",[(.108,1.644,.029),(.111,1.644,.030)],.005,"Aged brass",10)
+    # Cant the complete head about the upper neck while keeping the shoulder
+    # casting and cardiac socket aligned with the game's fitting animation.
+    angle=math.radians(9)
+    c,s=math.cos(angle),math.sin(angle)
+    for obj in set(collection.objects)-head_start:
+        for vertex in obj.data.vertices:
+            x,depth,y=vertex.co
+            h=y-1.690
+            vertex.co=(x*c-h*s,depth,1.690+x*s+h*c)
+        obj.data.update()
     # Painted numbered inserts and tiny metal registry hardware stay part of the model.
     for x,y,z in [(-.144,1.332,.15),(.147,1.142,.140),(-.076,1.047,.160),(.064,.922,.154)]:
         oval("Insert pin",x,y,z,.01,.010,.006,"High brass",8)
@@ -337,6 +489,7 @@ def export():
         anchor=next(o for o in coll.objects if o.type=='EMPTY')
         inv=anchor.matrix_world.inverted()
         unique={};positions=[];indices=bytearray()
+        joints=bytearray() if name=="pianist" else None
         for obj in sorted((o for o in coll.objects if o.type=='MESH'),key=lambda o:o.name):
             result=obj.evaluated_get(deps); data=result.to_mesh()
             data.calc_loop_triangles()
@@ -353,9 +506,12 @@ def export():
                 if len({a,b,c})<3: continue
                 mat=data.materials[tri.material_index]
                 indices.extend(struct.pack('<HHHB',a,b,c,palette_index(mat)))
+                if joints is not None:
+                    joints.append(obj.get("pianist_joint",0))
             result.to_mesh_clear()
         vertices=b''.join(struct.pack('<hhh',*v) for v in positions)
-        packed[name]=[base64.b64encode(block).decode() for block in (vertices,indices)]
+        blocks=(vertices,indices) if joints is None else (vertices,indices,joints)
+        packed[name]=[base64.b64encode(block).decode() for block in blocks]
         print(name,len(positions),"vertices,",len(indices)//7,"triangles")
     payload=json.dumps({"palette":palette,"models":packed},separators=(',',':'))
     (OUT/'school-props.js').write_text('/* Blender export; positions are signed tenths of a millimetre. */\nconst SCHOOL_PROPS='+payload+';\n',encoding='utf-8')
@@ -367,10 +523,12 @@ if "--export-only" not in sys.argv:
     bpy.context.scene.unit_settings.system='METRIC'
     sys.path.insert(0,str(OUT))
     from make_notebook import notebook
+    from make_pianist import pianist
     from make_washroom import washroom
     piano();mannequin();heart();shroud()
     notebook(globals())
     washroom(globals())
+    pianist(globals())
     for area in bpy.context.screen.areas:
         if area.type=='VIEW_3D':
             space=area.spaces.active
