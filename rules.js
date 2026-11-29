@@ -36,7 +36,7 @@
   }
   function quietMusic() {
     return {startedAt:0,round:0,due:0,progress:0,steadyBy:null,door:null,
-      hushUntil:0,playerStarted:null,guardBy:null,shadow:null};
+      hushUntil:0,playerStarted:null,guardBy:null,guardSince:0,shadow:null};
   }
   function startMusicDay(s,now) {
     s.day=2;
@@ -288,6 +288,8 @@
     }
     if(now<music.hushUntil || music.progress===3)return;
     const guard=free.find(p=>!nearby(p,S('piano')) && shinesOn(p,music.shadow,2,8,.94));
+    if(!guard)music.guardSince=0;
+    else if(guard.id!==music.guardBy || !music.guardSince)music.guardSince=now;
     music.guardBy=guard?.id ?? null;
     const held=Boolean(guard || music.steadyBy);
     const roundIndex=music.round-1;
@@ -420,7 +422,7 @@
       }
       m.progress++;
       if(m.progress===3) {
-        m.shadow=null;m.guardBy=null;
+        m.shadow=null;m.guardBy=null;m.guardSince=0;
         return '연주가 멎었다. '+(mystery().missingSeal(s) || '부적을 붙이세요.');
       }
       return note+' … ('+m.progress+'/3)';
@@ -480,7 +482,7 @@
         if(m.progress!==3) return '수첩에 적힌 세 음을 연주하세요.';
         const missing=mystery().missingSeal(s);
         if(missing)return missing;
-        m.sealed=true;m.due=0;m.steadyBy=null;m.guardBy=null;m.shadow=null;
+        m.sealed=true;m.due=0;m.steadyBy=null;m.guardBy=null;m.guardSince=0;m.shadow=null;
         if(s.practice)s.phase='won';
         addLog(s,'피아노 뚜껑에 부적을 붙였다.');return s.practice?'음악실 봉인 연습 완료.':'음악실 봉인 완료. 1층 현관으로 돌아가세요.';
       }

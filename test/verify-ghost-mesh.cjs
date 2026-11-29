@@ -6,10 +6,14 @@ const test=require('node:test');
 const assets=vm.runInNewContext(fs.readFileSync(require.resolve('../school-props.js'),'utf8')+';SCHOOL_PROPS');
 const unpack=name=>assets.models[name].map(part=>Buffer.from(part,'base64'));
 
-test('the accompanist exports separate neck, head and playing-finger joints',()=>{
+test('the accompanist exports separate neck, head, fingers and seated iris joints',()=>{
   const [vertices,triangles,joints]=unpack('pianist');
   assert.equal(joints.length,triangles.length/7);
-  assert.deepEqual([...new Set(joints)].sort(),[0,1,2,3]);
+  assert.deepEqual([...new Set(joints)].sort(),[0,1,2,3,4,5]);
+  const pivots=assets.eyeCentres;
+  assert.equal(pivots.length,6);
+  assert.ok(pivots.every(Number.isFinite));
+  assert.ok(Math.hypot(pivots[0]-pivots[3],pivots[1]-pivots[4],pivots[2]-pivots[5])>.04);
   for(const [i,joint] of joints.entries()){
     for(let corner=0;corner<3;corner++){
       const p=6*triangles.readUInt16LE(7*i+2*corner);
@@ -18,6 +22,11 @@ test('the accompanist exports separate neck, head and playing-finger joints',()=
       if(joint===1)assert.ok(y>1.38&&y<1.68,'neck pivots above the collar');
       if(joint===2)assert.ok(y>1.36,'head includes the fringe but leaves the uniform still');
       if(joint===3)assert.ok(x<-.25&&z>.27&&y>1.20&&y<1.40,'only the outstretched fingers press keys');
+      if(joint===4||joint===5){
+        const axis=(joint-4)*3;
+        assert.equal(assets.palette[triangles[i*7+6]][1],22,'gaze moves only the glass iris and pupil');
+        assert.ok(Math.hypot(x-pivots[axis],y-pivots[axis+1],z-pivots[axis+2])<.030,'disc sits on its own eye');
+      }
     }
   }
 });
@@ -58,7 +67,7 @@ test('the game export retains sculpted corner normals, contact shade and WebGL 1
       for(let j=0;j<3;j++){
         const index=triangles.readUInt16LE(i+2*j);
         assert.ok(index<detail.length/4);
-        keys.add((index*256+swatch)*4+joint);
+        keys.add((index*256+swatch)*8+joint);
         cornerNormals.add(detail.readUIntLE(index*4,3));
       }
       if(cornerNormals.size>1)smoothFaces++;

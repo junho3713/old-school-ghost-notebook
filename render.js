@@ -154,6 +154,7 @@ function createSchoolRenderer(canvas) {
     uniform vec2 scale, spin;
     uniform mediump vec4 basinShape, washMotion;
     uniform vec4 pianistPose;
+    uniform vec3 pianistLook, eyeCentres[2];
     varying mediump vec4 figurePoint;
     varying vec3 world, normal, tint;
     varying vec2 coords, style;
@@ -171,14 +172,27 @@ function createSchoolRenderer(canvas) {
       if(surface.y < -4.5){
         float joint=-surface.y-4.;
         material.y=0.;
-        if(joint<2.5){
+        if(joint<2.5 || joint>3.5){
+          if(joint>3.5){
+            vec3 centre=joint<4.5?eyeCentres[0]:eyeCentres[1];
+            mat2 glance=turnY(pianistLook.x), lift=turnY(-pianistLook.y);
+            localPos-=centre;
+            localPos.yz=lift*localPos.yz;
+            localPos.xz=glance*localPos.xz;
+            localPos+=centre;
+            localNormal.yz=lift*localNormal.yz;
+            localNormal.xz=glance*localNormal.xz;
+          }
           float w=joint>1.5?1.:smoothstep(1.44,1.565,pos.y);
           vec3 pivot=vec3(.069,1.565,.082);
           mat2 pitch=turnY(-pianistPose.w*w), yaw=turnY(pianistPose.x*w);
+          mat2 cant=turnY(pianistLook.z*w);
           localPos-=pivot;
+          localPos.xy=cant*localPos.xy;
           localPos.yz=pitch*localPos.yz;
           localPos.xz=yaw*localPos.xz;
           localPos+=pivot;
+          localNormal.xy=cant*localNormal.xy;
           localNormal.yz=pitch*localNormal.yz;
           localNormal.xz=yaw*localNormal.xz;
         }else{
@@ -475,7 +489,8 @@ function createSchoolRenderer(canvas) {
   if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
   gl.useProgram(program);
   const uniforms={};
-  for(const key of ['eye','offset','basis','scale','spin','tex','labels','lamp','direction','power[0]','basinShape','washMotion','stallPlanes[0]','mirrorInk','mirrorState','pianistPose']) uniforms[key]=gl.getUniformLocation(program,key);
+  for(const key of ['eye','offset','basis','scale','spin','tex','labels','lamp','direction','power[0]','basinShape','washMotion','stallPlanes[0]','mirrorInk','mirrorState','pianistPose','pianistLook','eyeCentres[0]']) uniforms[key]=gl.getUniformLocation(program,key);
+  if(SCHOOL_PROPS.eyeCentres?.length===6)gl.uniform3fv(uniforms['eyeCentres[0]'],SCHOOL_PROPS.eyeCentres);
   const attributes=['pos','norm','col','uv','surface'].map(name=>gl.getAttribLocation(program,name));
   attributes.forEach(index=>gl.enableVertexAttribArray(index));
   function artboard(w,h){const c=document.createElement('canvas'); c.width=w;c.height=h;return c;}
@@ -646,19 +661,36 @@ function createSchoolRenderer(canvas) {
     const shading=decodeBlock(SCHOOL_PROPS.figureAttributes[name]);
     const vertices=[],indices=new Uint16Array(triangles.byteLength/7*3);
     const known=new Map();
+    // Interpolate the painted shadows under her eyes. The lip line and hair keep their own edges.
+    const pigment=new Set(name==='pianist'?SCHOOL_PROPS.complexion:[]);
+    const skin=pigment.size?new Float32Array(position.byteLength/6*4):null;
+    if(skin){
+      for(let i=0;i<triangles.byteLength;i+=7){
+        const swatch=triangles.getUint8(i+6);
+        if(joints.getUint8(i/7)!==2 || !pigment.has(swatch))continue;
+        const color=rgb(SCHOOL_PROPS.palette[swatch][0]);
+        for(let corner=0;corner<3;corner++){
+          const row=triangles.getUint16(i+corner*2,true)*4;
+          for(let axis=0;axis<3;axis++)skin[row+axis]+=color[axis];
+          skin[row+3]++;
+        }
+      }
+    }
     let next=0;
     for(let i=0;i<triangles.byteLength;i+=7){
       const swatch=triangles.getUint8(i+6),joint=joints?.getUint8(i/7)||0;
       const [hex,surface]=SCHOOL_PROPS.palette[swatch],color=rgb(hex);
+      const painted=joint===2 && pigment.has(swatch);
       for(let corner=0;corner<3;corner++){
-        const id=triangles.getUint16(i+2*corner,true),key=(id*256+swatch)*4+joint;
+        const id=triangles.getUint16(i+2*corner,true),key=(id*257+(painted?256:swatch))*8+joint;
         if(!known.has(key)){
           const index=vertices.length/13;
           if(index>65535)throw new Error('Figure exceeds the WebGL vertex limit: '+name);
           known.set(key,index);
           const p=id*6,n=id*4;
           vertices.push(position.getInt16(p,true)*.0001,position.getInt16(p+2,true)*.0001,position.getInt16(p+4,true)*.0001,
-            shading.getInt8(n)/127,shading.getInt8(n+1)/127,shading.getInt8(n+2)/127,...color,
+            shading.getInt8(n)/127,shading.getInt8(n+1)/127,shading.getInt8(n+2)/127,
+            painted?skin[n]/skin[n+3]:color[0],painted?skin[n+1]/skin[n+3]:color[1],painted?skin[n+2]/skin[n+3]:color[2],
             shading.getUint8(n+3)/255,0,surface,joint?-4-joint:0);
         }
         indices[next++]=known.get(key);
@@ -1485,20 +1517,27 @@ function createSchoolRenderer(canvas) {
   const roomPower=new Float32Array(powerSlots*4);
   let lastBuffer=null,lightsUploaded=false;
   let performanceStart=null,lastPoseTime=0,bodyYaw=0,lookYaw=0,playingHand=0;
+  let irisYaw=0,irisPitch=0,neckRoll=0,headPitch=0;
   function drawAccompanist(game,camera,time,visible){
     const music=game.music,ghost=music.shadow;
     const watcher=game.players?.[music.guardBy] || game.players?.[music.playerStarted] || camera;
     const facing=Math.atan2(watcher.x-ghost.x,watcher.z-ghost.z);
     const shoulder=(music.door==='musicRearDoor'?-1:1)*.62*(1-ghost.progress);
     const playing=!(ghost.held || time<music.hushUntil || music.progress===3);
+    const watching=Boolean(music.guardBy);
+    // Eyes find the lamp first. Her face stays over the invisible keyboard for a beat.
+    const beamAge=watching?Math.max(0,time-(music.guardSince||game.tickAt||time)):0;
+    const t=Math.min(1,Math.max(0,(beamAge-170)/250)),turn=t*t*(3-2*t);
+    const headTarget=facing-.27*(1-turn);
     const dt=Math.min(.25,Math.max(0,(time-lastPoseTime)/1000));
     const angleDelta=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
-    if(performanceStart!==music.startedAt || time<lastPoseTime || time-lastPoseTime>1500){
-      bodyYaw=facing+shoulder;lookYaw=facing;playingHand=Number(playing);
+    const fresh=performanceStart!==music.startedAt || time<lastPoseTime || time-lastPoseTime>1500;
+    if(fresh){
+      bodyYaw=facing+shoulder;lookYaw=headTarget;playingHand=Number(playing);
       performanceStart=music.startedAt;
     }else{
-      bodyYaw+=angleDelta(facing+shoulder,bodyYaw)*(1-Math.exp(-1.45*dt));
-      lookYaw+=angleDelta(facing,lookYaw)*(1-Math.exp(-10*dt));
+      if(!watching || beamAge>=420)bodyYaw+=angleDelta(facing+shoulder,bodyYaw)*(1-Math.exp(-1.45*dt));
+      lookYaw+=angleDelta(headTarget,lookYaw)*(1-Math.exp(-(watching?15:4)*dt));
       playingHand+=(Number(playing)-playingHand)*(1-Math.exp(-8*dt));
     }
     lastPoseTime=time;
@@ -1511,8 +1550,20 @@ function createSchoolRenderer(canvas) {
     const release=Math.min(1,Math.max(0,5.5-phrase));
     const left=.12+.71*press(beat)*release,right=.04+.64*press(beat-1)*release;
     const neck=Math.max(-.84,Math.min(.84,angleDelta(lookYaw,bodyYaw)));
-    gl.uniform4f(uniforms.pianistPose,neck,.31+(left-.31)*playingHand,.20+(right-.20)*playingHand,
-      -.12+(.24+.026*Math.sin(seconds*1.8))*playingHand);
+    const bow=.16+.02*Math.sin(seconds*1.8);
+    const desiredPitch=watching?bow+(-.12-bow)*turn:bow*playingHand;
+    const desiredRoll=.045+.25*turn;
+    const neckBlend=fresh?1:1-Math.exp(-14*dt);
+    headPitch+=(desiredPitch-headPitch)*neckBlend;
+    neckRoll+=(desiredRoll-neckRoll)*neckBlend;
+    const eyeBlend=fresh?1:1-Math.exp(-(watching?32:6)*dt);
+    const desiredYaw=watching?Math.max(-.20,Math.min(.20,angleDelta(facing,bodyYaw+neck))):-.17;
+    const separation=Math.hypot(watcher.x-ghost.x,watcher.z-ghost.z);
+    const vertical=Math.atan2(1.71-(watcher.eyeHeight||1.59),Math.max(.01,separation))-headPitch;
+    irisYaw+=(desiredYaw-irisYaw)*eyeBlend;
+    irisPitch+=((watching?Math.max(-.12,Math.min(.12,vertical)):.10)-irisPitch)*eyeBlend;
+    gl.uniform4f(uniforms.pianistPose,neck,.31+(left-.31)*playingHand,.20+(right-.20)*playingHand,headPitch);
+    gl.uniform3f(uniforms.pianistLook,irisYaw,irisPitch,neckRoll);
     if(visible)bind(actors.shadow,ghost.x,rise,ghost.z,bodyYaw);
   }
   function bind(mesh,x=0,y=0,z=0,yaw=0){

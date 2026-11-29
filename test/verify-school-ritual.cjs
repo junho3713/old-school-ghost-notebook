@@ -116,6 +116,13 @@ for(const mode of ['solo','coop']){
     const guard=s.players.p2, shade=s.music.shadow;
     r.step(s,'p2',{...guard,yaw:Math.atan2(shade.x-guard.x,shade.z-guard.z)},'',now+=1000);
     assert.equal(s.music.guardBy,'p2');
+    const heldAt=s.music.guardSince;
+    assert.ok(heldAt>0&&heldAt<=now);
+    r.tick(s,now+=80);assert.equal(s.music.guardSince,heldAt);
+    r.step(s,'p2',{...guard,yaw:guard.yaw+Math.PI},'',now+=100);
+    assert.equal(s.music.guardSince,0);
+    r.step(s,'p2',{...guard,yaw:Math.atan2(shade.x-guard.x,shade.z-guard.z)},'',now+=100);
+    assert.equal(s.music.guardSince,now);
   }else use(s,'p1','metronome');
   go(s,'p1','piano');perform(s,'p1');
   if(mode==='coop'){use(s,'p1','exit');assert.equal(s.phase,'active');go(s,'p2','exit');}

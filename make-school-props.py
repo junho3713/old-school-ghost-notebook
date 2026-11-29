@@ -542,6 +542,8 @@ def figure_buffers(collection, inverse_anchor, deps, palette_index):
 def export():
     palette=[]; packed={}
     figure_attributes={}
+    eye_centres=[]
+    complexion=set()
     material_indices={}
 
     def palette_index(mat,figure=None):
@@ -559,6 +561,8 @@ def export():
             if entry not in palette:
                 palette.append(entry)
             material_indices[key]=palette.index(entry)
+            if figure=="pianist" and (mat.name=="Ash skin" or mat.name.startswith("Orbital complexion ")):
+                complexion.add(material_indices[key])
         return material_indices[key]
 
     bpy.context.view_layer.update()
@@ -571,6 +575,8 @@ def export():
             blocks,attributes=figure_buffers(coll,inv,deps,palette_index)
             packed[name]=[base64.b64encode(block).decode() for block in blocks]
             figure_attributes[name]=base64.b64encode(attributes).decode()
+            if name=="pianist" and "gaze_near_pivot" in anchor:
+                eye_centres=[round(v,6) for key in ("gaze_near_pivot","gaze_far_pivot") for v in anchor[key]]
             print(name,len(blocks[0])//6,"vertices,",len(blocks[1])//7,"triangles")
             continue
         unique={};positions=[];indices=bytearray()
@@ -595,7 +601,8 @@ def export():
         blocks=(vertices,indices)
         packed[name]=[base64.b64encode(block).decode() for block in blocks]
         print(name,len(positions),"vertices,",len(indices)//7,"triangles")
-    payload=json.dumps({"palette":palette,"models":packed,"figureAttributes":figure_attributes},separators=(',',':'))
+    payload=json.dumps({"palette":palette,"models":packed,"figureAttributes":figure_attributes,
+                        "eyeCentres":eye_centres,"complexion":sorted(complexion)},separators=(',',':'))
     (OUT/'school-props.js').write_text('/* Blender export; positions are signed tenths of a millimetre. */\nconst SCHOOL_PROPS='+payload+';\n',encoding='utf-8')
 
 
