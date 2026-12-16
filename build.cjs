@@ -19,6 +19,11 @@ const parts = {
   CLIENT: 'client.js'
 };
 let page = fs.readFileSync(path.join(source, 'page.html'), 'utf8');
+if (process.argv.includes('--pages')) {
+  page = page.replace('<html lang="ko">','<html lang="ko" data-solo>')
+    .replace('1인칭 협동 공포','1인칭 공포')
+    .replace('id="party"', 'id="party" hidden style="display:none"');
+}
 for (const [name, filename] of Object.entries(parts)) {
   const marker = '/* INSERT_' + name + ' */';
   if (page.split(marker).length !== 2) throw new Error('Expected one marker: ' + marker);

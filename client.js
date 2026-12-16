@@ -155,11 +155,12 @@
       if(knock!==lastKnock && fresh(knock)){tone(146,level,.095,0,'triangle');tone(234,level*.45,.13,.015);}
       if(scare!==lastScare && fresh(scare)){
         tone(81,level*1.8,.25,0,'sawtooth');tone(399,level*.60,.16,.025,'triangle');
-        toast('문짝이 안쪽에서 세게 부딪혔다.');
+        // A failed knock already returned a clue. Keep it on screen over the impact sound.
+        if(scare!==knock || !$('toast').textContent)toast('문짝이 세게 흔들렸다. 대답이 끝날 때까지 불을 끄고 멈춰 있어야 한다.');
       }
       if(answer!==lastAnswer && fresh(answer)){
         tone(1140,level*.50,.11);tone(735,level*.35,.14,.07);
-        toast('문 아래에서 쇠붙이가 타일을 긁는 소리가 났다.');
+        toast('대답이 끝났다. 03번 칸 문 아래에서 쇠붙이가 타일을 긁는다.');
       }
     }
     if(due!==waitingFor){waitingFor=due;replyBeat=0;}
@@ -600,7 +601,7 @@
   }
   function graphicError(message){$('hardError').hidden=false;$('hardError').textContent=message;$('solo').disabled=true;$('party').disabled=true;}
   async function resumeRoom(){
-    if(location.protocol==='file:')return;
+    if(location.protocol==='file:' || document.documentElement?.dataset?.solo!==undefined)return;
     let saved;try{saved=JSON.parse(sessionStorage.getItem('old-school-session')||'null');}catch{}
     if(!saved?.token)return;
     const epoch=generation;

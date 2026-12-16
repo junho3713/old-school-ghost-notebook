@@ -241,7 +241,8 @@ const WORLD = (() => {
     spot('tap:'+(i+1),(i+1)+'번 수도꼭지',1,1.23,z+.10,{x:.258,z:z+.1134,targetY:.896});
     spot('plug:'+(i+1),(i+1)+'번 물마개',1,1.19,z-.12,{x:.451,z,targetY:.664});
   }
-  prop(1,'washMirror',.135,3.76,3.08,.07,HALF_PI,false);
+  const glass=prop(1,'washMirror',.135,3.76,3.08,.07,HALF_PI,false);
+  washroom.mirror={x:glass.x+glass.d/2+.012,z:glass.z,half:glass.w/2-.04,low:1.248,high:2.212};
   prop(1,'washDrain',2.02,3.75,.23,.23,0,false);
   prop(1,'janitorRack',10.81,3.77,1.5,.54,-HALF_PI);
   prop(1,'hallCabinet',15.535,7.51,2.32,.438);
@@ -345,7 +346,7 @@ const WORLD = (() => {
   spot('stallKey','녹슨 열쇠',1,8.26,3.77,{x:8.26,z:2.98,targetY:.05});
   spot('heartCabinet','잠긴 보관함',1,23.24,1.86,{x:24.38,z:1.85,targetY:1.12});
   spot('chalkCode','지워진 악보',2,1.14,1.87,{x:.278,z:2.10,targetY:1.56});
-  spot('mirrorCode','김이 서린 거울',1,1.52,3.77,{x:.19,z:3.76,targetY:1.70});
+  spot('mirrorCode','김이 서린 거울',1,1.52,3.77,{x:washroom.mirror.x,z:glass.z,targetY:1.70});
   spot('ragRack','천 조각',1,9.78,4.36,{x:10.30,z:4.51,targetY:.066});
   spot('chestPin','황동 고정핀',2,26.60,5.82,{x:26.46,z:4.95,targetY:.927});
   spot('stubDriver','짧은 일자드라이버',2,35.78,2.05,{x:35.85,z:1.20,targetY:.854});

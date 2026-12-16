@@ -491,11 +491,13 @@ function createSchoolRenderer(canvas) {
         silver=mix(silver,vec3(.32,.35,.31),.18+min(.24,t*.016));
         silver=mix(vec3(.26,.24,.17)*grain,silver,smoothstep(.004,.012+(1.-grain)*.085,edge));
         vec3 reflected=silver*(.90+.10*grain)*(.23+.75*fixture.w+.27*torchOnGlass());
-        vec2 at=vec2(coords.x,1.-coords.y);
+        // Keep a complete inscription above each basin, clear of the centre rail.
+        vec2 at=vec2(fract(coords.x*2.),1.-coords.y);
         float mist=1.-smoothstep(.17,.58,length((at-vec2(.50,.52))*vec2(1.27,1.0))+.08*(grain-.5));
         reflected=mix(reflected,vec3(.34,.405,.38),mist*mirrorState.y*(.10+.32*torchOnGlass()));
-        if(mirrorState.x>.5 && at.x>.18 && at.x<.82 && at.y>.24 && at.y<.78){
-          float stroke=texture2D(mirrorInk,(at-vec2(.18,.24))/vec2(.64,.54)).a;
+        bool inkPane=abs(mirrorState.x-(1.+step(.5,coords.x)))<.5;
+        if(inkPane && at.x>.09 && at.x<.91 && at.y>.32 && at.y<.68){
+          float stroke=texture2D(mirrorInk,(at-vec2(.09,.32))/vec2(.82,.36)).a;
           reflected=mix(reflected,vec3(.73,.155,.104)*(.70+.30*torchOnGlass()),stroke);
         }
         gl_FragColor=vec4(reflected,1.);return;
@@ -2901,7 +2903,13 @@ function createSchoolRenderer(canvas) {
       gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,inkCanvas);
       lastInscription=writing;
     }
-    gl.uniform2f(uniforms.mirrorState,visible?1:0,wet?1:0);
+    let pane=0;
+    if(writing){
+      const glass=WORLD.washroom.mirror;
+      const hitZ=camera.z+(glass.x-camera.x)/Math.tan(camera.yaw);
+      pane=hitZ>glass.z?1:2;
+    }
+    gl.uniform2f(uniforms.mirrorState,pane,wet?1:0);
   }
   const roomPower=new Float32Array(powerSlots*4);
   let lastBuffer=null,lightsUploaded=false;
