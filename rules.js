@@ -107,6 +107,8 @@
   const targetHeights={book:.56,heart:.99,cloth:.91,mannequin:1.25,piano:.94,metronome:1.05,
     musicDoor:.96,musicRearDoor:.96,exit:1.20,east2:.95,rescue:1.10,give:1.30};
   const propHeights={cabinet:1.64,locker:1.83,rescue:1.83,stallSide:2.14,stallJamb:2.14,stallDoor:2.07,gate:2.5,shelf:1.74,
+    hallCabinet:1.91,specimenCase:2.35,paintShelf:.91,
+    medical:1.96,janitor:1.9,stack:1.31,fallen:.79,cartons:1.28,dutyChair:1.04,dutyDesk:.79,
     desk:.78,labtable:.86,bench:.53,pianoBench:.53,chair:.86,bed:.72,plinth:1.65,easel:1.7,piano:1.55};
   // Clip the horizontal ray to the portion low enough to hit each piece of furniture.
   function blockedReach(plan,p,end,eyeY,key,washroom,now) {
@@ -183,7 +185,7 @@
     }
     return best;
   }
-  const eyeHeightProps=new Set(['cabinet','locker','rescue','stallSide','stallJamb','stallDoor','gate']);
+  const eyeHeightProps=new Set(['cabinet','locker','hallCabinet','specimenCase','medical','janitor','rescue','stallSide','stallJamb','stallDoor','gate']);
   function shinesOn(p,target,floor,range,cosine) {
     if(p.trapped || !p.lamp || p.floor!==floor) return false;
     const dx=target.x-p.x, dz=target.z-p.z;
@@ -232,16 +234,16 @@
     p.trapped=true; p.knocks=0;
     if(s.music.steadyBy===p.id) s.music.steadyBy=null;
     warpTo(p,S('rescue'),now);
-    addLog(s,'빈 교실 안에서 잠금쇠 소리가 났다.');
+    addLog(s,'2-B 폐교실 안에서 잠금쇠 소리가 났다.');
     if(s.mode==='coop' && actors(s).every(a=>a.trapped)) {
       s.phase='lost';
-      addLog(s,'모두 빈 교실에 갇혔다.');
+      addLog(s,'모두 2-B 폐교실에 갇혔다.');
     }
   }
   function release(s,p,now) {
     p.trapped=false; p.knocks=0;
     warpTo(p,S('rescue'),now);
-    addLog(s,'빈 교실의 잠금쇠가 풀렸다.');
+    addLog(s,'2-B 폐교실의 잠금쇠가 풀렸다.');
   }
   function tick(s,now) {
     const dt=Math.max(0,Math.min((now-s.tickAt)/1000,.5));
@@ -398,10 +400,10 @@
     const p=s.players[id], m=s.music, g=s.science;
     const other=actors(s).find(q=>q.id!==id);
     if(p.trapped) {
-      if(action!=='use' && action!=='knock') return '빈 교실에 갇혔다.';
+      if(action!=='use' && action!=='knock') return '2-B 폐교실에 갇혔다.';
       p.knocks++;
       if(s.mode==='solo' && p.knocks>=3) {release(s,p,now); return '잠금쇠가 열렸다.';}
-      addLog(s,'2층 빈 교실에서 노크가 들린다.'); return '똑, 똑.';
+      addLog(s,'2-B 폐교실에서 노크가 들린다.'); return '똑, 똑.';
     }
     if(action==='read') return s.book===id?'수첩을 펼쳤다.':'수첩이 필요하다.';
     if(action==='give' || (action==='use' && key==='give')) {

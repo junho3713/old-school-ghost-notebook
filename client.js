@@ -318,7 +318,7 @@
         lightNotice=roomSwitchChange(room,previous.lights?.[room?.id]);
       }
       if(previous.phase==='waiting' && game.phase==='active'){setPanel('');showDay();toast('동료가 도착했습니다. 화면을 클릭해 탐사를 시작하세요.');}
-      if(wasTrapped!==own().trapped){setPanel('');toast(own().trapped?'빈 교실에 갇혔습니다. 동료에게 신호를 보내세요.':'동료가 문을 열었습니다.');}
+      if(wasTrapped!==own().trapped){setPanel('');toast(own().trapped?'2-B 폐교실에 갇혔습니다. 동료에게 신호를 보내세요.':'동료가 문을 열었습니다.');}
       if(result.notice)toast(result.notice);
       else if(game.lastEvent!==previous.lastEvent && game.log[0])toast(game.log[0]);
       else if(lightNotice)toast(lightNotice);
@@ -340,7 +340,7 @@
     if(previousDay!==game.day){enterSecondDay();return;}
     if(switchRoom && !result?.teleport && game.phase==='active')roomSwitchChange(switchRoom,previousLight);
     if(result?.teleport||own().floor!==camera.floor||own().warp!==camera.warp)copyPose(own());
-    if(before!==own().trapped && own().trapped){setPanel('');toast('빈 교실에 갇혔습니다. 구조 신호를 보내세요.');}
+    if(before!==own().trapped && own().trapped){setPanel('');toast('2-B 폐교실에 갇혔습니다. 구조 신호를 보내세요.');}
     if(result?.notice)toast(result.notice);
     if(game.phase==='won'||game.phase==='lost')ending();hud(true);
   }
@@ -418,7 +418,7 @@
     $('use').hidden=!ctx?.label || game.phase!=='active';if(ctx?.label)setText($('use').querySelector('span'),ctx.label);
     setText($('lightBtn'),'손전등 '+(camera.lamp?'켬':'끔'));
   }
-  const roomLore={restroom:'서쪽 벽을 따라 세면대가 놓여 있다.',stairs1:'중간 계단참에서 돌아서면 2층으로 이어진다.',stairs2:'중간 계단참에서 돌아서면 1층으로 이어진다.',infirmary:'창가에 침대가 늘어서 있다.',broadcast:'숙직일지를 쓰던 방. 낡은 방송 마이크가 남아 있다.',entrance:'신발장과 벤치가 놓인 출입구.',class1a:'앞문과 뒷문이 같은 복도로 이어진다.',east1:'교사 동쪽 끝의 계단.',east2:'교사 동쪽 끝의 계단.',music:'문 너머로 피아노 연주가 들린다.',science:'표본장 너머에 준비실이 딸려 있다.',art:'창가에 이젤과 작업대가 남아 있다.',empty2:'오랫동안 쓰지 않은 교실.',corridor1:'남쪽 창으로 운동장이 보인다.',corridor2:'음악실에서 동쪽 계단까지 이어진다.'};
+  const roomLore={restroom:'서쪽 벽을 따라 세면대가 놓여 있다.',stairs1:'중간 계단참에서 돌아서면 2층으로 이어진다.',stairs2:'중간 계단참에서 돌아서면 1층으로 이어진다.',infirmary:'창가에 침대가 늘어서 있다.',broadcast:'숙직일지를 쓰던 방. 낡은 방송 마이크가 남아 있다.',entrance:'신발장과 벤치가 놓인 출입구.',class1a:'창가에 청소도구가 남아 있다.',class1b:'책걸상이 쓰러지고 종이가 흩어져 있다.',class1c:'칠판에 빗금이 끝없이 그어져 있다.',class2a:'교탁을 향해 줄 맞춘 책상들이 놓여 있다.',east1:'교사 동쪽 끝의 계단.',east2:'교사 동쪽 끝의 계단.',music:'문 너머로 피아노 연주가 들린다.',science:'표본장 너머에 준비실이 딸려 있다.',art:'창가에 이젤과 작업대가 남아 있다.',empty2:'창문이 판자로 막혀 있다.',corridor1:'남쪽 창으로 운동장이 보인다.',corridor2:'음악실에서 동쪽 계단까지 이어진다.'};
   function openMap(initial=true) {
     const campaign=Boolean(game && !game.practice);
     if(initial){mapFloor=game?camera.floor:2;selectedRoom=game?WORLD.roomAt(mapFloor,camera.x,camera.z)?.id:'music';}

@@ -6,7 +6,7 @@ const w=require('../world.js');
 const rules=require('../rules.js');
 const {route,face}=require('./verify-school-ritual.cjs');
 
-const expected=['art','broadcast','class1a','empty2','entrance','infirmary','music','restroom','science'];
+const expected=['art','broadcast','class1a','class1b','class1c','class2a','empty2','entrance','infirmary','music','restroom','science'];
 const allOff=s=>assert.deepEqual(s.lights,Object.fromEntries(expected.map(id=>[id,false])));
 const aim=(s,where,target=where)=>{
   const p=s.players.p1;
@@ -75,7 +75,7 @@ function verifyRoomTargets(){
   assert.equal(use(s).teleport,true);assert.equal(s.day,2);allOff(s);
   aim(s,w.lightSwitches.music);use(s);assert(s.lights.music);
   s.phase='won';rules.step(s,'p1',null,'restart',++time);allOff(s);
-  console.log('All nine lights are mounted on their inside jamb, walkable, separately aimable, occluded and reset each night. The music latch retains priority.');
+  console.log('All twelve lights are mounted on their inside jamb, walkable, separately aimable, occluded and reset each night. The music latch retains priority.');
 }
 
 async function verifyTwoClients(){

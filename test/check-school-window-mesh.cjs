@@ -55,6 +55,26 @@ for(const floor of [1,2]){
     glass=triangles(vertexBuffers[(floor-1)*2+1]);
   const bayGlass=glass.filter(t=>t.mat===12);
   assert.equal(bayGlass.length,glass.length);
+  // Nearby props may not obstruct the pickup or intersect the paper itself.
+  // Each footprint is local to the item, including the two tilted half-seals.
+  const footprints=[
+    ['deskMemo',.246,.176,-.17,.834],['broadcastLog',.32,.24,.19,.832],
+    ['stubDriver',.288,.075,.44,.836],['chestPin',.232,.079,-.50,.916],
+    ['sealLeft',.152,.357,-.30,.834],['sealRight',.152,.357,.24,.834]
+  ];
+  for(const [id,width,depth,yaw,base] of footprints){
+    const s=W.spots[id];
+    if(s.floor!==floor)continue;
+    const x=s.targetX,z=s.targetZ;
+    const nearby=opaque.filter(t=>t.max[0]>x-.45 && t.min[0]<x+.45 && t.max[2]>z-.45 && t.min[2]<z+.45);
+    assert.equal(cast(opaque,[s.x,1.59,s.z],[x,s.targetY,z]).length,0,id+' is hidden from its approach');
+    for(const u of [-.49,0,.49])for(const v of [-.49,0,.49]){
+      const a=x+u*width*Math.cos(yaw)+v*depth*Math.sin(yaw);
+      const b=z+v*depth*Math.cos(yaw)-u*width*Math.sin(yaw);
+      assert.equal(cast(nearby,[a,1.45,b],[a,base,b]).length,0,id+' overlaps fixed props');
+      assert.ok(cast(nearby,[a,base,b],[a,base-.016,b]).length,id+' should rest on a worktop');
+    }
+  }
   for(const w of plan.windows.filter(w=>w.kind==='classroom')){
     for(const side of [-1,1])for(const position of [-.28,.26])for(const slope of [-.16,0,.19]){
       const x=w.x+w.width*position;

@@ -10,7 +10,8 @@ function forward(subject, target) {
     Math.cos(subject.yaw) * (target.z - subject.z);
 }
 
-for (const [floor, room] of [[1, 'class1a'], [2, 'music'], [2, 'art']]) {
+assert.equal(world.width,56);
+for (const [floor, room] of [[1,'class1a'],[1,'class1b'],[1,'class1c'],[2,'class2a'],[2,'empty2'],[2,'music'],[2,'art']]) {
   const plan = world.floors[floor];
   const bounds = plan.rooms.find(r => r.id === room);
   const board = roomProps(floor, room, 'board')[0];
@@ -28,7 +29,7 @@ const board = roomProps(1,'class1a','board')[0];
 const desks = roomProps(1,'class1a','desk');
 const chairs = roomProps(1,'class1a','chair');
 for (const chair of chairs) {
-  const desk = desks.find(d => Math.abs(d.z-chair.z)<.01 && Math.abs(d.x-chair.x)<.67);
+  const desk = desks.find(d => Math.abs(d.z-chair.z)<.01 && Math.abs(d.x-chair.x)<.67 && forward(chair,d)>0);
   assert(desk && forward(chair,desk)>.60 && forward(chair,board)>0);
   assert(forward(board,chair)>0);
 }

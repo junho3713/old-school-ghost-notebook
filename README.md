@@ -65,7 +65,14 @@ Render 대시보드에서 **New → Blueprint**를 선택하고 이 저장소를
 | 방 배치, 책상·칠판 방향, 문·창문 위치, 이동 충돌 | `world.js` |
 | 벽·창틀·가구의 3D 모양, 재질, 조명 | `render.js` |
 | 그랜드 피아노, 반주자 귀신, 과학실 인체모형, 괴담 수첩의 Blender 원본과 게임용 메시 | `school-props.blend`, `school-props.js` |
-| 반주자 귀신, 교복 재킷과 해부 교구 조형 | `make_pianist.py`, `make_uniform.py`, `make_anatomy.py` |
+| 반주자 얼굴과 의상, 헤어, 해부 교구 조형 | `make_pianist.py`, `make_uniform.py`, `make_pianist_hair.py`, `accompanist-skin.png`, `make_anatomy.py` |
+| 구교사 구조, 계단, 교실 가구와 방별 소품 | `world.js`에서 위치와 충돌을 지정하고 `render.js`에서 메시와 재질을 생성합니다. |
+| 확장안 A의 학생 책상, 브라운관 컴퓨터, 의자, 전화와 조명, 체중계, 청소도구함, 사슬과 자물쇠, 유리 약품장 | `make_wing.py`에서 생성합니다. 모서리, 철제 프레임과 소품의 세부 형상은 `school-props.blend`에서 편집할 수 있습니다. |
+| 방송 장비, 구급함, 현미경, 메트로놈, 석고상 | `make_classroom_props.py`로 원본을 만들고 `school-props.blend`에서 편집합니다. |
+| 과학실 골격과 표본병, 대걸레와 양동이, 붓통, 물비누통 | `make_rooms.py`에서 모델을 만들고 `world.js`와 `render.js`에서 배치합니다. |
+| 현관의 자물쇠와 손잡이, 공중전화, 실내화, 가방, 방열기 | `make_foyer.py`에서 모델을 만들고 `mystery-art.js`에서 인쇄물을 그립니다. |
+| 합판 의자, 침대 난간, 실험 기구, 약병, 피아노 방석, 철제 문과 손잡이, 책과 거즈 | `make_curved_props.py`가 곡면과 모서리를 만들고 `school-props.blend`에 저장합니다. |
+| 상판, 눈금, 악보, 라벨, 석고 소묘 | `mystery-art.js`의 `makeSchoolPrints`가 시작할 때 한 번 그립니다. 소묘 세 장은 내보낸 석고상 메시를 사용합니다. |
 | 서령고 방탈출 화장실에서 가져온 세면대·변기·칸 문과 원본을 불러오는 코드 | `washroom-fittings.blend`, `make_washroom.py` |
 | 혼자 탐사와 협동의 시선 판정, 봉인 순서, 감금·구출 | `rules.js` |
 | 단서 발견 조건, 수첩 조각과 노크의 응답 상태 | `mystery.js` |
@@ -77,6 +84,8 @@ Render 대시보드에서 **New → Blueprint**를 선택하고 이 저장소를
 
 이 폴더에서 `node build.cjs`를 실행하고 브라우저를 새로 고치면 바뀐 내용을 확인할 수 있습니다. 협동 서버가 실행 중이라면 `world.js`나 `rules.js` 수정 후 서버도 다시 시작하세요. Windows에서는 `./package.ps1`로 배포용 ZIP을 다시 만들 수 있습니다.
 
+반주자를 다시 생성할 때는 원본 전신 시안 `accompanist-skin.png`의 크기(1024×1536)와 인물 위치를 유지하세요. 얼굴과 카디건은 이 시안의 일부를 사용합니다. 머리카락은 Blender의 `Hair flow` UV를 따라 게임에서 잔가닥과 윤기를 그리므로 최종 모습은 손전등을 켠 게임 화면에서 확인하세요.
+
 Blender 5.3에서 `school-props.blend`를 열어 모델을 수정하고 저장하세요. 컬렉션 이름을 유지하면 다음 두 명령으로 편집한 메시를 게임에 반영할 수 있습니다. 첫 명령의 `blender`에는 Blender 실행 파일 경로를 사용할 수 있습니다.
 
 ```
@@ -84,4 +93,12 @@ blender -b school-props.blend --python-exit-code 1 -P make-school-props.py -- --
 node build.cjs
 ```
 
+소품의 둥근 부분은 Blender의 모서리별 법선과 주변 가림 값을 `school-props.js`의 `propAttributes`에 저장합니다. 평평해야 하는 면과 곡면의 경계는 Blender의 날카로운 모서리 설정으로 조절하세요. 게임은 WebGL에서 32비트 인덱스를 지원할 때 층별로 정점을 공유하고, 지원하지 않을 때는 같은 삼각형을 순서대로 그립니다. `node --test test/verify-curved-props.cjs`로 두 경로의 결과를 비교할 수 있습니다.
+
 베토벤의 피아노곡 WoO 59를 바탕으로 낡은 피아노 음색과 교실 잔향을 직접 합성했습니다. 사용한 공개 악보는 [Mutopia Project의 Stelios Samelis 판본](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=931)입니다.
+
+## 확장안 A의 교실 배치
+
+외벽 길이는 56 m, 복도 폭은 3.75 m로 유지합니다. 1층의 이전 1-A 구역을 1-A, 1-B, 1-C로 나누고 2층 과학실과 미술실 폭을 조정해 2-A를 확보했습니다. 2-B 폐교실의 내부 ID는 부적과 동료 구출 판정에 사용하는 `empty2`를 그대로 씁니다. 다섯 교실마다 양쪽에 미닫이문을 배치하고 그 사이에 복도 창 두 칸을 두었습니다.
+
+시작할 때 건물 조명은 모두 꺼져 있습니다. F로 개인 손전등을 켜고 끌 수 있으며 현관을 포함한 12곳에서 벽 스위치를 사용할 수 있습니다. 1-B의 푸른빛과 1-C의 붉은빛은 해당 방의 스위치를 켰을 때만 나타납니다. 동쪽 비상계단은 2층에서 난간의 사슬을 풀면 양방향으로 다닐 수 있습니다. 협동 서버와 브라우저가 같은 좌표와 상호작용 판정을 사용하도록 게임을 갱신한 뒤 서버도 재시작하세요.

@@ -16,7 +16,13 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 OUT = Path(__file__).resolve().parent
+sys.path.insert(0,str(OUT))
+from make_curved_props import KIT, forms, finish
+from make_foyer import FOYER, foyer
+from make_rooms import ROOMS, rooms
+from make_wing import WING, wing
 ASSETS = ("grand", "mannequin", "heart", "shroud", "notebook", "washbasin", "toilet", "stallDoor", "tapHandle", "basinPlug", "pianist")
+ASSETS += ("pendulum", "firstAid", "paConsole", "microscope", "plasterStudy") + KIT + FOYER + ROOMS + WING
 MATERIALS = {
     "Ebonised pearwood": ("302d2c", 2), "Polished lid": ("423c37", 2),
     "Walnut edge": ("705443", 2), "Burr walnut": ("866148", 2),
@@ -474,9 +480,11 @@ def shroud():
         polygon.material_index=1
 
 
-def figure_buffers(collection, inverse_anchor, deps, palette_index):
-    """Preserve Blender's split corner normals and bake short-range self-occlusion."""
+def surface_buffers(collection, inverse_anchor, deps, palette_index):
+    """Export split corner normals, not just positions. Preserve sharp edges."""
+    figure = collection.name if collection.name in ("pianist", "mannequin") else None
     positions, normals, faces = [], [], []
+    face_uv, hair_uv = [], []
     known = {}
     indices, joints = bytearray(), bytearray()
     for obj in sorted((o for o in collection.objects if o.type=='MESH'),key=lambda o:o.name):
@@ -491,12 +499,21 @@ def figure_buffers(collection, inverse_anchor, deps, palette_index):
                 x,y,z = transform @ v.co
                 points.append((round(x*10000),round(z*10000),round(-y*10000)))
             corners = []
+            hair = data.uv_layers.get("Hair flow") if figure else None
+            uvs = (hair or data.uv_layers.get("Complexion")) if figure else None
             for loop,cn in zip(data.loops,data.corner_normals):
                 x,y,z = (normal_transform @ cn.vector).normalized()
                 normal = (round(x*127),round(z*127),round(-y*127))
                 point = points[loop.vertex_index]
-                key = (point,normal)
+                texel = tuple(round(max(0,min(1,v))*65535) for v in uvs.data[loop.index].uv) if uvs else None
+                key = (point,normal,texel)
                 if key not in known:
+                    if texel:
+                        if hair:
+                            card=int(not obj.name.startswith("Combed hair from part"))
+                            hair_uv.append(struct.pack('<HHHB',len(positions),*texel,card))
+                        else:
+                            face_uv.append(struct.pack('<HHH',len(positions),*texel))
                     known[key] = len(positions)
                     positions.append(point)
                     normals.append(normal)
@@ -507,7 +524,7 @@ def figure_buffers(collection, inverse_anchor, deps, palette_index):
                     continue
                 faces.append((a,b,c))
                 mat = data.materials[tri.material_index]
-                indices.extend(struct.pack('<HHHB',a,b,c,palette_index(mat,collection.name)))
+                indices.extend(struct.pack('<HHHB',a,b,c,palette_index(mat,figure)))
                 if collection.name=='pianist':
                     joints.append(obj.get('pianist_joint',0))
         finally:
@@ -515,8 +532,10 @@ def figure_buffers(collection, inverse_anchor, deps, palette_index):
     points = [Vector(p)*.0001 for p in positions]
     surface = BVHTree.FromPolygons(points, faces, all_triangles=True)
     samples = []
-    for i in range(32):
-        radius = math.sqrt((i+.5)/32)
+    count = 32 if figure else 16
+    reach = .092 if figure else .053
+    for i in range(count):
+        radius = math.sqrt((i+.5)/count)
         angle = i*2.3999632297
         samples.append((radius*math.cos(angle),radius*math.sin(angle),math.sqrt(1-radius*radius)))
     attributes = bytearray()
@@ -527,21 +546,22 @@ def figure_buffers(collection, inverse_anchor, deps, palette_index):
         origin = point+n*.0011
         occlusion = 0.
         for x,y,z in samples:
-            distance = surface.ray_cast(origin,x*tangent+y*axis+z*n,.092)[3]
+            distance = surface.ray_cast(origin,x*tangent+y*axis+z*n,reach)[3]
             if distance is not None:
-                occlusion += (1-distance/.092)**1.4
+                occlusion += (1-distance/reach)**1.4
         visibility = 1-.82*occlusion/len(samples)
         attributes.extend(struct.pack('<bbbB',*packed_normal,round(255*visibility)))
     vertices = b''.join(struct.pack('<hhh',*v) for v in positions)
     blocks = [vertices,indices]
     if joints:
         blocks.append(joints)
-    return blocks, attributes
+    return blocks, attributes, b''.join(face_uv), b''.join(hair_uv)
 
 
 def export():
     palette=[]; packed={}
     figure_attributes={}
+    prop_attributes={}
     eye_centres=[]
     complexion=set()
     material_indices={}
@@ -561,7 +581,7 @@ def export():
             if entry not in palette:
                 palette.append(entry)
             material_indices[key]=palette.index(entry)
-            if figure=="pianist" and (mat.name=="Ash skin" or mat.name.startswith("Orbital complexion ")):
+            if figure=="pianist" and (mat.name in ("Ash skin","Accompanist complexion","Chapped lips") or mat.name.startswith("Orbital complexion ")):
                 complexion.add(material_indices[key])
         return material_indices[key]
 
@@ -571,37 +591,38 @@ def export():
         coll=bpy.data.collections[name]
         anchor=next(o for o in coll.objects if o.type=='EMPTY')
         inv=anchor.matrix_world.inverted()
-        if name in ("pianist","mannequin"):
-            blocks,attributes=figure_buffers(coll,inv,deps,palette_index)
-            packed[name]=[base64.b64encode(block).decode() for block in blocks]
-            figure_attributes[name]=base64.b64encode(attributes).decode()
-            if name=="pianist" and "gaze_near_pivot" in anchor:
-                eye_centres=[round(v,6) for key in ("gaze_near_pivot","gaze_far_pivot") for v in anchor[key]]
-            print(name,len(blocks[0])//6,"vertices,",len(blocks[1])//7,"triangles")
-            continue
-        unique={};positions=[];indices=bytearray()
-        for obj in sorted((o for o in coll.objects if o.type=='MESH'),key=lambda o:o.name):
-            result=obj.evaluated_get(deps); data=result.to_mesh()
-            data.calc_loop_triangles()
-            matrix=inv @ result.matrix_world
-            coords=[]
-            for v in data.vertices:
-                p=matrix @ v.co
-                quantized=(round(p.x*10000),round(p.z*10000),round(-p.y*10000))
-                if quantized not in unique:
-                    unique[quantized]=len(positions);positions.append(quantized)
-                coords.append(unique[quantized])
-            for tri in data.loop_triangles:
-                a,b,c=(coords[i] for i in tri.vertices)
-                if len({a,b,c})<3: continue
-                mat=data.materials[tri.material_index]
-                indices.extend(struct.pack('<HHHB',a,b,c,palette_index(mat)))
-            result.to_mesh_clear()
-        vertices=b''.join(struct.pack('<hhh',*v) for v in positions)
-        blocks=(vertices,indices)
+        blocks,attributes,uv,flow=surface_buffers(coll,inv,deps,palette_index)
+        if name=="pianist":
+            if not uv:raise ValueError("Missing Complexion UV map")
+            face_map=base64.b64encode(uv).decode()
+            hair_map=base64.b64encode(flow).decode()
+            eye_centres=[round(v,6) for key in ("gaze_near_pivot","gaze_far_pivot") for v in anchor[key]]
         packed[name]=[base64.b64encode(block).decode() for block in blocks]
-        print(name,len(positions),"vertices,",len(indices)//7,"triangles")
+        destination=figure_attributes if name in ("pianist","mannequin") else prop_attributes
+        destination[name]=base64.b64encode(attributes).decode()
+        print(name,len(blocks[0])//6,"vertices,",len(blocks[1])//7,"triangles")
+    skin=bpy.data.images["Accompanist complexion"]
+    if tuple(skin.size)!=(1024,1536):raise ValueError("Expected the 1024 x 1536 costume plate")
+    def encode(v):
+        value=12.92*v if v<=.0031308 else 1.055*v**(1/2.4)-.055
+        return round(max(0,min(1,value))*255)
+    # Pack only the two UV regions used by the model. Blender pixels are
+    # bottom-up linear RGBA, the game samples bottom-up sRGB triples.
+    from array import array
+    rgba=array('f',[0.0])*(1024*1536*4)
+    skin.pixels.foreach_get(rgba)
+    def swatch(left,top,width,height):
+        data=bytearray()
+        for row in range(1536-top-height,1536-top):
+            start=4*(1024*row+left)
+            data.extend(encode(v) for i,v in enumerate(rgba[start:start+4*width]) if i%4!=3)
+        return bytes(data)
+    colors=swatch(334,0,256,256)
+    tailoring=swatch(372,268,256,512)
     payload=json.dumps({"palette":palette,"models":packed,"figureAttributes":figure_attributes,
+                        "propAttributes":prop_attributes,
+                        "hairUV":hair_map,"knitRGB":base64.b64encode(tailoring).decode(),
+                        "faceRGB":base64.b64encode(colors).decode(),"faceUV":face_map,
                         "eyeCentres":eye_centres,"complexion":sorted(complexion)},separators=(',',':'))
     (OUT/'school-props.js').write_text('/* Blender export; positions are signed tenths of a millimetre. */\nconst SCHOOL_PROPS='+payload+';\n',encoding='utf-8')
 
@@ -610,14 +631,20 @@ if "--export-only" not in sys.argv:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.preferences.filepaths.save_version=0
     bpy.context.scene.unit_settings.system='METRIC'
-    sys.path.insert(0,str(OUT))
     from make_notebook import notebook
     from make_pianist import pianist
     from make_washroom import washroom
+    from make_classroom_props import classroom
     piano();mannequin();heart();shroud()
     notebook(globals())
     washroom(globals())
     pianist(globals())
+    classroom(globals())
+    forms(globals())
+    foyer(globals())
+    rooms(globals())
+    wing(globals())
+    finish(name for name in ASSETS if name not in ("pianist", "mannequin"))
     for area in bpy.context.screen.areas:
         if area.type=='VIEW_3D':
             space=area.spaces.active

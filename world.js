@@ -29,7 +29,9 @@ const WORLD = (() => {
       ['stairs1', '중앙 계단', 11.25,0,17.45,north],
       ['infirmary', '보건실', 17.45,0,25.35,north],
       ['broadcast', '숙직실 · 방송실', 25.35,0,31.7,north],
-      ['class1a', '1-A 교실', 31.7,0,51.3,north],
+      ['class1a', '1-A 교실', 31.7,0,38.3,north],
+      ['class1b', '1-B 교실', 38.3,0,44.8,north],
+      ['class1c', '1-C 교실', 44.8,0,51.3,north],
       ['east1', '동쪽 비상계단', 51.3,0,width,north],
       ['corridor1', '1층 중앙 복도', 0,north,width,south],
       ['entrance', '현관 · 신발장', 0,south,10.3,depth]
@@ -37,9 +39,10 @@ const WORLD = (() => {
     [
       ['music', '음악실', 0,0,11.25,north],
       ['stairs2', '중앙 계단', 11.25,0,17.45,north],
-      ['science', '과학실 · 준비실', 17.45,0,31.7,north],
-      ['art', '미술실', 31.7,0,42.7,north],
-      ['empty2', '빈 교실', 42.7,0,51.3,north],
+      ['science', '과학실 · 준비실', 17.45,0,28.45,north],
+      ['art', '미술실', 28.45,0,37.45,north],
+      ['class2a', '2-A 교실', 37.45,0,44.35,north],
+      ['empty2', '2-B 폐교실', 44.35,0,51.3,north],
       ['east2', '동쪽 비상계단', 51.3,0,width,north],
       ['corridor2', '2층 거울 복도', 0,north,width,south]
     ]
@@ -68,12 +71,11 @@ const WORLD = (() => {
     const clerestory=room==='restroom';
     floors[floor].windows.push({axis:'x',room,x,z,width,kind,yaw,clerestory,sill:clerestory?2.15:yard?.68:1.00,head:clerestory||yard?2.82:2.50});
   }
-  function classroom(floor,room,west,east,count,frontOnEast=false){
-    // Park both panels toward their respective ends of the room. The front
-    // door and its sign are on the teaching end, regardless of orientation.
-    door(floor,room,west,north,frontOnEast?'back':'front',classroomDoorWidth,-1);
-    door(floor,room,east,north,frontOnEast?'front':'back',classroomDoorWidth,1);
-    const lo=west+1.18, hi=east-1.18, gap=.26;
+  function classroom(floor,room,west,east,count,frontOnEast=false,width=classroomDoorWidth){
+    door(floor,room,west,north,frontOnEast?'back':'front',width,-1);
+    door(floor,room,east,north,frontOnEast?'front':'back',width,1);
+    const jamb=width/2+.25;
+    const lo=west+jamb, hi=east-jamb, gap=.26;
     const bay=(hi-lo-gap*(count-1))/count;
     for(let i=0;i<count;i++)pane(floor,room,lo+bay/2+i*(bay+gap),north,bay,'classroom');
   }
@@ -85,11 +87,13 @@ const WORLD = (() => {
   door(1,'entrance',6.45,south,'only',2.22);
   door(1,'infirmary',20.4);pane(1,'infirmary',23.5,north,2.25,'classroom');
   door(1,'broadcast',27.3);pane(1,'broadcast',30,north,1.60,'classroom');
-  classroom(1,'class1a',34.2,48.9,3,true);
+  for(const floor of [1,2])for(const r of floors[floor].rooms){
+    if(r.id.startsWith('class')||r.id==='empty2')
+      classroom(floor,r.id,r.x1+1.54,r.x2-1.54,2,true,1.28);
+  }
   classroom(2,'music',2.04,9.15,3);
-  classroom(2,'science',19.65,29.48,3);
-  classroom(2,'art',33.83,40.51,2);
-  classroom(2,'empty2',44.47,49.46,2);
+  classroom(2,'science',19.65,26.32,3);
+  classroom(2,'art',30.48,35.42,2,false,1.69);
 
   function buildWalls(f) {
     const lines = new Map();
@@ -139,13 +143,6 @@ const WORLD = (() => {
     if(target.targetY!==undefined)spots[id].targetY=target.targetY;
   }
   function wallBoard(floor,x,z,yaw,w=3.2) {prop(floor,'board',x,z,w,.13,yaw,false);}
-  function tables(floor,xs,zs,facingEast=false) {
-    const forward=facingEast?1:-1, yaw=forward*HALF_PI;
-    for(const x of xs) for(const z of zs) {
-      prop(floor,'desk',x,z,1.13,.62,yaw);
-      prop(floor,'chair',x-forward*.64,z,.5,.52,yaw);
-    }
-  }
   for(let floor=1;floor<=2;floor++) {
     const f=floors[floor];
     for(const r of f.rooms) {
@@ -184,7 +181,7 @@ const WORLD = (() => {
     for(let x=floor===1?12.66:2.20;x<width-1.7;x+=4.12)
       pane(floor,'corridor'+floor,x,south,3.61,'yard',Math.PI);
     for(const r of f.rooms.filter(r=>r.z1===0 && !/^(stairs|east)/.test(r.id))){
-      const count=Math.max(1,Math.floor((r.x2-r.x1)/3.7));
+      const count=r.id.startsWith('class')||r.id==='empty2'?2:Math.max(1,Math.floor((r.x2-r.x1)/3.7));
       const spacing=(r.x2-r.x1)/count;
       for(let j=0;j<count;j++)pane(floor,r.id,r.x1+spacing*(j+.5),0,Math.min(spacing-.8,2.55),'outside');
     }
@@ -247,6 +244,9 @@ const WORLD = (() => {
   prop(1,'washMirror',.135,3.76,3.08,.07,HALF_PI,false);
   prop(1,'washDrain',2.02,3.75,.23,.23,0,false);
   prop(1,'janitorRack',10.81,3.77,1.5,.54,-HALF_PI);
+  prop(1,'hallCabinet',15.535,7.51,2.32,.438);
+  prop(1,'cleaning',18.17,7.517,.89,.435);
+  prop(2,'cleaning',18.17,7.517,.89,.435);
   prop(1,'bed',18.0,2.45,1.35,2.65);
   prop(1,'bed',20.2,2.45,1.35,2.65);
   prop(1,'cabinet',24.75,1.85,2.15,.67,-HALF_PI);
@@ -259,13 +259,40 @@ const WORLD = (() => {
   prop(1,'locker',.66,13.22,3.2,.91,HALF_PI);
   prop(1,'shelf',2.55,16.65,2.75,.76,Math.PI);
   prop(1,'bench',4.75,12.55,1.7,.58);
+  prop(1,'payphone',10.024,12.09,.72,.423,-HALF_PI);
   const book=prop(1,'notebook',4.75,12.55,.37,.26,-.1,false,.531);
   spot('book','괴담 수첩',1,5.64,13.35,book);
   const gate=prop(1,'gate',7.85,17.02,2.46,.21,Math.PI);
   spot('exit','봉인된 현관문',1,7.85,15.94,gate);
-  wallBoard(1,51.12,3.57,-HALF_PI,4.22);
-  prop(1,'desk',49.32,3.55,1.66,.79,-HALF_PI);
-  tables(1,[35.58,38.44,41.30,44.16,47.02],[1.50,3.52,5.48],true);
+  // Three compact homerooms share the former 19.6 m bay. A 1 m perimeter aisle
+  // keeps the door sweeps, switches and sightlines independent of desk layout.
+  function pupil(floor,x,z,angle=0){
+    const yaw=HALF_PI+angle;
+    const desk=prop(floor,'desk',x,z,.792,.519,yaw);
+    desk.pupil=true;
+    prop(floor,'chair',x-.62*Math.sin(yaw),z-.62*Math.cos(yaw),.5,.52,yaw);
+  }
+  function homeroom(floor,id,rows,cols,skew=0){
+    const bounds=floors[floor].rooms.find(r=>r.id===id);
+    wallBoard(floor,bounds.x2-.19,3.57,-HALF_PI,3.82);
+    prop(floor,'desk',bounds.x2-.96,3.55,1.41,.71,-HALF_PI);
+    for(const [i,x] of rows.entries())for(const [j,z] of cols.entries())
+      pupil(floor,x,z,skew*Math.sin(i*6.92+j*4.13));
+  }
+  homeroom(1,'class1a',[33.23,34.46,35.69],[1.61,2.75,4.07,5.28]);
+  prop(1,'janitor',32.24,.63,.79,.69,.23);
+  homeroom(1,'class1b',[39.84,41.29,42.61],[1.39,5.21],.19);
+  prop(1,'fallen',40.34,3.28,.92,.84,.12);
+  prop(1,'fallen',42.09,3.98,.93,.87,-.56);
+  prop(1,'scraps',41.31,3.52,.2,.2,0,false);
+  prop(1,'stack',43.83,.75,1.03,1.05,-.24);
+  homeroom(1,'class1c',[46.38,47.69,49.01],[1.65,3.39,5.22],.105);
+  prop(1,'janitor',45.39,.62,.85,.67,.31);
+  prop(1,'dutyDesk',27.01,1.14,2.56,1.10,.03);
+  prop(1,'dutyChair',27.28,2.17,.66,.73,2.86);
+  prop(1,'medical',21.98,.46,1.13,.52);
+  prop(1,'beamScale',23.03,.44,.51,.64);
+  prop(1,'medStool',23.69,.54,.42,.42);
   pane(1,'entrance',2.1,depth,2.45,'outside',Math.PI);
 
   // Upstairs: objects that matter to the rituals have reachable stand points.
@@ -283,32 +310,45 @@ const WORLD = (() => {
   const model=prop(2,'mannequin',19.5,2.65,.70,.70);
   spot('mannequin','움직이는 인체모형',2,19.5,3.74,model);
   prop(2,'labtable',23.31,3.1,2.87,1.04);
-  prop(2,'labtable',28.37,4.7,2.87,1.04);
-  prop(2,'cabinet',31.18,2.95,3.31,.69,-HALF_PI);
-  wallBoard(2,17.56,3.78,HALF_PI,3.8);
-  wallBoard(2,31.89,3.62,HALF_PI,3.65);
-  prop(2,'plinth',33.38,2.50,.83,.76,HALF_PI+.14);
-  prop(2,'plinth',34.08,3.84,.72,.70,HALF_PI-.28);
-  prop(2,'easel',36.18,1.84,1.08,.79,HALF_PI+.35);
-  prop(2,'easel',36.80,3.50,1.14,.82,HALF_PI);
-  prop(2,'easel',35.92,5.05,1.06,.77,HALF_PI-.36);
-  prop(2,'desk',39.38,1.04,2.25,.88);
-  prop(2,'desk',40.1,3.18,1.67,.9);
-  const cloth=prop(2,'cloth',40.1,3.18,.64,.43,.15,false,.82);
-  spot('cloth','하얀 천',2,40.1,4.17,cloth);
+  prop(2,'labtable',25.76,4.7,2.87,1.04);
+  prop(2,'cabinet',27.94,2.95,3.31,.69,-HALF_PI);
+  prop(2,'skeleton',20.61,1.52,.62,.67,-.05);
+  prop(2,'specimenCase',22.16,.684,1.80,.656,-.19);
+  wallBoard(2,17.64,3.78,HALF_PI,3.8);
+  wallBoard(2,28.64,3.62,HALF_PI,3.65);
+  prop(2,'plinth',30.48,3.59,.69,.64,1.31);
+  prop(2,'plinth',31.89,1.28,.54,.53,.31);
+  prop(2,'paintShelf',30.29,.65,1.955,.54,.035);
+  prop(2,'easel',32.86,2.39,.94,.79,-.20);
+  prop(2,'easel',34.09,1.42,1.03,.79,-.35);
+  prop(2,'easel',33.55,3.61,.92,.69,-.12);
+  prop(2,'desk',36.02,1.04,2.25,.88);
+  prop(2,'desk',36.46,3.18,1.67,.9);
+  const cloth=prop(2,'cloth',36.46,3.18,.64,.43,.15,false,.82);
+  spot('cloth','하얀 천',2,36.46,4.17,cloth);
+  homeroom(2,'class2a',[39.11,40.54,41.97],[1.45,2.77,4.08,5.23],.06);
+  prop(2,'janitor',37.99,.65,.83,.69,.24);
   const rescue=prop(2,'rescue',46.7,.62,1.72,.71,0);
   spot('rescue','잠긴 사물함',2,46.7,1.78,rescue);
-  tables(2,[44.65,49.4],[2.3,4.8]);
+  wallBoard(2,51.11,3.57,-HALF_PI,3.61);
+  prop(2,'desk',49.4,2.3,1.13,.62,-HALF_PI);
+  prop(2,'chair',50.04,2.3,.5,.52,-HALF_PI);
+  for(const [x,z,a] of [[45.11,1.18,.14],[45.25,2.62,-.31],[45.59,4.48,.17],[49.92,4.73,.03],[48.28,4.88,-.13]])
+    prop(2,'stack',x,z,.92,1.04,a);
+  for(const [x,z] of [[48.55,.78],[49.32,.69],[50.35,1.26],[45.06,3.54]])
+    prop(2,'cartons',x,z,.66,.66,.12);
+  prop(2,'fallen',47.03,4.91,.88,.89,.91);
+  prop(2,'scraps',47.68,3.95,.2,.2,0,false);
   // Investigation targets use an actual prop surface and a clear standing position.
-  spot('deskMemo','접힌 쪽지',1,35.55,6.42,{x:35.60,z:5.84,targetY:.842});
+  spot('deskMemo','접힌 쪽지',1,35.65,6.20,{x:35.69,z:5.36,targetY:.842});
   spot('broadcastLog','숙직 일지',1,28.02,3.58,{x:28.22,z:2.91,targetY:.857});
   spot('stallKey','녹슨 열쇠',1,8.26,3.77,{x:8.26,z:2.98,targetY:.05});
   spot('heartCabinet','잠긴 보관함',1,23.24,1.86,{x:24.38,z:1.85,targetY:1.12});
   spot('chalkCode','지워진 악보',2,1.14,1.87,{x:.278,z:2.10,targetY:1.56});
   spot('mirrorCode','김이 서린 거울',1,1.52,3.77,{x:.19,z:3.76,targetY:1.70});
   spot('ragRack','천 조각',1,9.78,4.36,{x:10.30,z:4.51,targetY:.066});
-  spot('chestPin','황동 고정핀',2,29.21,5.82,{x:29.07,z:4.95,targetY:.927});
-  spot('stubDriver','짧은 일자드라이버',2,39.14,2.05,{x:39.21,z:1.20,targetY:.854});
+  spot('chestPin','황동 고정핀',2,26.60,5.82,{x:26.46,z:4.95,targetY:.927});
+  spot('stubDriver','짧은 일자드라이버',2,35.78,2.05,{x:35.85,z:1.20,targetY:.854});
   spot('sealLeft','찢긴 부적 왼쪽',2,49.16,3.32,{x:49.40,z:2.46,targetY:.835});
   spot('sealRight','찢긴 부적 오른쪽',1,30.69,3.67,{x:30.76,z:2.82,targetY:.835});
   for(let i=0;i<2;i++){
@@ -395,9 +435,10 @@ const WORLD = (() => {
   }
   const routes={
     1:[[[6.45,11.8],[6.45,9.1],[13.1,9.1],[13.1,6.18]],
-      [[34.2,9.1],[34.2,6.18],[48.9,6.18],[48.9,9.1]]],
+      ...floors[1].rooms.filter(r=>r.id.startsWith('class')).map(r=>[
+        [r.x1+1.54,9.1],[r.x1+1.54,6.32],[r.x2-1.54,6.32],[r.x2-1.54,9.1]])],
     2:[[[2.04,6.0],[2.04,9.1],[15.58,9.1],[15.58,6.18]],
-      [[19.65,9.1],[19.65,6.0],[29.48,6.0],[29.48,9.1],[33.83,9.1],[33.83,6.0]]]
+      [[19.65,9.1],[19.65,6.0],[26.32,6.0],[26.32,9.1],[30.48,9.1],[30.48,6.0]]]
   };
   const spawn={floor:1,x:6.08,z:14.1,yaw:-2.43,pitch:-.17,lamp:true};
   const title={floor:2,x:4.36,z:8.78,yaw:1.46,pitch:.015,lamp:true};

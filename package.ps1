@@ -8,7 +8,7 @@ $sourceFiles = @(
     'page.html', 'style.css', 'render.js', 'client.js', 'score-timing.js', 'music.js', 'elise.mp3',
     'theme.js', 'game-theme.mp3', 'school-props.js', 'school-props.blend', 'make-school-props.py', 'make_notebook.py',
     'make_washroom.py', 'make_pianist.py', 'make_uniform.py', 'make_anatomy.py', 'washroom-fittings.blend', 'wash-entry.js', 'washroom-audio.js', 'mystery.js', 'mystery-art.js', 'build.cjs', 'package.ps1',
-    'AGENTS.md', 'package.json', 'test'
+    'make_pianist_hair.py', 'make_classroom_props.py', 'make_curved_props.py', 'make_foyer.py', 'make_rooms.py', 'make_wing.py', 'accompanist-skin.png', 'AGENTS.md', 'package.json', 'test'
 ) | ForEach-Object { Join-Path $PSScriptRoot $_ }
 if (-not $DestinationPath) {
     $parentDir = Split-Path -Parent $PSScriptRoot

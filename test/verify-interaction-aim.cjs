@@ -66,7 +66,7 @@ assert.notEqual(target(pair),'give');run(pair,'p1','give');assert.equal(pair.boo
 holder.yaw=yaw;assert.equal(target(pair),'give');run(pair);
 assert.equal(pair.book,'p2');
 // A freestanding easel between two players blocks direct handoff just like its canvas.
-const easel=w.floors[2].props.find(q=>q.type==='easel' && Math.abs(q.x-36.8)<.01);
+const easel=w.floors[2].props.filter(q=>q.type==='easel' && q.room==='art').sort((a,b)=>b.z-a.z)[0];
 const one={floor:2,x:easel.x-.74,z:easel.z,targetY:1.30},two={...one,x:easel.x+.74};
 pose(pair,'p2',one,two);pose(pair,'p1',two,one);
 assert.notEqual(target(pair,'p2'),'give');run(pair,'p2','give');assert.equal(pair.book,'p2');

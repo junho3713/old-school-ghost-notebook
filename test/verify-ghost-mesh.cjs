@@ -6,6 +6,45 @@ const test=require('node:test');
 const assets=vm.runInNewContext(fs.readFileSync(require.resolve('../school-props.js'),'utf8')+';SCHOOL_PROPS');
 const unpack=name=>assets.models[name].map(part=>Buffer.from(part,'base64'));
 
+test('facial albedo and UVs stay attached to the articulated head',()=>{
+  const [vertices,triangles,joints]=unpack('pianist');
+  const uv=Buffer.from(assets.faceUV,'base64'),rgb=Buffer.from(assets.faceRGB,'base64');
+  assert.equal(rgb.length,256*256*3);
+  assert.ok(new Set(rgb).size>100,'the packed Blender texture has tonal variation');
+  const head=new Set(),seen=new Set();
+  for(let i=0;i<joints.length;i++)if(joints[i]===2){
+    for(let j=0;j<3;j++)head.add(triangles.readUInt16LE(7*i+2*j));
+  }
+  assert.equal(uv.length%6,0);
+  for(let k=0;k<uv.length;k+=6){
+    const id=uv.readUInt16LE(k);
+    assert.ok(id<vertices.length/6 && head.has(id));
+    assert.ok(!seen.has(id),'one UV pair per split vertex');
+    seen.add(id);
+  }
+  assert.ok(seen.size>1000,'face retains its UV projection');
+});
+
+test('bob and loose strands retain directional UVs on the moving head',()=>{
+  const [vertices,triangles,joints]=unpack('pianist');
+  const flow=Buffer.from(assets.hairUV,'base64');
+  assert.equal(flow.length%7,0);
+  const head=new Set(),seen=new Set(),rows=[new Set(),new Set()];
+  for(let i=0;i<joints.length;i++)if(joints[i]===2){
+    for(let j=0;j<3;j++)head.add(triangles.readUInt16LE(7*i+2*j));
+  }
+  for(let i=0;i<flow.length;i+=7){
+    const id=flow.readUInt16LE(i),layer=flow[i+6];
+    assert.ok(id<vertices.length/6 && head.has(id),'hair follows the head');
+    assert.ok(!seen.has(id),'one flow coordinate per split vertex');
+    seen.add(id);
+    assert.ok(layer===0 || layer===1);
+    rows[layer].add(flow.readUInt16LE(i+4));
+  }
+  for(const layer of rows)assert.ok(layer.size>=8,'hair has root-to-tip UV variation');
+  assert.equal(Buffer.from(assets.knitRGB,'base64').length,256*512*3);
+});
+
 test('the accompanist exports separate neck, head, fingers and seated iris joints',()=>{
   const [vertices,triangles,joints]=unpack('pianist');
   assert.equal(joints.length,triangles.length/7);
