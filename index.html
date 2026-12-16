@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101614"><title>구교사 괴담 수첩</title><style>:root{color-scheme:dark;--ink:#e5e6da;--quiet:#b7bbb0;--line:#cbd3bc38;--acid:#d5e0ab;--red:#e5856f;--dark:#121915;--serif:"STIX Two Text","Batang","바탕","Noto Serif CJK KR",serif;--sans:"Instrument Sans","Malgun Gothic",system-ui,sans-serif;font:16px/1.5 var(--sans);color:var(--ink);background:#101711}*{box-sizing:border-box}body{margin:0;overflow:hidden}button,input{font:inherit}button{cursor:pointer;color:inherit;background:#17201c;border:1px solid var(--line);border-radius:3px;padding:.6rem .9rem;font-weight:600;touch-action:manipulation}button:hover{border-color:#dddcc69c;background:#303a31}button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--acid);outline-offset:3px}button:disabled{opacity:.55;cursor:wait}button.primary{background:var(--acid);color:#182018;border-color:var(--acid)}button.primary:hover{background:#e9efca}button.secondary{background:#15201ccd;border-color:#bdc8b155}button.maplink{background:transparent;border:0;border-bottom:1px solid #b7c3ac53;border-radius:0;padding:.25rem 0;color:#d4d7c7;font-size:.88rem}button.maplink:hover{color:#fff}#scene,.vignette,.home,#hud,#overlay{position:fixed;inset:0}#scene{width:100%;height:100%;display:block;touch-action:none}.vignette{pointer-events:none;background:radial-gradient(ellipse at center,transparent 49%,#06090766 100%)}header{position:fixed;top:0;left:0;width:100%;display:flex;align-items:center;justify-content:space-between;z-index:3;padding:clamp(16px,2.7vw,38px) clamp(20px,4.5vw,72px);background:linear-gradient(#070c0bbf,transparent);pointer-events:none}header>*{pointer-events:auto}.brand{display:flex;align-items:center;gap:12px;color:#e2e3d5;font-size:.94rem;letter-spacing:.08em;font-weight:700;text-shadow:0 1px 3px #000}.bookmark{width:19px;height:24px;border:1.8px solid #cfd7ad;border-radius:1px 3px 3px 1px;position:relative;box-shadow:inset 3px 0 #cfd7ad}.bookmark:after{content:"";position:absolute;left:7px;top:7px;width:7px;height:1px;background:#cfd7ad;box-shadow:0 4px #cfd7ad}.settings,.hudButtons,.entry,.row,.tabbar,.keys,.track{display:flex;align-items:center;gap:.6rem}.settings button,.hudButtons button{background:#101914c9;backdrop-filter:blur(6px);font-size:.85rem;color:#e1e4d8}.home{z-index:1;display:flex;align-items:center;padding:6vh 7vw 0;background:linear-gradient(90deg,#090e0bec 0%,#0c110dd0 23%,#10161161 53%,transparent 76%)}.homeInner{max-width:570px}.eyebrow,small{font-size:.8rem;letter-spacing:.12em;font-weight:700}.eyebrow{color:#d4dcba;display:flex;align-items:center;gap:.75rem;margin:0 0 1.3rem}.eyebrow b{width:26px;height:2px;background:#c7d3a2}.home h1{font-family:var(--serif);font-weight:800;font-size:clamp(62px,7.3vw,124px);line-height:1.07;letter-spacing:-.08em;margin:0;color:#edeedf;text-shadow:0 1px 12px #0003}.home h1 span{color:#d8ddc7}.intro{margin:1.65rem 0 1.85rem;color:#d0d3c8;line-height:1.85;font-size:clamp(.94rem,1.2vw,1.16rem);letter-spacing:-.025em}.entry{gap:.7rem;margin:0 0 1.15rem}.entry button{min-width:125px;padding:.79rem 1.55rem}.mapIcon{font-size:1rem;margin-right:.25em}.photoCaption{position:absolute;right:4.5vw;bottom:5vh;display:flex;align-items:center;gap:.65rem;font-size:.84rem;color:#dae2cf;text-shadow:0 1px 3px black}.photoCaption i{width:18px;height:1px;background:#b7c3ac}.mission{position:absolute;top:clamp(80px,12vh,130px);left:clamp(15px,4.5vw,70px);padding:14px 18px 15px;border-left:2px solid #bdc99b;background:linear-gradient(90deg,#0b140fe0,#0b140f96 75%,transparent);max-width:min(330px,78vw);pointer-events:none}.mission small{color:var(--quiet);font-size:.72rem}.mission strong{display:block;font-size:1.3rem;line-height:1.5;margin-bottom:.45rem}.track{gap:4px;font-size:.78rem;color:#cbd3bd}.track i{height:4px;width:23px;background:#667064}.track i.on{background:var(--acid)}.track span{margin-left:5px}.mission p{font-size:.88rem;line-height:1.6;margin:.5rem 0 0;color:#e3e7d9}.mission #partner{font-size:.79rem;color:#b6c7af}.mission #partner:empty{display:none}#aim{position:absolute;left:50%;top:50%;width:5px;height:5px;border-radius:50%;background:#e9ecd9;transform:translate(-50%,-50%);box-shadow:0 0 3px #000}.interact{position:absolute;top:62%;width:100%;display:flex;justify-content:center;pointer-events:none}#use{pointer-events:auto;background:#121914e8}.bottomControls{position:absolute;bottom:3.5vh;left:4.5vw;right:4.5vw;display:flex;justify-content:space-between;align-items:end;pointer-events:none}.hudButtons{pointer-events:auto}.keys{row-gap:.45rem;column-gap:1rem;flex-wrap:wrap;color:#ddd;font-size:.8rem;text-shadow:0 1px 5px #000}kbd{background:#c2ccb013;border:1px solid #c8d4bb5c;border-bottom-width:2px;border-radius:3px;padding:.05rem .32rem;font:600 .78rem/1.25 "Courier New",monospace;color:#e2e6d7}.touchPad{display:none}#hud{pointer-events:none}.touchPad{pointer-events:auto}.interact button,.hudButtons button{pointer-events:auto}#overlay{display:grid;place-items:center;padding:5vh 4vw;background:#030806b8;z-index:5;backdrop-filter:blur(5px)}#dialog{background:#151e19;color:var(--ink);border:1px solid #94a58b55;box-shadow:0 18px 90px #0008;width:min(100%,550px);max-height:90dvh;overflow:auto;padding:clamp(20px,3.4vw,38px);position:relative}.dialogHead{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:1.1rem}.dialogHead h2{font:700 clamp(1.45rem,3vw,2.05rem)/1.2 var(--serif);letter-spacing:-.05em;margin:0}.close{background:transparent;color:inherit;border-color:currentColor;line-height:1.05;font-size:1.25rem;padding:.3rem .48rem;opacity:.75}.dialogBody p{color:#cbd2c7}.row{flex-wrap:wrap}.stack{display:grid;gap:.8rem}.stack>button{text-align:left}.divider{border:0;border-top:1px solid var(--line);margin:1.5rem 0}.roomCode{display:block;font:700 clamp(30px,5vw,50px)/1.4 monospace;letter-spacing:.12em;color:var(--acid)}input{background:#0a120e;color:var(--ink);border:1px solid var(--line);border-radius:2px;padding:.65rem .8rem;width:10em;text-transform:uppercase;letter-spacing:.1em}.hint,.errorText{font-size:.9rem}.errorText{color:#ffac96!important}.hint{color:#c6cec2}.notebook{background:#d8d3b9!important;color:#2d3027!important;border-left:9px solid #675e4d!important;box-shadow:inset 8px 0 15px #51473330,0 18px 90px #0008!important}.notebook .dialogBody{background:repeating-linear-gradient(transparent 0,transparent 31px,#5a665527 31px,#5a665527 32px);padding:.25rem .35rem}.noteBody{white-space:pre-line;font:600 1rem/2 var(--serif);color:#35372b!important}.notebook .row{margin-top:1.1rem}.notebook button:not(.close){background:#3f4638;color:#eeeede}.mapDialog{width:min(960px,100%)!important}.maplayout{display:grid;grid-template-columns:minmax(0,2.3fr) minmax(150px,1fr);gap:1.25rem;align-items:center}.maplayout svg{width:100%;height:auto;border:1px solid #5c705d;background:#131f1a}.maplayout svg text{pointer-events:none;fill:#e4e7d8;font:600 3.7px var(--sans)}.tabbar{flex-wrap:wrap;margin-bottom:1rem}.tabbar button,.pianoKeys button{font-size:.9rem}.activeTab{border-color:var(--acid);color:var(--acid)}.maplayout h3{margin:.3rem 0}.maplayout p{font-size:.9rem}.maplegend{font-size:.8rem;color:var(--quiet);margin:.65rem 0 0}.pianoKeys{display:flex;margin:1.5rem 0;gap:3px}.pianoKeys button{flex:1;padding:2.2rem 0 .6rem;background:#d9dbc9;color:#222820;border-bottom:5px solid #919780}.pianoKeys button:active{background:#a9b992}#toast{position:fixed;pointer-events:none;bottom:15%;left:50%;transform:translateX(-50%);background:#101913ef;color:#efeede;border:1px solid #96a58c8c;padding:.58rem .95rem;max-width:min(540px,86vw);text-align:center;z-index:9;border-radius:2px;font-size:.9rem}#toast:empty{display:none}#hardError{position:fixed;z-index:12;inset:auto 4vw 4vh;background:#37211e;padding:1rem;border:1px solid #d78974} [hidden]{display:none!important}
+<html lang="ko" data-solo><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101614"><title>구교사 괴담 수첩</title><style>:root{color-scheme:dark;--ink:#e5e6da;--quiet:#b7bbb0;--line:#cbd3bc38;--acid:#d5e0ab;--red:#e5856f;--dark:#121915;--serif:"STIX Two Text","Batang","바탕","Noto Serif CJK KR",serif;--sans:"Instrument Sans","Malgun Gothic",system-ui,sans-serif;font:16px/1.5 var(--sans);color:var(--ink);background:#101711}*{box-sizing:border-box}body{margin:0;overflow:hidden}button,input{font:inherit}button{cursor:pointer;color:inherit;background:#17201c;border:1px solid var(--line);border-radius:3px;padding:.6rem .9rem;font-weight:600;touch-action:manipulation}button:hover{border-color:#dddcc69c;background:#303a31}button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--acid);outline-offset:3px}button:disabled{opacity:.55;cursor:wait}button.primary{background:var(--acid);color:#182018;border-color:var(--acid)}button.primary:hover{background:#e9efca}button.secondary{background:#15201ccd;border-color:#bdc8b155}button.maplink{background:transparent;border:0;border-bottom:1px solid #b7c3ac53;border-radius:0;padding:.25rem 0;color:#d4d7c7;font-size:.88rem}button.maplink:hover{color:#fff}#scene,.vignette,.home,#hud,#overlay{position:fixed;inset:0}#scene{width:100%;height:100%;display:block;touch-action:none}.vignette{pointer-events:none;background:radial-gradient(ellipse at center,transparent 49%,#06090766 100%)}header{position:fixed;top:0;left:0;width:100%;display:flex;align-items:center;justify-content:space-between;z-index:3;padding:clamp(16px,2.7vw,38px) clamp(20px,4.5vw,72px);background:linear-gradient(#070c0bbf,transparent);pointer-events:none}header>*{pointer-events:auto}.brand{display:flex;align-items:center;gap:12px;color:#e2e3d5;font-size:.94rem;letter-spacing:.08em;font-weight:700;text-shadow:0 1px 3px #000}.bookmark{width:19px;height:24px;border:1.8px solid #cfd7ad;border-radius:1px 3px 3px 1px;position:relative;box-shadow:inset 3px 0 #cfd7ad}.bookmark:after{content:"";position:absolute;left:7px;top:7px;width:7px;height:1px;background:#cfd7ad;box-shadow:0 4px #cfd7ad}.settings,.hudButtons,.entry,.row,.tabbar,.keys,.track{display:flex;align-items:center;gap:.6rem}.settings button,.hudButtons button{background:#101914c9;backdrop-filter:blur(6px);font-size:.85rem;color:#e1e4d8}.home{z-index:1;display:flex;align-items:center;padding:6vh 7vw 0;background:linear-gradient(90deg,#090e0bec 0%,#0c110dd0 23%,#10161161 53%,transparent 76%)}.homeInner{max-width:570px}.eyebrow,small{font-size:.8rem;letter-spacing:.12em;font-weight:700}.eyebrow{color:#d4dcba;display:flex;align-items:center;gap:.75rem;margin:0 0 1.3rem}.eyebrow b{width:26px;height:2px;background:#c7d3a2}.home h1{font-family:var(--serif);font-weight:800;font-size:clamp(62px,7.3vw,124px);line-height:1.07;letter-spacing:-.08em;margin:0;color:#edeedf;text-shadow:0 1px 12px #0003}.home h1 span{color:#d8ddc7}.intro{margin:1.65rem 0 1.85rem;color:#d0d3c8;line-height:1.85;font-size:clamp(.94rem,1.2vw,1.16rem);letter-spacing:-.025em}.entry{gap:.7rem;margin:0 0 1.15rem}.entry button{min-width:125px;padding:.79rem 1.55rem}.mapIcon{font-size:1rem;margin-right:.25em}.photoCaption{position:absolute;right:4.5vw;bottom:5vh;display:flex;align-items:center;gap:.65rem;font-size:.84rem;color:#dae2cf;text-shadow:0 1px 3px black}.photoCaption i{width:18px;height:1px;background:#b7c3ac}.mission{position:absolute;top:clamp(80px,12vh,130px);left:clamp(15px,4.5vw,70px);padding:14px 18px 15px;border-left:2px solid #bdc99b;background:linear-gradient(90deg,#0b140fe0,#0b140f96 75%,transparent);max-width:min(330px,78vw);pointer-events:none}.mission small{color:var(--quiet);font-size:.72rem}.mission strong{display:block;font-size:1.3rem;line-height:1.5;margin-bottom:.45rem}.track{gap:4px;font-size:.78rem;color:#cbd3bd}.track i{height:4px;width:23px;background:#667064}.track i.on{background:var(--acid)}.track span{margin-left:5px}.mission p{font-size:.88rem;line-height:1.6;margin:.5rem 0 0;color:#e3e7d9}.mission #partner{font-size:.79rem;color:#b6c7af}.mission #partner:empty{display:none}#aim{position:absolute;left:50%;top:50%;width:5px;height:5px;border-radius:50%;background:#e9ecd9;transform:translate(-50%,-50%);box-shadow:0 0 3px #000}.interact{position:absolute;top:62%;width:100%;display:flex;justify-content:center;pointer-events:none}#use{pointer-events:auto;background:#121914e8}.bottomControls{position:absolute;bottom:3.5vh;left:4.5vw;right:4.5vw;display:flex;justify-content:space-between;align-items:end;pointer-events:none}.hudButtons{pointer-events:auto}.keys{row-gap:.45rem;column-gap:1rem;flex-wrap:wrap;color:#ddd;font-size:.8rem;text-shadow:0 1px 5px #000}kbd{background:#c2ccb013;border:1px solid #c8d4bb5c;border-bottom-width:2px;border-radius:3px;padding:.05rem .32rem;font:600 .78rem/1.25 "Courier New",monospace;color:#e2e6d7}.touchPad{display:none}#hud{pointer-events:none}.touchPad{pointer-events:auto}.interact button,.hudButtons button{pointer-events:auto}#overlay{display:grid;place-items:center;padding:5vh 4vw;background:#030806b8;z-index:5;backdrop-filter:blur(5px)}#dialog{background:#151e19;color:var(--ink);border:1px solid #94a58b55;box-shadow:0 18px 90px #0008;width:min(100%,550px);max-height:90dvh;overflow:auto;padding:clamp(20px,3.4vw,38px);position:relative}.dialogHead{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:1.1rem}.dialogHead h2{font:700 clamp(1.45rem,3vw,2.05rem)/1.2 var(--serif);letter-spacing:-.05em;margin:0}.close{background:transparent;color:inherit;border-color:currentColor;line-height:1.05;font-size:1.25rem;padding:.3rem .48rem;opacity:.75}.dialogBody p{color:#cbd2c7}.row{flex-wrap:wrap}.stack{display:grid;gap:.8rem}.stack>button{text-align:left}.divider{border:0;border-top:1px solid var(--line);margin:1.5rem 0}.roomCode{display:block;font:700 clamp(30px,5vw,50px)/1.4 monospace;letter-spacing:.12em;color:var(--acid)}input{background:#0a120e;color:var(--ink);border:1px solid var(--line);border-radius:2px;padding:.65rem .8rem;width:10em;text-transform:uppercase;letter-spacing:.1em}.hint,.errorText{font-size:.9rem}.errorText{color:#ffac96!important}.hint{color:#c6cec2}.notebook{background:#d8d3b9!important;color:#2d3027!important;border-left:9px solid #675e4d!important;box-shadow:inset 8px 0 15px #51473330,0 18px 90px #0008!important}.notebook .dialogBody{background:repeating-linear-gradient(transparent 0,transparent 31px,#5a665527 31px,#5a665527 32px);padding:.25rem .35rem}.noteBody{white-space:pre-line;font:600 1rem/2 var(--serif);color:#35372b!important}.notebook .row{margin-top:1.1rem}.notebook button:not(.close){background:#3f4638;color:#eeeede}.mapDialog{width:min(960px,100%)!important}.maplayout{display:grid;grid-template-columns:minmax(0,2.3fr) minmax(150px,1fr);gap:1.25rem;align-items:center}.maplayout svg{width:100%;height:auto;border:1px solid #5c705d;background:#131f1a}.maplayout svg text{pointer-events:none;fill:#e4e7d8;font:600 3.7px var(--sans)}.tabbar{flex-wrap:wrap;margin-bottom:1rem}.tabbar button,.pianoKeys button{font-size:.9rem}.activeTab{border-color:var(--acid);color:var(--acid)}.maplayout h3{margin:.3rem 0}.maplayout p{font-size:.9rem}.maplegend{font-size:.8rem;color:var(--quiet);margin:.65rem 0 0}.pianoKeys{display:flex;margin:1.5rem 0;gap:3px}.pianoKeys button{flex:1;padding:2.2rem 0 .6rem;background:#d9dbc9;color:#222820;border-bottom:5px solid #919780}.pianoKeys button:active{background:#a9b992}#toast{position:fixed;pointer-events:none;bottom:15%;left:50%;transform:translateX(-50%);background:#101913ef;color:#efeede;border:1px solid #96a58c8c;padding:.58rem .95rem;max-width:min(540px,86vw);text-align:center;z-index:9;border-radius:2px;font-size:.9rem}#toast:empty{display:none}#hardError{position:fixed;z-index:12;inset:auto 4vw 4vh;background:#37211e;padding:1rem;border:1px solid #d78974} [hidden]{display:none!important}
 @media(max-width:720px){.maplayout{grid-template-columns:1fr;gap:.45rem}.maplayout aside p{margin:.3rem 0}.photoCaption{display:none}.home{padding-left:7vw;background:linear-gradient(90deg,#09120ee8,#0b130db5 50%,#09120f45)}header{padding:14px 16px}.settings{gap:4px}.settings button,.hudButtons button{padding:.45rem .55rem}.mission{top:70px;left:12px;max-width:75vw}.bottomControls{left:auto;right:12px;bottom:16px}.desktopOnly{display:none}.brand{gap:6px;letter-spacing:0}.intro{margin:1rem 0 1.35rem}.home h1{font-size:clamp(54px,12vw,78px)}.interact{top:56%}}
 @media(pointer:coarse){.touchPad{display:block;position:absolute;left:16px;bottom:16px;text-align:center}.touchPad button{padding:.45rem .7rem;touch-action:none;background:#17231bcc}.desktopOnly{display:none}.bottomControls{left:auto;right:12px}.hudButtons{gap:4px}.hudButtons kbd{display:none}.hudButtons button{padding:.45rem}.mission{max-width:min(330px,70vw)}}
 @media(max-height:530px){.home{padding-top:46px}.home h1{font-size:3rem}.eyebrow{margin-bottom:.45rem}.intro{margin:.5rem 0}.entry{margin-bottom:.3rem}.entry button{padding:.45rem .9rem}.mission{top:55px;padding:7px 10px}.mission small{display:none}header{padding-top:9px}.maplayout{grid-template-columns:2.2fr 1fr}#overlay{padding:2vh 4vw}#dialog{max-height:95dvh;padding:16px}}
@@ -72,7 +72,7 @@
 <canvas id="scene" aria-label="손전등으로 살피는 구교사 3D 공간" tabindex="-1"></canvas><div class="vignette"></div>
 <header><div class="brand"><i class="bookmark"></i><span>구교사 괴담 수첩</span></div><div class="settings"><button id="audio" disabled>음향</button><button id="quality">화질 기본</button><button id="pause" hidden>메뉴</button></div></header>
 <main id="home" class="home">
-  <div class="homeInner"><p class="eyebrow"><b></b> 1인칭 공포</p><h1>구교사<br><span>괴담 수첩</span></h1><p class="intro">첫날 밤, 과학실에서 플라스틱이 바닥을 끄는 소리가 났다.<br>둘째 날엔 아무도 없는 음악실에서 피아노가 울렸다.</p><div class="entry"><button id="solo" class="primary">혼자 탐사</button><button hidden style="display:none!important" id="party" class="secondary">2인 협동</button></div><button class="maplink" id="previewMap"><span class="mapIcon" aria-hidden="true">▦</span> 교사 배치도</button></div>
+  <div class="homeInner"><p class="eyebrow"><b></b> 1인칭 공포</p><h1>구교사<br><span>괴담 수첩</span></h1><p class="intro">첫날 밤, 과학실에서 플라스틱이 바닥을 끄는 소리가 났다.<br>둘째 날엔 아무도 없는 음악실에서 피아노가 울렸다.</p><div class="entry"><button id="solo" class="primary">혼자 탐사</button><button id="party" hidden style="display:none" class="secondary">2인 협동</button></div><button class="maplink" id="previewMap"><span class="mapIcon" aria-hidden="true">▦</span> 교사 배치도</button></div>
   <div class="photoCaption"><i></i><span id="titleLoc">구교사 · 야간</span></div>
 </main>
 <div id="hud" hidden>
@@ -385,7 +385,8 @@ const WORLD = (() => {
     spot('tap:'+(i+1),(i+1)+'번 수도꼭지',1,1.23,z+.10,{x:.258,z:z+.1134,targetY:.896});
     spot('plug:'+(i+1),(i+1)+'번 물마개',1,1.19,z-.12,{x:.451,z,targetY:.664});
   }
-  prop(1,'washMirror',.135,3.76,3.08,.07,HALF_PI,false);
+  const glass=prop(1,'washMirror',.135,3.76,3.08,.07,HALF_PI,false);
+  washroom.mirror={x:glass.x+glass.d/2+.012,z:glass.z,half:glass.w/2-.04,low:1.248,high:2.212};
   prop(1,'washDrain',2.02,3.75,.23,.23,0,false);
   prop(1,'janitorRack',10.81,3.77,1.5,.54,-HALF_PI);
   prop(1,'hallCabinet',15.535,7.51,2.32,.438);
@@ -489,7 +490,7 @@ const WORLD = (() => {
   spot('stallKey','녹슨 열쇠',1,8.26,3.77,{x:8.26,z:2.98,targetY:.05});
   spot('heartCabinet','잠긴 보관함',1,23.24,1.86,{x:24.38,z:1.85,targetY:1.12});
   spot('chalkCode','지워진 악보',2,1.14,1.87,{x:.278,z:2.10,targetY:1.56});
-  spot('mirrorCode','김이 서린 거울',1,1.52,3.77,{x:.19,z:3.76,targetY:1.70});
+  spot('mirrorCode','김이 서린 거울',1,1.52,3.77,{x:washroom.mirror.x,z:glass.z,targetY:1.70});
   spot('ragRack','천 조각',1,9.78,4.36,{x:10.30,z:4.51,targetY:.066});
   spot('chestPin','황동 고정핀',2,26.60,5.82,{x:26.46,z:4.95,targetY:.927});
   spot('stubDriver','짧은 일자드라이버',2,35.78,2.05,{x:35.85,z:1.20,targetY:.854});
@@ -610,7 +611,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     chestPin:{day:1,room:'science',name:'황동 고정핀',notice:'표본 번호가 새겨진 황동 고정핀을 챙겼다.'},
     stubDriver:{day:1,room:'art',name:'짧은 일자드라이버',notice:'물감이 묻은 짧은 일자드라이버를 챙겼다.'},
     sealLeft:{day:2,room:'empty2',name:'왼쪽 부적 조각',notice:'접힌 종이를 폈다. 붉은 도장의 왼쪽 절반이 남아 있다.'},
-    sealRight:{day:2,room:'broadcast',name:'오른쪽 부적 조각',notice:'방송 조정대에서 오른쪽 부적 조각을 거뒀다. 가장자리에 녹음 일자가 찍혀 있다.'}
+    sealRight:{day:2,room:'broadcast',name:'오른쪽 부적 조각',notice:'방송 조정대에서 오른쪽 부적 조각을 찾았다. 날짜 밑에 「2-B」라고 적혀 있다.'}
   };
   function findVisible(s,p,key,room){
     const find=finds[key];
@@ -626,7 +627,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   function create(){
     return {bookFound:false,deskRead:false,broadcastRead:false,knocks:0,knockBy:null,responseAt:0,
       knockX:0,knockZ:0,scareAt:0,answerAt:0,keyRevealed:false,keyTaken:false,cabinetOpen:false,
-      ragSpot:ragSpots[Math.floor(Math.random()*ragSpots.length)],chalkNotes:[],mirrorNote:'',
+      ragSpot:ragSpots[Math.floor(Math.random()*ragSpots.length)],chalkNotes:[],mirrorNote:'',mirrorRead:false,
       chestPin:false,stubDriver:false,sealLeft:false,sealRight:false};
   }
   function mirrorVisible(s,p){
@@ -637,7 +638,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   }
   function mirrorText(s){
     if(!s)return '';
-    if(s.day===1)return '셋째 칸 · 발밑';
+    if(s.day===1)return '03번 칸 · 문 아래';
     const note=s.mystery.mirrorNote||s.mystery.visibleMirror||s.music.pattern[2];
     return note?'셋째 음  '+note:'';
   }
@@ -658,7 +659,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       case 'music':return chalkVisible(s,p)?['chalkCode']:[];
       case 'restroom':{
         const keys=[];
-        if(mirrorVisible(s,p))keys.push('mirrorCode');
+        // Wet glass can always be examined. Only the right light reveals its writing.
+        if(s.washroom.taps.some(Boolean))keys.push('mirrorCode');
         if(s.day===1 && m.keyRevealed && !m.keyTaken)keys.push('stallKey');
         if(s.day===1 && !s.items.cloth && p.lamp)keys.push(m.ragSpot);
         return keys;
@@ -666,13 +668,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       default:return [];
     }
   }
-  function label(s,key){
+  function label(s,key,p){
     const m=s.mystery;
     if(finds[key])return finds[key].name+' 줍기';
     if(key===m.ragSpot)return '흰 천 집어 들기';
     const labels={deskMemo:m.deskRead?'당번 쪽지 다시 읽기':'접힌 쪽지 펼치기',broadcastLog:m.broadcastRead?'숙직 일지 다시 읽기':'먹지 자국 살피기',
       heartCabinet:m.cabinetOpen?(s.items.heart?'빈 보관함 살피기':'심장 모형 꺼내기'):'보관함 자물쇠 살피기',
-      stallKey:'문 밑의 열쇠 줍기',chalkCode:'칠판의 두 음 기록하기',mirrorCode:s.day===2?'거울의 음 기록하기':'거울의 글씨 읽기'};
+      stallKey:'문 밑의 열쇠 줍기',chalkCode:'칠판의 두 음 기록하기',
+      mirrorCode:s.lights.restroom||!p?.lamp?'김 서린 거울 살펴보기':
+        s.day===2?(m.mirrorNote?'거울의 셋째 음 다시 읽기':'거울의 셋째 음 기록하기'):'거울의 붉은 글씨 읽기'};
     return labels[key];
   }
   function resetKnocks(m){
@@ -691,8 +695,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     const elapsed=s.washKnockAt===null?Infinity:now-s.washKnockAt;
     if(elapsed<450)return '';
     s.washKnockAt=now;
-    if(!m.bookFound || !m.deskRead)return elapsed<5000?disturb(m,now):'똑. 안에서 대답이 없다.';
-    if(m.responseAt || p.lamp || s.lights.restroom || (m.knockBy && m.knockBy!==p.id))return disturb(m,now);
+    if(!m.bookFound || !m.deskRead){
+      if(elapsed<5000)disturb(m,now);
+      return m.bookFound?'문에 긁힌 글씨가 있다. 「1-A 청소 당번만 두드릴 것」':'문틈에 수첩 표지와 똑같은 문양이 있다. 현관 벤치에서 봤다.';
+    }
+    if(p.lamp || s.lights.restroom){
+      disturb(m,now);
+      return s.lights.restroom?'문 아래로 형광등 빛이 샌다. 벽 스위치를 끄자.':'문 너머에서 속삭인다. 「네 손전등도 꺼.」';
+    }
+    if(m.responseAt || (m.knockBy && m.knockBy!==p.id))return disturb(m,now);
     m.knocks++;m.knockBy=p.id;
     if(m.knocks<3)return '똑. ('+m.knocks+'/3)';
     m.knockX=p.x;m.knockZ=p.z;m.responseAt=now+2500;
@@ -712,9 +723,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   function use(s,p,key,now){
     const m=s.mystery;
     if(key==='washKnock')return knock(s,p,now);
-    if(!label(s,key))return;
-    if(key==='mirrorCode' && s.day===1)return mirrorText(s);
-    if(!m.bookFound)return '흔적이 금세 흐려진다. 옮겨 적을 것이 필요하다.';
+    if(!label(s,key,p))return;
+    if(key==='mirrorCode'){
+      if(!s.washroom.taps.some(Boolean) || !canRead(s,p,key))return '';
+      if(s.lights.restroom)return '형광등이 반사돼 글씨가 지워진다. 벽의 불을 끄고 손전등만 비추자.';
+      if(!p.lamp)return '김 위에 손가락 자국이 있다. 손전등을 켜서 비춰 보자.';
+      if(s.day===1){
+        if(!m.bookFound)return mirrorText(s)+' … 현관 벤치의 수첩에 옮길 수 있겠다.';
+        m.mirrorRead=true;
+        if(m.keyTaken)return '03번 칸에서 주운 열쇠에 약병 모양이 새겨져 있다.';
+        if(m.keyRevealed)return '03번 칸 문 아래에서 금속이 반짝인다.';
+        return m.deskRead?'03번 칸 · 문 아래. 당번 쪽지에 적힌 대로 두드려 보자.':'03번 칸 · 문 아래. 그 밑에 「1-A 청소 당번」이라고 적혀 있다.';
+      }
+    }
+    if(!m.bookFound)return '현관 벤치에서 본 수첩이 있으면 이 흔적을 옮길 수 있겠다.';
     if(finds[key]){
       const room=w().roomAt(p.floor,p.x,p.z)?.id;
       if(!findVisible(s,p,key,room) || !canRead(s,p,key))return '';
@@ -724,25 +746,26 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     switch(key){
       case 'deskMemo':
         if(!p.lamp)return '잉크가 바랬다. 쪽지에 손전등을 비추자.';
-        m.deskRead=true;return '당번 쪽지의 세 번 노크와 청소 기록을 수첩에 옮겼다.';
+        m.deskRead=true;return '「화장실 거울은 물이 흘러야 읽혀.」 노크 규칙은 수첩에 옮겼다.';
       case 'broadcastLog':
         if(!p.lamp && !s.lights.broadcast)return '먹지에 눌린 글씨가 어둠에 묻혀 있다.';
-        m.broadcastRead=true;return '먹지에 남은 글씨를 옮겼다. 마지막 줄에는 열쇠 그림이 있다.';
+        m.broadcastRead=true;return m.keyTaken?'일지의 약병 그림이 03번 열쇠와 같다. 흰 커튼 뒤 약품장을 찾아보자.':'「심장은 약품장에. 열쇠는 청소 당번에게.」 옆에 1-A라고 적혀 있다.';
       case 'stallKey':
-        if(m.keyRevealed && !m.keyTaken){m.keyTaken=true;return '차가운 열쇠를 주웠다. 꼬리표에 희미하게 03이 남아 있다.';}
+        if(m.keyRevealed && !m.keyTaken){m.keyTaken=true;return '03번 열쇠를 주웠다. 꼬리표에 약병 그림과 「숙직 일지 참조」가 보인다.';}
         return '';
       case 'heartCabinet':
-        if(!m.keyTaken)return '낡은 보관함은 잠겨 있다. 열쇠가 필요하다.';
+        if(!m.keyTaken)return '약품장에 붙은 대출표에 「03 · 1-A 청소 당번」이 적혀 있다.';
         if(!m.cabinetOpen){m.cabinetOpen=true;return '열쇠를 돌렸다. 보관함 안에 심장 모형이 보인다.';}
         if(s.items.heart)return '보관함은 비어 있다.';
         s.items.heart=true;return '보관함에서 심장 모형을 꺼냈다.';
       case 'chalkCode':
         if(!chalkVisible(s,p))return '';
         m.chalkNotes=s.music.pattern.slice(0,2);
-        return '칠판에서 첫째와 둘째 음을 읽어 수첩에 옮겼다.';
+        return m.mirrorNote?'칠판의 두 음과 거울의 끝 음이 이어졌다. 수첩에서 순서를 확인하자.':'두 음 밑의 낙서. 「끝 음은 1층 세면대 위에. 물을 틀어 봐.」';
       case 'mirrorCode':
         if(!mirrorVisible(s,p))return '';
-        m.mirrorNote=s.music.pattern[2];return '습기 사이로 나타난 셋째 음을 수첩에 옮겼다.';
+        m.mirrorNote=s.music.pattern[2];
+        return '거울의 셋째 음 「'+m.mirrorNote+'」을 기록했다. '+(m.chalkNotes.length?'수첩에 세 음이 모두 모였다.':'앞의 두 음은 피아노 뒤 칠판에 있다.');
       default:
         if(key!==m.ragSpot || !p.lamp || s.items.cloth)return '';
         s.items.cloth=true;return '청소 당번이 두고 간 하얀 천을 주웠다.';
@@ -902,6 +925,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     const lightSwitch=key.startsWith('lightSwitch:');
     const fixture=/^(tap|plug|stall):/.test(key);
     if((lightSwitch || fixture) && room(p)!==spot.room)return -Infinity;
+    // Test the reticle against both panes, not just the centre rail.
+    if(key==='mirrorCode'){
+      const glass=world().washroom.mirror;
+      const toward=-Math.sin(p.yaw)*Math.cos(p.pitch);
+      if(room(p)!==spot.room || toward<=0 || p.x<=glass.x)return -Infinity;
+      const distance=(p.x-glass.x)/toward;
+      if(distance>2.4)return -Infinity;
+      const y=1.59+distance*Math.sin(p.pitch);
+      const z=p.z+distance*Math.cos(p.yaw)*Math.cos(p.pitch);
+      if(y<glass.low || y>glass.high || Math.abs(z-glass.z)>glass.half ||
+         blockedReach(world().floors[1],p,{x:glass.x,y,z},1.59,key,s.washroom,s.tickAt))return -Infinity;
+      return 1-.014*distance;
+    }
     let x=spot.targetX ?? spot.x,z=spot.targetZ ?? spot.z;
     if(key==='mannequin'){x=s.science.x;z=s.science.z;}
     if(spot.insideX!==undefined && room(p)!==spot.room){
@@ -917,7 +953,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     const forward=Math.sin(p.yaw)*dx+Math.cos(p.yaw)*dz;
     if(horizontal>.22 && forward<0)return -Infinity;
     const alignment=(forward*Math.cos(p.pitch)+dy*Math.sin(p.pitch))/Math.max(.001,distance);
-    const isClue=['deskMemo','broadcastLog','chalkCode','mirrorCode','stallKey','heartCabinet'].includes(key)
+    const isClue=['deskMemo','broadcastLog','chalkCode','stallKey','heartCabinet'].includes(key)
       || key.startsWith('rag') || Boolean(mystery().finds[key]);
     const angle=key.startsWith('plug:') ? .977 : (fixture || lightSwitch || isClue) ? .93 : .77;
     if(alignment<angle || blockedReach(w.floors[p.floor],p,{x,y,z},eyeY,key,s.washroom,s.tickAt))return -Infinity;
@@ -1094,7 +1130,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     }
     const wash=washTarget(s,p);
     if(wash && wash.score>best)return result(wash.target,wash.label);
-    const clueLabel=mystery().label(s,key);
+    const clueLabel=mystery().label(s,key,p);
     if(clueLabel)return result(key,clueLabel);
     if(key==='washEntry')return result(key,s.washroom?.entryOpen===false?'미닫이문 열기':'미닫이문 닫기');
     if(key==='book')return result(key,'괴담 수첩 줍기');
@@ -1118,37 +1154,64 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     if(s.science.sealed && s.music.sealed)return s.mode==='solo'?'봉인이 끝났습니다. 밖으로 나가세요.':'봉인이 끝났습니다. 동료와 함께 밖으로 나가세요.';
     return '단서를 찾아 괴담의 규칙을 파악하세요.';
   }
+  function firstLead(s,c){
+    if(!c.deskRead)return '「1-A 청소 당번. 칠판에서 제일 가까운 줄, 복도 쪽 내 책상에 쪽지를 접어 뒀어. 손전등을 비춰 봐.」';
+    if(!c.keyRevealed){
+      if(c.responseAt)return '아직 문 안쪽에서 대답이 들린다. 그대로 기다려야 한다.';
+      if(!c.mirrorRead)return '당번이 물에 젖은 손으로 가리킨 곳은 화장실 세면대였다. 물을 틀고 위를 보자. 전등은 끄고 손전등만 켜서.';
+      return '거울에 적힌 03번 칸이다. 전등과 손전등을 모두 끄고 천천히 세 번 두드린 뒤 대답이 끝날 때까지 움직이지 말자.';
+    }
+    if(!c.keyTaken)return '무언가 타일을 긁었다. 이제 손전등을 켜고 03번 칸 문 아래를 보자.';
+    if(!s.items.heart){
+      if(c.cabinetOpen)return '자물쇠가 풀렸다. 열린 장 안에서 심장 모형을 꺼내자.';
+      if(!c.broadcastRead)return '03번 열쇠 꼬리표에 「숙직 일지 참조」라고 적혀 있다. 방송 마이크가 놓인 긴 책상 왼쪽을 찾아보자.';
+      return '일지의 약병 그림이 열쇠 꼬리표와 같다. 흰 커튼이 늘어선 방의 창가 철제 장에 맞을 것 같다.';
+    }
+    if(!s.items.cloth)return '청소 당번이 흰 천을 두고 갔다. 화장실 청소 개수대 옆과 01·02번 칸 안쪽 바닥을 손전등으로 비춰 보자.';
+    if(!c.stubDriver)return '심장 고정핀의 홈은 일자다. 이젤을 고치던 아이가 짧은 드라이버를 창가 작업대에 두고 갔다.';
+    if(!c.chestPin)return '심장 옆면에 「표본용 황동 핀」이라고 쓰여 있다. 표본병이 늘어선 방, 복도 쪽 실험대에서 핀을 찾아보자.';
+    if(s.science.installed)return '심장이 제자리에 들어갔다. 당번이 남긴 흰 천으로 모형을 덮자.';
+    if(s.mode==='coop')return '한 명이 손전등으로 모형을 계속 지켜보는 사이 다른 사람이 심장을 고정하고 천을 덮는다.';
+    return s.science.stand?'받침대가 시선을 붙들고 있다. 모형의 빈 가슴에 심장을 고정하자.':'과학실의 모형은 눈을 떼면 움직인다. 모형 앞에서 먼저 예비 손전등을 받침대에 고정하자.';
+  }
+  function secondLead(s,c){
+    if(s.music.sealed)return '연주가 멎고 아래층에서 빗장이 풀렸다. 현관으로 돌아가자.';
+    if(s.music.progress===3 && c.sealLeft && c.sealRight)return '마지막 음이 끊겼다. 피아노 뚜껑의 도장 자국에 부적을 붙이자.';
+    if(!c.mirrorNote)return '악보 끝에 물자국이 남았다. 1층 화장실에서 물을 틀고 전등을 끈 뒤 손전등으로 거울을 비춰 보자.';
+    if(!c.sealRight)return '악보 뒷장에 적힌 마지막 방송 날짜. 숙직실 방송 조정대 오른쪽 끝에 같은 날짜의 종이가 있을까?';
+    if(!c.sealLeft)return '오른쪽 조각 뒷면에 「2-B」. 창문을 판자로 막은 교실의 칠판 앞 책상을 살펴보자.';
+    if(c.chalkNotes.length<2)return '거울에 남은 건 셋째 음뿐이다. 지워진 두 음은 음악실 피아노 뒤 칠판의 창가 쪽에 있다.';
+    if(!s.music.startedAt)return '세 음과 도장이 모두 맞았다. 음악실 문고리를 잡으면 네 번째 연주가 끝나기 전까지 봉인해야 한다.';
+    if(!s.music.steadyBy && !s.music.guardBy)return s.mode==='solo'?'창가 작은 책상 위 메트로놈의 추를 고정해야 건반을 누를 수 있다.':'동료가 메트로놈을 잡거나 문틈의 형체를 비추는 동안 세 음을 누른다.';
+    return '박자가 안정됐다. 악보를 왼쪽부터 연주한 뒤 뚜껑에 부적을 붙이자.';
+  }
   function notes(s,id) {
-    if(s.book!==id)return s.book?'수첩은 동료가 들고 있다. 곁에서 건네받을 수 있다.':'손에 든 수첩이 없다.';
-    const clues=s.mystery||{};
+    if(s.book!==id)return s.book?'수첩은 동료가 들고 있다. 곁에서 건네받을 수 있다.':'현관 벤치에 낡은 수첩이 놓여 있었다.';
+    const clues=s.mystery;
     if(s.day===1){
-      const entries=['첫째 밤','표지 안쪽에 연필로 눌러 쓴 글씨가 있다.',
-        '「1-A 청소 당번. 내 자리에 끼워 둠.」','',
-        '종이 한가운데가 길게 찢겼다. 남은 말은 ‘시선’과 ‘빈 가슴’뿐이다.'];
-      if(clues.deskRead)entries.push('','책상 틈에서 꺼낸 당번 쪽지',
-        '「셋째 칸 앞에서는 전등도 손전등도 꺼. 세 번 두드리고 대답이 끝날 때까지 꼼짝 마.」',
-        '그 아래, 다른 아이의 글씨가 이어진다. 「흰 천은 화장실에 두고 왔어. 오늘은 내가 청소 당번이니까.」',
-        '뒷면엔 청소하다 주운 물건이 적혀 있다. 「가슴에서 빠진 놋쇠 핀은 표본장 앞 실험대에. 짧은 드라이버는 이젤 고치는 애가 빌려 감.」');
+      const entries=['첫째 밤',firstLead(s,clues)];
+      if(clues.deskRead)entries.push('','1-A 당번 쪽지',
+        '「열쇠를 삼킨 칸 번호는 물을 틀면 거울에 떠올라. 손전등으로만 읽어. 문 앞에선 그 빛마저 끄고 세 번 두드려. 대답이 끝날 때까지 움직이면 안 돼.」',
+        '「흰 천은 청소하던 곳에 뒀어. 01·02번 칸과 개수대 주변을 찾아 봐.」');
+      if(clues.mirrorRead)entries.push('','거울에 맺힌 글씨　「03번 칸 · 문 아래」');
+      if(clues.keyTaken)entries.push('','03번 열쇠 꼬리표　약병 그림과 「숙직 일지 참조」');
       if(clues.broadcastRead)entries.push('','숙직 일지의 먹지 자국',
-        '「흰 커튼과 약 냄새. 가슴에서 빠진 모형은 그 방의 철제 장에 넣고 잠갔다. 여분 열쇠는 마지막 칸에서 돌려받을 것.」',
-        '여백에 순서가 그려져 있다. 시선을 붙든 모형, 일자 홈의 핀으로 고정한 심장, 그 위를 덮는 천.');
-      if(clues.chestPin)entries.push('','황동 고정핀','홈에 눌린 물감이 말라붙어 있다. 짧은 일자드라이버가 맞겠다.');
-      if(clues.stubDriver)entries.push('','짧은 일자드라이버','손잡이에 감긴 테이프에 「표본실에서 빌림」이라고 쓰여 있다.');
-      if(clues.keyTaken)entries.push('','뒤표지에 03호 열쇠의 녹 자국이 묻었다.');
+        '「흰 커튼을 친 방의 약품장에 심장 모형을 보관함. 열쇠는 1-A 청소 당번에게 맡김.」',
+        '「모형에서 눈을 떼지 말 것. 표본실 실험대의 황동 핀과 이젤 수리용 일자드라이버로 심장을 고정한 뒤 흰 천으로 덮을 것.」');
+      const held=[s.items.heart&&'심장 모형',s.items.cloth&&'흰 천',clues.chestPin&&'황동 고정핀',clues.stubDriver&&'짧은 일자드라이버'].filter(Boolean);
+      if(held.length)entries.push('','챙긴 물건　'+held.join(' · '));
       return entries.join('\n');
     }
-    const chalk=clues.chalkNotes||[],last=clues.mirrorNote||'';
-    const entries=['둘째 밤','악보를 떼어 낸 자리에 분필 가루가 묻어 있다. 끝 음이 있던 자리에는 손가락으로 김을 훔친 자국.',
-      '「……물이 흐르는 동안만.」 그 아래로는 잉크가 번졌다.','',
-      '찢긴 악보　'+[chalk[0]||'□',chalk[1]||'□',last||'□'].join('　·　'),'',
-      '악보 뒷장에 붙은 쪽지','「찢어진 도장은 둘이 나눠 가졌다. 한 장은 주인 없는 교실 창가의 맨 끝 책상. 다른 한 장은 당직 선생님이 마지막 방송을 내보낸 자리.」',
-      '「음이 끊겨도 네 번째 연주가 끝날 시각은 바뀌지 않아. 그 전에 두 조각을 뚜껑에 붙여.」'];
-    if(clues.sealLeft)entries.push('','왼쪽 부적 조각','찢긴 가장자리까지 붉은 도장의 반원이 이어진다.');
-    if(clues.sealRight)entries.push('','오른쪽 부적 조각','뒤에 눌린 방송 날짜가 악보에 적힌 날짜와 같다.');
-    if(chalk.length)entries.push('','칠판에서 옮긴 두 음　'+chalk.join(' · '),
-      '「네 번째 연주가 끝나기 전에. 박자를 붙들면 건반 앞에 설 시간이 생긴다.」',
-      '셋째 음 자리에 덧쓴 말이 있다. 「천장 불빛에선 사라지고, 손에 든 빛에선 떠오른다.」');
-    if(last)entries.push('','거울에서 받아 적은 끝 음　'+last,'「마지막 울림이 끊기면 뚜껑에 부적을.」');
+    const chalk=clues.chalkNotes,last=clues.mirrorNote;
+    const entries=['둘째 밤','찢긴 악보　'+[chalk[0]||'□',chalk[1]||'□',last||'□'].join('　·　'),
+      secondLead(s,clues),'','악보 뒷장',
+      '「앞의 두 음은 음악실 칠판에 분필로 썼어. 끝 음은 화장실 거울에, 물이 흐르는 동안만 보여.」',
+      '「붉은 도장을 반으로 찢어 한쪽은 마지막 방송을 내보낸 자리에, 다른 쪽은 창문을 판자로 막은 교실의 칠판 앞에 숨겼어.」',
+      '「문고리를 잡으면 시작돼. 메트로놈을 붙잡고 세 음을 쳐. 네 번째 연주가 끝나기 전에 부적을 뚜껑에 붙여.」'];
+    if(clues.sealLeft)entries.push('','왼쪽 조각　판자 틈에서 묻은 나뭇가루가 남아 있다.');
+    if(clues.sealRight)entries.push('','오른쪽 조각　방송 날짜 밑에 「2-B」라고 적혀 있다.');
+    if(chalk.length)entries.push('','칠판의 두 음　'+chalk.join(' · '));
+    if(last)entries.push('거울의 셋째 음　'+last);
     if(s.practice)entries.push('','연습용 덧글','추를 고정하고 세 음을 순서대로 누른다. 건반은 숫자 1~7로도 누를 수 있다.');
     if(clues.deskRead || clues.broadcastRead){
       entries.push('','앞장에서 접어 둔 첫째 밤의 기록');
@@ -1175,7 +1238,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     if(action.startsWith('note:')) {
       if(s.day!==2)return '';
       if(key!=='piano' || m.sealed || !m.startedAt) return '음악실 문고리를 잡고 피아노 앞에 서세요.';
-      if(s.mystery.chalkNotes.length!==2 || !s.mystery.mirrorNote)return '찢긴 악보에 아직 빈칸이 남아 있다.';
+      if(s.mystery.chalkNotes.length!==2)return '악보의 첫 두 칸이 비었다. 피아노 뒤 칠판의 창가 쪽을 살펴보자.';
+      if(!s.mystery.mirrorNote)return '셋째 음이 비었다. 1층 화장실에서 물을 틀고 거울에 손전등만 비춰 보자.';
       if(now<m.hushUntil) return '주변이 고요하다. 첫 연주를 기다리세요.';
       if(m.progress>=3) return mystery().missingSeal(s) || '피아노 뚜껑에 부적을 붙이세요.';
       if(!supportsPianist(m,id)) return s.mode==='solo'?'메트로놈의 추를 먼저 고정하세요.':'동료가 메트로놈을 잡거나 문틈의 검은 형체를 비춰야 한다.';
@@ -1210,7 +1274,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       if(type==='plug'){
         state.plugs[i]=!state.plugs[i];return '물마개를 '+(state.plugs[i]?'끼웠다.':'뺐다.');
       }
-      state.taps[i]=!state.taps[i];return '수도꼭지를 '+(state.taps[i]?'틀었다.':'잠갔다.');
+      state.taps[i]=!state.taps[i];
+      if(state.taps[i])return '수도꼭지를 틀었다. 바로 위 거울에 김이 서린다. 고개를 들어 살펴보자.';
+      return state.taps.some(Boolean)?'수도꼭지를 잠갔다. 옆에서 물소리가 들린다.':'수도꼭지를 잠갔다. 거울의 김이 걷힌다.';
     }
     const light=world().lightSwitches[room(p)];
     if(light && key===light.id){
@@ -1220,7 +1286,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     }
     switch(key) {
       case 'washEntry':return world().washEntry.toggle(s.washroom,s.players,now);
-      case 'book': s.book=id; s.bookDrop=null;s.mystery.bookFound=true;addLog(s,'괴담 수첩을 주웠다.');return '수첩을 주웠다.';
+      case 'book': s.book=id; s.bookDrop=null;s.mystery.bookFound=true;addLog(s,'괴담 수첩을 주웠다.');return '수첩을 주웠다. N을 눌러 단서를 읽어 보자.';
       case 'east2': s.eastOpen=true;return '녹슨 빗장이 풀렸다. 비상계단을 걸어서 내려갈 수 있다.';
       case 'musicDoor': case 'musicRearDoor':return openMusic(s,id,key,now);
       case 'rescue': if(other?.trapped) {release(s,other,now); return '동료를 구출했다.';} return '';
@@ -2375,11 +2441,13 @@ function createSchoolRenderer(canvas) {
         silver=mix(silver,vec3(.32,.35,.31),.18+min(.24,t*.016));
         silver=mix(vec3(.26,.24,.17)*grain,silver,smoothstep(.004,.012+(1.-grain)*.085,edge));
         vec3 reflected=silver*(.90+.10*grain)*(.23+.75*fixture.w+.27*torchOnGlass());
-        vec2 at=vec2(coords.x,1.-coords.y);
+        // Keep a complete inscription above each basin, clear of the centre rail.
+        vec2 at=vec2(fract(coords.x*2.),1.-coords.y);
         float mist=1.-smoothstep(.17,.58,length((at-vec2(.50,.52))*vec2(1.27,1.0))+.08*(grain-.5));
         reflected=mix(reflected,vec3(.34,.405,.38),mist*mirrorState.y*(.10+.32*torchOnGlass()));
-        if(mirrorState.x>.5 && at.x>.18 && at.x<.82 && at.y>.24 && at.y<.78){
-          float stroke=texture2D(mirrorInk,(at-vec2(.18,.24))/vec2(.64,.54)).a;
+        bool inkPane=abs(mirrorState.x-(1.+step(.5,coords.x)))<.5;
+        if(inkPane && at.x>.09 && at.x<.91 && at.y>.32 && at.y<.68){
+          float stroke=texture2D(mirrorInk,(at-vec2(.09,.32))/vec2(.82,.36)).a;
           reflected=mix(reflected,vec3(.73,.155,.104)*(.70+.30*torchOnGlass()),stroke);
         }
         gl_FragColor=vec4(reflected,1.);return;
@@ -4785,7 +4853,13 @@ function createSchoolRenderer(canvas) {
       gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,inkCanvas);
       lastInscription=writing;
     }
-    gl.uniform2f(uniforms.mirrorState,visible?1:0,wet?1:0);
+    let pane=0;
+    if(writing){
+      const glass=WORLD.washroom.mirror;
+      const hitZ=camera.z+(glass.x-camera.x)/Math.tan(camera.yaw);
+      pane=hitZ>glass.z?1:2;
+    }
+    gl.uniform2f(uniforms.mirrorState,pane,wet?1:0);
   }
   const roomPower=new Float32Array(powerSlots*4);
   let lastBuffer=null,lightsUploaded=false;
@@ -5444,11 +5518,12 @@ function createSchoolTheme(context, recording, destination=context.destination) 
       if(knock!==lastKnock && fresh(knock)){tone(146,level,.095,0,'triangle');tone(234,level*.45,.13,.015);}
       if(scare!==lastScare && fresh(scare)){
         tone(81,level*1.8,.25,0,'sawtooth');tone(399,level*.60,.16,.025,'triangle');
-        toast('문짝이 안쪽에서 세게 부딪혔다.');
+        // A failed knock already returned a clue. Keep it on screen over the impact sound.
+        if(scare!==knock || !$('toast').textContent)toast('문짝이 세게 흔들렸다. 대답이 끝날 때까지 불을 끄고 멈춰 있어야 한다.');
       }
       if(answer!==lastAnswer && fresh(answer)){
         tone(1140,level*.50,.11);tone(735,level*.35,.14,.07);
-        toast('문 아래에서 쇠붙이가 타일을 긁는 소리가 났다.');
+        toast('대답이 끝났다. 03번 칸 문 아래에서 쇠붙이가 타일을 긁는다.');
       }
     }
     if(due!==waitingFor){waitingFor=due;replyBeat=0;}
@@ -5888,8 +5963,8 @@ function createSchoolTheme(context, recording, destination=context.destination) 
     renderer.draw(camera,game,peers(1/frameRate),quality,game?gameTime(t):undefined);
   }
   function graphicError(message){$('hardError').hidden=false;$('hardError').textContent=message;$('solo').disabled=true;$('party').disabled=true;}
-  async function resumeRoom(){return;
-    if(location.protocol==='file:')return;
+  async function resumeRoom(){
+    if(location.protocol==='file:' || document.documentElement?.dataset?.solo!==undefined)return;
     let saved;try{saved=JSON.parse(sessionStorage.getItem('old-school-session')||'null');}catch{}
     if(!saved?.token)return;
     const epoch=generation;
