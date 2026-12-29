@@ -654,7 +654,8 @@
       else if(result.examined && !panel)inspect(result);
       else if((deck||tagStudy||panel==='inspect' && inspected==='rollBook') && teleported)closePanel(false);
       else if(deck && packet.action.startsWith('tape:'))refreshTape(result.notice);
-      else if(result.notice && !packet.action.startsWith('align:') && !(study?.fitting && packet.action.startsWith('fit:')) &&
+      else if(result.notice && !(packet.action.startsWith('slip:') && panel && result.notice.startsWith('배치도')) &&
+        !packet.action.startsWith('align:') && !(study?.fitting && packet.action.startsWith('fit:')) &&
         !(panel==='sealing' && packet.action.startsWith('seal:') && !game.music.sealed))toast(result.notice);
       else if(game.lastEvent!==previous.lastEvent && game.log[0])toast(game.log[0]);
       else if(lightNotice)toast(lightNotice);
@@ -684,6 +685,9 @@
         }
       }
       if(panel==='journal')journalText();
+      if(panel==='map' || panel==='inspect' && inspected==='loanCard')refreshSlips();
+      if(!panel && !teleported && previous.day===1 && !previous.items.heart && game.items.heart && !result.examined)
+        toast('동료가 심장을 찾았다. 배치도(M)에 공구 쪽지 두 장이 끼워졌다.');
       if(game.phase==='won'||game.phase==='lost')ending();hud(true);
     }catch(e){if(epoch===generation && [403,404,410].includes(e.status)){home();party('방이 닫혔습니다. 새 방에서 다시 만날 수 있습니다.');}
       else if(epoch===generation && (!netFail++||packet.action))toast(e.message||'서버 응답을 기다리고 있습니다.');}
@@ -717,7 +721,7 @@
     else if(deck && action.startsWith('tape:'))refreshTape(result.notice);
     else if(tagStudy && action.startsWith('tag:'))refreshTag();
     else if(result.examined && !panel)inspect(result,!hadSurname);
-    else if(result?.notice && !(panel==='sealing' && action.startsWith('seal:') && !game.music.sealed))toast(result.notice);
+    else if(result?.notice && !action.startsWith('slip:') && !(panel==='sealing' && action.startsWith('seal:') && !game.music.sealed))toast(result.notice);
     if(game.phase==='won'||game.phase==='lost')ending();hud(true);
   }
   function interact(){
@@ -1045,6 +1049,54 @@
     study.turn=0;study.tilt=1.38;
     keyText();
   }
+  function loanTray(){
+    return '<section id="loanTray" hidden aria-label="약품장에 남은 절취 쪽지"><div id="loanTip" role="status"></div>'+
+      '<div class="loanSlips" id="loanSlips"></div></section>';
+  }
+  function refreshSlips(){
+    const tray=$('loanTray');
+    if(!tray)return;
+    const slips=MYSTERY.loanSlip(game,seat);
+    tray.hidden=!slips;
+    const compact=panel==='inspect';
+    const digest=slips&&[compact,slips.mine,slips.peer,...slips.rows.map(r=>r.done)].join(':');
+    if(tray.slipState===digest)return;
+    tray.slipState=digest;
+    const list=$('loanSlips');
+    if(!slips){list.innerHTML='';if(panel==='map' && $('slipMarks'))$('slipMarks').innerHTML='';return;}
+    const {mine,peer,rows}=slips;
+    const current=rows.find(row=>row.key===mine),mate=rows.find(row=>row.key===peer);
+    const complete=rows.every(row=>row.done);
+    const tip=complete?'두 공구를 챙겼다. 심장 뒷면의 파란 자국을 확인하자.':
+      current?'내 쪽지　2층 '+current.place+' · '+current.title:
+      compact?'한 장을 떼어 배치도(M)에 끼우세요.':'교구 대출표　·　2층에서 찾을 공구를 고르세요.';
+    setText($('loanTip'),tip+(mate?'　/　동료　'+mate.place+' · '+mate.title:''));
+    const focused=document.activeElement;
+    const index=focused && list.contains?.(focused)?Array.from(list.children).indexOf(focused):-1;
+    list.innerHTML=rows.map(row=>loanStub(row,row.done?'done':row.key===mine?'mine':row.key===peer?'peer':'open',
+      {compact,coop:game.mode==='coop'})).join('');
+    if(index>=0)(list.children[index].disabled?dlg:list.children[index]).focus({preventScroll:true});
+    if(panel==='map'){
+      const ink=$('slipMarks');
+      if(ink)ink.innerHTML=mapFloor!==2?'':rows.map(row=>{
+        const own=row.key===mine;
+        if(!own && row.key!==peer)return '';
+        const r=WORLD.floors[2].rooms.find(room=>room.id===row.room);
+        const x=(r.x1+r.x2)*9+6,y=(r.z1+r.z2)*9+16;
+        const scroll=dlg.querySelector('.mapScroll');
+        if(own && scroll && scroll.scrollWidth>scroll.clientWidth){
+          scroll.scrollLeft=x/(WORLD.width*18+12)*scroll.scrollWidth-scroll.clientWidth/2;
+        }
+        return '<path d="M'+(x-25)+' '+y+'q19 -3 51 -1m-44 4l38 -2" fill="none" stroke="'+
+          (own?'#efd28d':'#91cfe5')+'" stroke-width="2.2" stroke-linecap="round"/>';
+      }).join('');
+    }
+  }
+  function chooseSlip(key){
+    if(panel!=='map' && !(panel==='inspect' && inspected==='loanCard'))return;
+    command('slip:'+key);
+    if(!session)refreshSlips();
+  }
   function showStudy(item,pickup=false){
     inspected=item.key;resetStudy();
     study.pickup=pickup;
@@ -1061,12 +1113,13 @@
     clearTimeout(toastTimer);$('toast').textContent='';
     modal('inspect',item.title,'<div class="evidenceLine">'+escapeHtml(item.from)+'</div>'+
       '<p id="itemNote">'+escapeHtml(item.note)+'</p><p class="evidenceBack" id="itemLead">'+escapeHtml(item.lead)+'</p>'+
-      '<div class="turnHint"'+(shoe?' id="soleHint"':'')+'>'+(key?'스페이스바로 뒤집고 드래그로 돌려 보세요.':'물건을 드래그하거나 방향키로 돌려 보세요.')+'</div>'+
+      (inspected==='loanCard'?loanTray():'<div class="turnHint"'+(shoe?' id="soleHint"':'')+'>'+(key?'스페이스바로 뒤집고 드래그로 돌려 보세요.':'물건을 드래그하거나 방향키로 돌려 보세요.')+'</div>')+
       '<div class="row">'+tag+'<button data-do="turnLeft" aria-label="왼쪽으로 돌리기">↶</button>'+
       '<button data-do="turnRight" aria-label="오른쪽으로 돌리기">↷</button>'+
       '<button data-do="resetItem">원위치</button>'+flip+back+'</div>','evidence specimen'+(key?' keyStudy':trace||shoe?' traceStudy':inspected==='sealPair'?' matchedSeal':''));
     if(trace)traceText(item);
     if(shoe)updateSoles();
+    if(inspected==='loanCard')refreshSlips();
     dlg.scrollTop=0;
   }
   function stopTape(){
@@ -1232,7 +1285,7 @@
       if(item)showStudy(item,true);
       return;
     }
-    if(result.examined==='loanCard'){showStudy(MYSTERY.loanCard(game));return;}
+    if(result.examined==='loanCard'){showStudy(MYSTERY.loanCard(game),true);return;}
     if(result.examined==='rollShoes'){showStudy(MYSTERY.shoeRecord(game));return;}
     study=null;
     inspected=result.examined;
@@ -1424,12 +1477,47 @@
       button.onpointerleave=button.onblur=()=>{if(instrument?.camera.hover===i)delete instrument.camera.hover;};
     });
   }
+  // Passing a single mark never plays a key or opens the reader's full score.
+  function duetCue(){
+    if(!game || game.mode!=='coop' || game.day!==2 || peerAway || netFail)return null;
+    return RULES.duet(game,seat);
+  }
+  function showCue(id,role){
+    const button=$(id);
+    if(!button)return;
+    const d=duetCue();
+    button.hidden=!d || d.role!==role || id==='handCue' && Boolean(panel);
+    if(button.hidden){
+      if(button.cueKey){button.textContent='';button.cueKey='';}
+      return;
+    }
+    const reader=role==='reader',locked=d.sent || !reader && d.asked;
+    const stamp=[d.index,d.note,d.sent,d.asked,role].join(':');
+    if(button.cueKey===stamp)return;
+    button.cueKey=stamp;
+    button.disabled=locked;
+    button.setAttribute('data-state',d.sent?'sent':d.asked?'asked':'ready');
+    const label=['첫째','둘째','셋째'][d.index]+' 음';
+    const call=d.sent?(reader?'전했다':'동료의 답장'):reader?(d.asked?'동료가 묻는다':'수첩에 적힌 음'):
+      d.asked?'답을 기다리는 중':'수첩을 든 동료에게';
+    const verb=locked?'':reader?'전하기':'묻기';
+    button.setAttribute('aria-label',call+' · '+label+' '+d.note+' '+verb);
+    button.innerHTML='<span class="duetLetter">'+escapeHtml(d.note||'？')+'</span><span><small>'+call+
+      '</small><strong>'+label+(verb?' '+verb:'')+'</strong></span>'+(locked?'':'<kbd>Q</kbd>');
+  }
+  function passNote(){
+    const d=duetCue();
+    if(!d || d.sent || (d.role==='reader' ? panel && panel!=='journal' : panel!=='piano' || d.asked))return;
+    const action='cue:'+(d.role==='reader'?'send':'ask')+':'+d.index;
+    if(!pending.includes(action) && retryPacket?.action!==action)command(action);
+  }
   function piano(){
     const keyboard=Object.keys(noteHz).map((n,i)=>'<button data-note="'+n+'" aria-label="'+n+', 숫자 '+(i+1)+'"><span>'+n+'<small>'+(i+1)+'</small></span></button>').join('');
     const score='<div id="fold" hidden><button id="consult" data-do="score" aria-controls="foundNotes" aria-expanded="false">악보 펼치기</button><span id="foundNotes" hidden></span></div>';
     const keys='<div class="playingKeys" role="group" aria-label="흰건반 일곱 개">'+keyboard+'</div>';
     const foot='<div class="keyFooter"><p id="pianoInfo" aria-live="polite"></p><button class="primary" id="affix" data-do="affix">뚜껑에 부적 펼치기</button></div>';
-    modal('piano','음악실 피아노','<div id="keyTimer"></div>'+keys+foot,'keyboardDialog',score);
+    const call='<button type="button" id="keyCue" class="duetMark" data-do="cue" aria-live="polite" hidden></button>';
+    modal('piano','음악실 피아노','<div id="keyTimer"></div>'+call+keys+foot,'keyboardDialog',score);
     fitKeyboard();
     pianoStatus();
   }
@@ -1439,7 +1527,12 @@
     if((session?game.tickAt:soloClock)<m.hushUntil)return '문고리에서 손을 떼자 소리가 끊겼다. 첫 음이 울릴 때까지 기다리자.';
     if(RULES.supportsPianist(m,seat)){
       if(!game.book)return '건반이 잠잠하다. 악보를 다시 보려면 수첩을 찾아야 한다.';
-      if(game.book!==seat)return '건반이 잠잠하다. 수첩을 든 친구에게 순서를 물어보자.';
+      if(game.book!==seat){
+        const cue=duetCue();
+        if(cue?.sent)return '받은 음을 건반에서 찾아 누르자.';
+        if(cue?.asked)return '종이에 글씨가 나타나기를 기다리자.';
+        return '건반이 잠잠하다. 수첩을 든 친구에게 한 음씩 물어보자.';
+      }
       return '건반이 잠잠하다. 악보에 적힌 순서대로 세 음을 누르자.';
     }
     if(game.practice)return '메트로놈의 추를 먼저 고정하세요.';
@@ -1489,6 +1582,7 @@
     const missing=MYSTERY.missingSeal(game);
     const status=m.progress===3?'시계는 아직 간다. '+(missing||'두 조각의 먹선이 이어졌다.'):pianoHint(m,game.mystery);
     const score=RULES.scoreLine(game,seat);
+    showCue('keyCue','player');
     $('fold').hidden=!score || m.progress===3;
     if($('fold').hidden)$('foundNotes').hidden=true;
     const open=!$('foundNotes').hidden;
@@ -1517,6 +1611,7 @@
   }
   function journalText(){
     const {current:notes,optional,archive}=RULES.journalPages(game,seat);
+    showCue('pageCue','reader');
     $('extraCase').hidden=!optional;
     $('shoeStudy').hidden=!optional || !game.mystery.roll.shoes || game.mystery.roll.released;
     $('traceStudy').hidden=!optional || game.book!==seat || !MYSTERY.traceRecord(game);
@@ -1551,7 +1646,8 @@
     if(!game)return;
     clearTimeout(toastTimer);$('toast').textContent='';
     const reflect='<button id="reflect" data-do="reflect" aria-expanded="false" aria-controls="question" hidden>생각 정리</button>';
-    const question='<div id="question" role="status" hidden></div>';
+    const question='<button type="button" id="pageCue" class="duetMark" data-do="cue" aria-live="polite" hidden></button>'+
+      '<div id="question" role="status" hidden></div>';
     const past='<details id="past" hidden><summary>접어 둔 기록</summary><div id="oldEntries" class="noteBody"></div></details>';
     const scraps='<div id="sealRubbing" class="sealRubbing" role="img" hidden><i id="leftScrap" aria-hidden="true"></i><i id="rightScrap" aria-hidden="true"></i></div>';
     const extra='<details id="extraCase" hidden><summary id="extraTitle"></summary><div id="extraText" class="noteBody"></div><button id="traceStudy" data-item="wetTrace" hidden>발자국 다시 보기</button><button id="shoeStudy" data-item="rollShoes" hidden>실내화 다시 보기</button></details>';
@@ -1623,7 +1719,7 @@
     $('seal1').classList.toggle('on',a);$('seal2').classList.toggle('on',b);
     setText($('sealed'),'봉인 '+(+a + +b)+' / 2');setText($('objective'),RULES.objective(game,seat));
     const clock=session?game.tickAt:soloClock,m=game.music;
-    bellHud(clock);castHud(clock);
+    bellHud(clock);castHud(clock);showCue('handCue','reader');
     $('musicCue').hidden=!m.due || m.sealed || game.phase!=='active';
     if (!$('musicCue').hidden) {
       const cue=clock<m.hushUntil?'문고리 너머의 정적':m.steadyBy?'메트로놈 고정':m.guardBy?'문틈 주시 중':'피아노 연주';
@@ -1651,7 +1747,11 @@
   const roomLore={restroom:'서쪽 벽을 따라 세면대가 놓여 있다.',stairs1:'중간 계단참에서 돌아서면 2층으로 이어진다.',stairs2:'중간 계단참에서 돌아서면 1층으로 이어진다.',infirmary:'창가에 침대가 늘어서 있다.',broadcast:'숙직일지를 쓰던 방. 낡은 방송 마이크가 남아 있다.',entrance:'신발장과 벤치가 놓인 출입구.',class1a:'창가에 청소도구가 남아 있다.',class1b:'책걸상이 쓰러지고 종이가 흩어져 있다.',class1c:'칠판에 빗금이 끝없이 그어져 있다.',class2a:'교탁을 향해 줄 맞춘 책상들이 놓여 있다.',east1:'교사 동쪽 끝의 계단.',east2:'교사 동쪽 끝의 계단.',music:'문 너머로 피아노 연주가 들린다.',science:'표본장 너머에 준비실이 딸려 있다.',art:'창가에 이젤과 작업대가 남아 있다.',empty2:'창문이 판자로 막혀 있다.',corridor1:'남쪽 창으로 운동장이 보인다.',corridor2:'음악실에서 동쪽 계단까지 이어진다.'};
   function openMap(initial=true) {
     const campaign=Boolean(game && !game.practice);
-    if(initial){mapFloor=game?camera.floor:2;selectedRoom=game?WORLD.roomAt(mapFloor,camera.x,camera.z)?.id:'music';}
+    if(initial){
+      const loan=campaign && MYSTERY.loanSlip(game,seat);
+      mapFloor=loan?.mine?2:game?camera.floor:2;
+      selectedRoom=game?WORLD.roomAt(camera.floor,camera.x,camera.z)?.id:'music';
+    }
     const f=WORLD.floors[mapFloor],sx=18,p=6;
     const room=f.rooms.find(r=>r.id===selectedRoom)||f.rooms[0];
     const fixtures=campaign?[]:f.props.filter(o=>o.solid && o.w>=.7).map(o=>WORLD.propBounds(o,game?.washroom));
@@ -1686,13 +1786,17 @@
     const pos=(point,color)=>'<circle cx="'+(point.x*sx+p)+'" cy="'+(point.z*sx+p)+'" r="4.5" fill="'+color+'" stroke="#111" stroke-width="1.5"/>';
     const dots=!campaign && game && camera.floor===mapFloor?pos(camera,'#e0eea4'):'';
     const tab=n=>'<button data-floor="'+n+'" aria-pressed="'+(n===mapFloor)+'" class="'+(mapFloor===n?'activeTab':'')+'">'+n+'층</button>';
-    const viewBox='0 0 '+(WORLD.width*sx+2*p)+' '+(WORLD.depth*sx+2*p);
+    const depth=campaign?Math.max(...f.rooms.map(r=>r.z2)):WORLD.depth;
+    const viewBox='0 0 '+(WORLD.width*sx+2*p)+' '+(depth*sx+2*p);
     const practice=!game&&room.id==='music'?'<button class="primary" data-do="musicPractice">음악실 봉인 연습</button>':'';
     const panes=f.windows.map(w=>'<line x1="'+((w.x-w.width/2)*sx+p)+'" x2="'+((w.x+w.width/2)*sx+p)+'" y1="'+(w.z*sx+p)+'" y2="'+(w.z*sx+p)+'" stroke="'+(w.kind==='yard'?'#81cdd7':'#71978f')+'" stroke-width="4"/>').join('');
     const previewTools=campaign?'':'<button data-do="rings" aria-pressed="'+showSounds+'">소리 반경 '+(showSounds?'켬':'끔')+'</button><button data-do="routes" aria-pressed="'+routes+'">동선 '+(routes?'켬':'끔')+'</button>';
     const controls='<div class="tabbar">'+tab(1)+tab(2)+previewTools+'</div>';
-    const drawing='<div class="mapScroll"><svg viewBox="'+viewBox+'" aria-label="'+mapFloor+'층 배치도">'+rooms+'<g pointer-events="none">'+solids+stairPlans+legs+rings+walls+panes+dots+'</g></svg></div>';
-    if(campaign){modal('map','교사 배치도',controls+'<div class="maplayout floorPlan">'+drawing+'</div>','mapDialog');return;}
+    const drawing='<div class="mapScroll"><svg viewBox="'+viewBox+'" aria-label="'+mapFloor+'층 배치도">'+rooms+'<g pointer-events="none">'+solids+stairPlans+legs+rings+walls+panes+dots+'<g id="slipMarks"></g></g></svg></div>';
+    if(campaign){
+      modal('map','교사 배치도',controls+'<div class="maplayout floorPlan">'+drawing+'</div>'+loanTray(),'mapDialog');
+      refreshSlips();return;
+    }
     let description=roomLore[room.id]||'중앙 복도로 이어지는 공간입니다.';
     if(game?.day===1 && (room.id==='music'||room.id==='corridor2'))description=room.id==='music'?'피아노 뚜껑 위에 먼지가 앉아 있다.':'복도 건너 과학실에서 플라스틱이 부딪히는 소리가 난다.';
     if(game?.day===2 && room.id==='science')description='어젯밤 덮은 흰 천 아래, 인체모형이 고요히 서 있다.';
@@ -1709,6 +1813,7 @@
   $('solo').onclick=newSolo;$('continueSolo').onclick=continueSolo;$('party').onclick=()=>party();$('previewMap').onclick=()=>openMap();
   $('mapBtn').onclick=()=>openMap();$('bookBtn').onclick=()=>journal();$('lightBtn').onclick=lamp;
   $('use').onclick=interact;$('pause').onclick=pause;
+  $('handCue').onclick=passNote;
   showSound();
   $('audio').onclick=()=>{
     sound=!sound;saveSound();showSound();
@@ -1719,6 +1824,7 @@
   dlg.addEventListener('click',e=>{
     const b=e.target.closest('button,[data-room]');if(!b)return;
     if(b.dataset.item){inspectItem(b.dataset.item);return;}
+    if(b.dataset.slip){chooseSlip(b.dataset.slip);return;}
     if(b.dataset.note){keyNote(b.dataset.note);return;}
     if(b.dataset.stamp!==undefined){pressStamp(+b.dataset.stamp);return;}
     if(b.dataset.tape){operateDeck(b.dataset.tape);return;}
@@ -1726,6 +1832,7 @@
     if(b.dataset.floor){mapFloor=Number(b.dataset.floor);selectedRoom=WORLD.floors[mapFloor].rooms[0].id;openMap(false);return;}
     if(b.dataset.room){selectedRoom=b.dataset.room;openMap(false);return;}
     switch(b.dataset.do){
+      case 'cue':passNote();break;
       case 'skipDeparture':if(panel==='departure')showConclusion();break;
       case 'turnTag':turnTag();break;
       case 'pinLeft':rotatePin(-1);break;
@@ -1898,6 +2005,7 @@
     }
     if(e.key==='Escape'){if(!game&&panel==='home')return;e.preventDefault();if(panel)closePanel(false);else pause();return;}
     if(e.target.tagName==='INPUT')return;
+    if(e.code==='KeyQ' && !e.repeat){passNote();return;}
     if((e.key==='Enter'||e.key===' ') && e.target.dataset.room){e.preventDefault();selectedRoom=e.target.dataset.room;openMap(false);return;}
     if(panel==='sealing' && !e.repeat){
       if(e.code==='KeyN'){$('flipLid').click();return;}
@@ -1949,6 +2057,7 @@
           e.code==='ArrowUp'?.075:e.code==='ArrowDown'?-.075:0);
         return;
       }
+      if(!e.repeat && panel==='inspect' && inspected==='loanCard' && e.code==='KeyM'){openMap();return;}
       if(!e.repeat && panel==='inspect' && e.code==='KeyN')journal();
       else if(!e.repeat && ((e.code==='KeyN'&&panel==='journal')||(e.code==='KeyM'&&panel==='map')||(e.code==='KeyE'&&panel==='inspect'))){e.preventDefault();closePanel();}
       return;

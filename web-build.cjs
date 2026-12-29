@@ -46,7 +46,7 @@ function buildWeb({solo=false}={}){
   });
   scripts.push('globalThis.schoolGameLoaded=true;');
   plan.game=asset('school','js',Buffer.from(scripts.join('\n;\n')));
-  const styles=read(parts.STYLE)+'\n'+read('launch.css');
+  const styles=require('./build.cjs').styles()+'\n'+read('launch.css');
   page=page.replace('/* INSERT_STYLE */',()=>styles)
     .replace('</head>','<link rel="preload" as="script" href="'+plan.game+'"></head>')
     .replace('<body>',()=>'<body>\n'+read('launch.html')+'\n<div id="schoolContent" style="display:contents" inert>')

@@ -362,6 +362,10 @@
       const room=w().roomAt(p.floor,p.x,p.z)?.id;
       if(!findVisible(s,p,key,room) || !canRead(s,p,key))return '';
       m[key]=true;
+      // The shared find clears either pupil's slip, even if their partner picked it up.
+      if(key==='chestPin'||key==='stubDriver'){
+        for(const pupil of Object.values(s.players))if(pupil.slip===key)delete pupil.slip;
+      }
       if((key==='sealLeft'||key==='sealRight') && m.sealLeft && m.sealRight){
         // Only a new second pickup needs assembly. Older paired saves have no fit.
         m.sealFit={dy:key==='sealLeft'?2:-2,turned:true,revision:0};
@@ -460,6 +464,36 @@
   }
   // Only recorded finds are available for re-examination. The second night
   // uses a new set of evidence even though day-one flags survive a save.
+  const toolSlips=[
+    {key:'chestPin',title:'황동 핀',place:'과학실',hint:'복도 쪽 실험대에서 해골과 먼 쪽 끝'},
+    {key:'stubDriver',title:'일자드라이버',place:'미술실',hint:'이젤 너머 창가 작업대의 파란 물감 자국'}
+  ];
+  // Only the assignments live on the players. The slips never grant a tool,
+  // prevent a pickup, or give the reader access to another notebook page.
+  function loanSlip(s,id){
+    if(!s || s.phase!=='active' || s.day!==1 || s.practice || !s.mystery.cabinetOpen ||
+       !s.items.heart || s.science.installed || !Object.hasOwn(s.players,id))return null;
+    const pupil=s.players[id];
+    if(!pupil || pupil.trapped)return null;
+    const rows=toolSlips.map(row=>({...row,room:finds[row.key].room,done:Boolean(s.mystery[row.key])}));
+    const assigned=p=>rows.find(r=>!r.done && r.key===p?.slip)?.key||'';
+    return {mine:assigned(pupil),peer:assigned(s.players[id==='p1'?'p2':'p1']),rows};
+  }
+  function takeSlip(s,id,action){
+    const card=loanSlip(s,id);
+    if(!card)return '';
+    if(action==='slip:drop'){
+      delete s.players[id].slip;
+      return card.mine?'배치도에서 쪽지를 뗐다.':'';
+    }
+    const row=card.rows.find(r=>action==='slip:'+r.key);
+    if(!row)return '';
+    if(row.done)return '이미 챙긴 공구다.';
+    if(row.key===card.peer)return '동료가 먼저 가져간 쪽지다.';
+    if(row.key===card.mine)return '';
+    s.players[id].slip=row.key;
+    return '배치도에 '+row.place+' 쪽지를 끼웠다.';
+  }
   function loanCard(s){
     const m=s.mystery;
     const pin=m.chestPin?'황동 핀을 챙겼다.':'과학실 복도 쪽 실험대 끝에 황동 핀을 뒀다.';
@@ -532,6 +566,6 @@
         pattern:complete && s.book===id?s.music.pattern:[]}};
   }
   root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,traceRecord,keyRecord,sealRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,paneTrace,
-    newRoll,rollNotes,rollLead,rollReady,callName,operateTape,turnTag,cabinetDelay,cabinetMoving,loanCard};
+    newRoll,rollNotes,rollLead,rollReady,callName,operateTape,turnTag,cabinetDelay,cabinetMoving,loanCard,loanSlip,takeSlip};
   if(typeof module!=='undefined' && module.exports)module.exports=root.MYSTERY;
 })(globalThis);

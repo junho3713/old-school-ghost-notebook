@@ -37,7 +37,7 @@
   }
   function quietMusic() {
     return {startedAt:0,round:0,due:0,progress:0,imprints:0,lastStamp:null,lastKey:null,steadyBy:null,door:null,
-      hushUntil:0,playerStarted:null,guardBy:null,guardSince:0,shadow:null};
+      hushUntil:0,playerStarted:null,guardBy:null,guardSince:0,shadow:null,cue:null};
   }
   function startMusicDay(s,now) {
     s.day=2;
@@ -265,8 +265,35 @@
   function supportsPianist(m,id) {
     return Boolean((m.steadyBy && m.steadyBy!==id) || (m.guardBy && m.guardBy!==id));
   }
+  // The holder points to one recovered mark. Never read the hidden pattern or
+  // accept a pitch from the wire. Both sides use the same reticle as note input.
+  function duet(s,id){
+    const m=s.music,c=s.mystery,index=m.progress;
+    if(s.mode!=='coop' || s.day!==2 || s.phase!=='active' || !m.startedAt || m.sealed ||
+      index>=3 || c.chalkNotes.length!==2 || !c.mirrorNote || !s.players[id])return null;
+    const reader=s.players[s.book],player=s.players[s.book==='p1'?'p2':'p1'];
+    if(!reader || !player || reader.trapped || player.trapped || reader.away || player.away ||
+      (m.steadyBy!==reader.id && m.guardBy!==reader.id) || context(s,player.id).kind!=='piano')return null;
+    const current=m.cue?.reader===reader.id && m.cue.index===index;
+    const sent=current && m.cue.sent,asked=current && m.cue.asked;
+    const mark=index===2?c.mirrorNote:c.chalkNotes[index];
+    return {role:id===reader.id?'reader':'player',index,note:id===reader.id || sent?mark:'',sent,asked};
+  }
+  function cueAction(s,id,action){
+    const d=duet(s,id);
+    if(!d || d.sent)return '';
+    const send=d.role==='reader';
+    if(action!=='cue:'+(send?'send':'ask')+':'+d.index || (!send && d.asked))return '';
+    s.music.cue={reader:s.book,index:d.index,asked:!send,sent:send};
+    return '';
+  }
+  function checkCue(s){
+    const cue=s.music.cue;
+    if(cue && (cue.reader!==s.book || cue.index!==s.music.progress || !duet(s,s.book)))s.music.cue=null;
+  }
   function capture(s,p,now,byBell=false) {
     if(!p || p.trapped) return;
+    s.music.cue=null;
     const path=s.bell?.paths?.[p.floor];
     if(byBell && path?.owner===p.id)path.stoppedAt=now;
     if(s.book===p.id) {
@@ -451,12 +478,12 @@
   function tick(s,now) {
     const dt=Math.max(0,Math.min((now-s.tickAt)/1000,.5));
     s.tickAt=now;
-    if(s.phase!=='active') return;
+    if(s.phase!=='active') {s.music.cue=null;return;}
     mystery().tick(s,now);
     const free=actors(s).filter(p=>!p.trapped);
     tickBell(s,free,now);
     tickCast(s,free,now,dt);
-    if(s.day!==2 || s.phase!=='active' || !s.music.startedAt || s.music.sealed) return;
+    if(s.day!==2 || s.phase!=='active' || !s.music.startedAt || s.music.sealed) {s.music.cue=null;return;}
     const inMusic=free.filter(p=>!p.trapped && room(p)===S('piano').room);
     const music=s.music;
     if(music.steadyBy && music.steadyBy!=='stand') {
@@ -477,11 +504,12 @@
       music.due+=rounds[music.round-1];
       addLog(s,music.progress===3?'건반은 잠잠한데 시계가 한 바퀴 더 돌았다.':'피아노가 더 빠르게 '+music.round+'회차 연주를 시작했다.');
     }
-    if(now<music.hushUntil || music.progress===3)return;
+    if(now<music.hushUntil || music.progress===3){checkCue(s);return;}
     const guard=free.find(p=>!nearby(p,S('piano')) && shinesOn(p,music.shadow,2,8,.94));
     if(!guard)music.guardSince=0;
     else if(guard.id!==music.guardBy || !music.guardSince)music.guardSince=now;
     music.guardBy=guard?.id ?? null;
+    checkCue(s);
     const held=Boolean(guard || music.steadyBy);
     const roundIndex=music.round-1;
     const advance=held ? -.15 : shadowAdvancePerRound[roundIndex]*1000/rounds[roundIndex];
@@ -806,10 +834,12 @@
       if(s.mode==='solo')return p.knocks===1?'철문이 흔들렸다.':'잠금쇠가 들렸다. 한 번만 더.';
       addLog(s,'2-B 폐교실 창가, 분실물 사물함에서 노크가 들린다.'); return '철문을 두드렸다.';
     }
+    if(action.startsWith('cue:'))return cueAction(s,id,action);
+    if(action.startsWith('slip:'))return mystery().takeSlip(s,id,action);
     if(action==='read') return s.book===id?'수첩을 펼쳤다.':'수첩이 필요하다.';
     if(action==='give' || (action==='use' && key==='give')) {
       if(s.book!==id || !other || other.trapped || !Number.isFinite(targetScore(s,p,'give',other))) return '가까이에서 동료를 바라보고 수첩을 건네세요.';
-      s.book=other.id; addLog(s,'수첩을 건넸다.'); return '동료에게 수첩을 건넸다.';
+      s.book=other.id;m.cue=null; addLog(s,'수첩을 건넸다.'); return '동료에게 수첩을 건넸다.';
     }
     if(action.startsWith('align:'))return alignSeal(s,p,action);
     if(action.startsWith('seal:'))return pressStamp(s,key,action,now);
@@ -827,6 +857,7 @@
         capture(s,p,now); resetMusic(s); return '틀린 음. 뒤에서 누군가 손목을 잡았다.';
       }
       m.lastKey={index,at:now};
+      m.cue=null;
       m.progress++;
       if(m.progress===3) {
         m.shadow=null;m.guardBy=null;m.guardSince=0;
@@ -918,7 +949,7 @@
         if(!m.startedAt)return '메트로놈이 고요하다. 문고리 쪽에서만 작은 진동이 느껴진다.';
         if(m.progress===3)return '추는 멎었다. 피아노 뚜껑에 붉은 자국이 번진다.';
         if(m.steadyBy==='stand')return '추는 가운데에 단단히 고정돼 있다. 손을 떼도 건반이 떨리지 않는다.';
-        if(m.steadyBy===id) {m.steadyBy=null;return '메트로놈을 놓았다.';}
+        if(m.steadyBy===id) {m.steadyBy=null;m.cue=null;return '메트로놈을 놓았다.';}
         if(m.steadyBy)return '동료가 추를 잡고 있다. 지금은 내가 건반을 칠 수 있다.';
         if(s.mode==='solo'){
           m.steadyBy='stand';
@@ -999,13 +1030,13 @@
     if(!accepted || p.warp!==warp) return {notice:'',teleport:true};
     if(s.phase!=='active' || !action || typeof action!=='string') return {notice:'',teleport:false};
     const key=context(s,id).target;
-    const readingCard=key==='heartCabinet' && s.items.heart && s.mystery.cabinetOpen;
+    const readingCard=key==='heartCabinet' && s.day===1 && s.mystery.cabinetOpen;
     const scrap=key==='sealLeft'||key==='sealRight';
     const firstPickup=(key==='stallKey'||key==='wetTrace'||scrap) && !mystery().recorded(s,key);
     const notice=interact(s,id,key,action,now);
     if(action==='use' && firstPickup && mystery().recorded(s,key))
       return {notice,examined:scrap && s.mystery.sealFit?'sealPair':key,teleport:false};
-    if(action==='use' && readingCard)return {notice,examined:'loanCard',teleport:false};
+    if(action==='use' && readingCard && s.items.heart)return {notice,examined:'loanCard',teleport:false};
     if(action==='use' && ['deskMemo','broadcastLog','rollBook','rollTag','rollTape','rollShoes'].includes(key)
       && (p.lamp||s.lights[room(p)]) && (key==='rollTape' || key==='rollTag' ?
         s.mystery.bookFound && s.mystery.roll[key==='rollTape'?'tape':'tag']?.at!=null : mystery().recorded(s,key))){
@@ -1017,7 +1048,7 @@
     const spot=S(key);
     return spot && room(p)===spot.room && Number.isFinite(targetScore(s,p,key,spot));
   }
-  const rules={create,createMusicPractice,addPlayer,context,objective,notes,journalPages,scoreLine,reflection,supportsPianist,finalDeadline,bellPhase,dismissalTrail,step,tick,pitches,canInspect,pinMark,pinSupported,sealOrder};
+  const rules={create,createMusicPractice,addPlayer,context,objective,notes,journalPages,scoreLine,reflection,supportsPianist,duet,finalDeadline,bellPhase,dismissalTrail,step,tick,pitches,canInspect,pinMark,pinSupported,sealOrder};
   root.RULES=rules;
   if(typeof module!=='undefined' && module.exports) module.exports=rules;
 })(globalThis);

@@ -157,6 +157,7 @@ const server = http.createServer(async (req,res)=>{
   room.seen=now;
   player.seen=now;
   const away=peerAway(room,player.id,now);
+  if(away)room.state.music.cue=null;
   // A stale pose must not hold the mannequin in place after a disconnect.
   for(const actor of Object.values(room.state.players))actor.away=actor.id!==player.id && away;
   const reply=result=>json(res,200,{state:view(room.state,player.id),...result,peerAway:away,lastSeq:player.seq});

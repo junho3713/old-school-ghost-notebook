@@ -26,10 +26,12 @@ function tab(localStorage,clock=performance){
   const harness='globalThis.peek=()=>({game,soloClock,panel});globalThis.coop=()=>{game=RULES.create("coop");session={};};globalThis.studyView=closeUp;globalThis.captiveView=lockupCamera;globalThis.turn=look;';
   const glass='globalThis.glassView=glassCamera;globalThis.finishSweep=()=>advanceSweep(performance.now()+1500);';
   const team='globalThis.drawPeers=peers;globalThis.frame=drawFrame;globalThis.playPose=pose;globalThis.castAt=(id,t)=>{seat=id;copyPose(own());setPanel("");castHud(t);};';
-  vm.runInContext(client.replace("  window.addEventListener('resize',sceneSize);",harness+glass+team+"  window.addEventListener('resize',sceneSize);"),sandbox);
+  const duet='globalThis.visit=(s,id)=>{seat=id;game=s;soloClock=s.tickAt;copyPose(own());setPanel("");if(id==="p2")piano();hud(true);};';
+  vm.runInContext(fs.readFileSync(require.resolve('../slip-ink.js'),'utf8'),sandbox);
+  vm.runInContext(client.replace("  window.addEventListener('resize',sceneSize);",harness+glass+team+duet+"  window.addEventListener('resize',sceneSize);"),sandbox);
   return {el,click:id=>el(id).onclick(),hide:()=>listeners.get('pagehide')(),peek:sandbox.peek,coop:sandbox.coop,
     view:sandbox.studyView,captiveView:sandbox.captiveView,turn:sandbox.turn,peers:sandbox.drawPeers,
-    frame:sandbox.frame,pose:sandbox.playPose,castAt:sandbox.castAt,
+    frame:sandbox.frame,pose:sandbox.playPose,castAt:sandbox.castAt,visit:sandbox.visit,
     key:code=>listeners.get('doc-keydown')({code,key:code,target:{tagName:'BODY',dataset:{}},preventDefault:noop}),
     glass:sandbox.glassView,finishSweep:sandbox.finishSweep,
     tap:(x,y,type='pointerup')=>{
@@ -48,9 +50,39 @@ function tab(localStorage,clock=performance){
       const down={pointerId:1,button:0,buttons:1,target:el('overlay'),clientX:x,clientY:y,preventDefault:noop};
       el('overlay').onpointerdown(down);listeners.get('pointermove')({...down,clientX:x+dx});listeners.get('pointerup')(down);
     },
+    claim:slip=>listeners.get('dialog-click')({target:{closest:()=>({dataset:{slip}})}}),
     examine:item=>listeners.get('dialog-click')({target:{closest:()=>({dataset:{item}})}}),
     choose:action=>listeners.get('dialog-click')({target:{closest:()=>({dataset:{do:action}})}})};
 }
+test('two muted screens exchange just the current mark by button, keyboard and open journal',()=>{
+  const {face}=require('./verify-school-ritual.cjs');
+  const reader=tab(storage()),pianist=tab(storage());
+  const s=RULES.create('coop',1000);RULES.addPlayer(s,1000);
+  s.day=2;s.book='p1';s.bookDrop=null;s.science.sealed=true;
+  s.music.pattern=['레','파','시'];
+  Object.assign(s.mystery,{bookFound:true,chalkNotes:['레','파'],mirrorNote:'시'});
+  function stand(id,spot){
+    const q=WORLD.spots[spot];Object.assign(s.players[id],{x:q.x,z:q.z,floor:2},face(q,q));
+  }
+  stand('p2','musicDoor');RULES.step(s,'p2',null,'use',1200);
+  stand('p1','metronome');stand('p2','piano');RULES.step(s,'p1',null,'use',1400);
+  RULES.tick(s,s.music.hushUntil+30);
+  pianist.visit(s,'p2');assert(pianist.el('fold').hidden);
+  assert.match(pianist.el('keyCue').innerHTML,/묻기/);
+  pianist.key('KeyQ');assert(s.music.cue.asked);
+  reader.visit(s,'p1');assert.match(reader.el('handCue').innerHTML,/동료가 묻는다/);
+  reader.click('handCue');assert(s.music.cue.sent);
+  pianist.visit(s,'p2');assert.match(pianist.el('keyCue').innerHTML,/>레</);
+  assert.doesNotMatch(pianist.el('keyCue').innerHTML,/>파<|>시</);
+  RULES.step(s,'p2',null,'note:레',s.tickAt+100);
+  pianist.visit(s,'p2');pianist.choose('cue');
+  reader.visit(s,'p1');reader.click('bookBtn');assert.match(reader.el('pageCue').innerHTML,/>파</);
+  reader.key('KeyQ');pianist.visit(s,'p2');
+  assert.match(pianist.el('keyCue').innerHTML,/>파</);assert.equal(s.music.progress,1);
+  RULES.step(s,'p1',null,'use',s.tickAt+100);
+  pianist.visit(s,'p2');assert(pianist.el('keyCue').hidden);
+  assert.equal(s.music.cue,null);
+});
 test('muted solo play restores the moving cast and warns before the last chance to aim',()=>{
   const s=RULES.create('solo',1000),p=s.players.p1,m=s.science;
   Object.assign(p,{floor:2,x:26.6,z:5.82,lamp:false,pitch:0});
@@ -232,8 +264,16 @@ test('the 03 drawer saves its opening time and the supply diagram remains on the
   const a=tab(disk);a.click('continueSolo');a.click('use');
   assert(!a.peek().game.items.heart);
   RULES.tick(opened,9400);
-  const c=tab(storage(opened));c.click('continueSolo');c.click('use');
-  assert(c.peek().game.items.heart);c.click('use');
+  const saved=storage(opened),c=tab(saved);c.click('continueSolo');c.click('use');
+  assert(c.peek().game.items.heart);assert.equal(c.view().study,'loanCard');
+  assert.match(c.el('loanSlips').innerHTML,/data-slip="stubDriver"/);
+  c.claim('stubDriver');assert.match(c.el('loanTip').textContent,/미술실/);
+  c.choose('close');c.hide();
+  const back=tab(saved);back.click('continueSolo');back.click('mapBtn');
+  assert.match(back.el('loanTip').textContent,/미술실/);
+  assert.match(back.el('loanSlips').innerHTML,/stub-mine/);
+  back.claim('drop');assert.doesNotMatch(back.el('loanSlips').innerHTML,/stub-mine/);
+  c.click('use');
   assert.equal(c.view().study,'loanCard');c.choose('close');
   c.click('bookBtn');assert.match(c.el('collected').innerHTML,/loanCard/);
   c.examine('loanCard');assert.equal(c.view().study,'loanCard');

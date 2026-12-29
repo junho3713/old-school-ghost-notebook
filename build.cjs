@@ -21,6 +21,7 @@ const parts = {
   PANE_PRINT: 'pane-print.js',
   STALL_PRINT: 'stall-print.js',
   CABINET_CARD: 'cabinet-card.js',
+  SLIP_INK: 'slip-ink.js',
   RENDER: 'render.js',
   MUSIC: 'music.js',
   THEME: 'theme.js',
@@ -35,7 +36,8 @@ function template(solo){
     .replace('1인칭 협동 공포','1인칭 공포')
     .replace('id="party"', 'id="party" hidden style="display:none"');
 }
-module.exports={parts,template};
+const styles=()=>[parts.STYLE,'slip.css'].map(name=>fs.readFileSync(path.join(source,name),'utf8')).join('\n');
+module.exports={parts,template,styles};
 if(require.main!==module)return;
 if(process.argv.includes('--pages')){
   require('./web-build.cjs').writePages(path.join(source,'web-pages'));
@@ -45,7 +47,7 @@ let page=template(false);
 for (const [name, filename] of Object.entries(parts)) {
   const marker = '/* INSERT_' + name + ' */';
   if (page.split(marker).length !== 2) throw new Error('Expected one marker: ' + marker);
-  const content = fs.readFileSync(path.join(source, filename), 'utf8');
+  const content = name==='STYLE'?styles():fs.readFileSync(path.join(source, filename), 'utf8');
   const endTag = name === 'STYLE' ? /<\/style\b/i : /<\/script\b/i;
   if (endTag.test(content)) throw new Error('Unexpected HTML end tag in ' + filename);
   page = page.replace(marker, () => content);

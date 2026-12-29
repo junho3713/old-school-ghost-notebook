@@ -3,6 +3,7 @@ const {spawn}=require('node:child_process');
 const {once}=require('node:events');
 const {route,face,sealActions}=require('./verify-school-ritual.cjs');
 const rules=require('../rules.js');
+const {loanSlip}=require('../mystery.js');
 const w=require('../world.js'), path=require('node:path');
 const pause=t=>new Promise(r=>setTimeout(r,t));
 (async()=>{
@@ -70,11 +71,23 @@ const pause=t=>new Promise(r=>setTimeout(r,t));
     await sync(guest,null,'use');assert(guest.state.mystery.stubDriver);
     assert.equal(guest.state.mystery.cabinetAt,opened);
     await pause(1400);
-    await sync(host,null,'use');assert(host.state.items.heart);
+    const heart=await sync(host,null,'use');assert(host.state.items.heart);
+    assert.equal(heart.examined,'loanCard');
     assert(host.state.mystery.stubDriver);
+    assert.match((await sync(host,null,'slip:stubDriver')).notice,/이미/);
+    await sync(guest,null,'slip:chestPin');
+    assert.equal(loanSlip(guest.state,guest.id).mine,'chestPin');
+    assert.match((await sync(host,null,'slip:chestPin')).notice,/동료/);
+    assert.equal(loanSlip(host.state,host.id).peer,'chestPin');
+    assert.equal(loanSlip(host.state,host.id).mine,'');
+    assert(!host.state.mystery.chestPin);
     await Promise.all([walk(host,'chestPin'),walk(guest,'mannequin')]);
     await sync(host,null,'use');await sync(guest);
     assert(guest.state.mystery.chestPin && guest.state.mystery.stubDriver);
+    for(const who of [host,guest]){
+      assert.equal(who.state.players.p2.slip,undefined);
+      assert(loanSlip(who.state,who.id).rows.every(row=>row.done));
+    }
     await walk(host,'mannequin');await sync(host,null,'use');
     assert(!host.state.science.installed);
     assert.equal(rules.context(host.state,host.id).kind,'fitting');
@@ -132,26 +145,45 @@ const pause=t=>new Promise(r=>setTimeout(r,t));
     await sync(guest);
     assert.equal(guest.state.mystery.mirrorNote,third);
     assert.deepEqual(guest.state.music.pattern,[]);
-    await Promise.all([walk(host,'musicDoor'),walk(guest,'metronome')]);
-    await sync(host,null,'use');await sync(guest,null,'use');await walk(host,'piano');
-    const secret=host.state.music.pattern;assert.equal(secret.length,3);
+    await Promise.all([walk(host,'musicDoor'),walk(guest,'piano')]);
+    await sync(host,null,'use');await walk(host,'metronome');await sync(host,null,'use');await sync(guest);
+    assert.equal(host.state.music.steadyBy,host.id);
+    assert.equal(host.state.music.pattern.length,3);
     assert.equal(guest.state.music.pattern.length,0);
-    for(const n of secret){
-      await sync(host,null,'note:'+n);
-      const touch=host.state.music.lastKey;
-      assert.equal(touch.index,rules.pitches.indexOf(n));
-      assert.ok(Number.isFinite(touch.at)&&touch.at<=host.state.tickAt);
+    const retry=(who,action)=>api('sync',{code:host.code,token:who.token,seq:who.seq,action});
+    for(let i=0;i<3;i++){
+      const ask='cue:ask:'+i,send='cue:send:'+i;
+      assert.equal(rules.duet(guest.state,guest.id).note,'');
+      await sync(guest,null,ask);
+      assert(rules.duet((await retry(guest,ask)).state,guest.id).asked);
+      await sync(host);
+      const reader=rules.duet(host.state,host.id);
+      assert(reader.asked && reader.role==='reader' && reader.index===i);
+      await sync(host,null,send);
+      assert(rules.duet((await retry(host,send)).state,host.id).sent);
       await sync(guest);
-      assert.deepEqual(guest.state.music.lastKey,touch);
+      const shown=rules.duet(guest.state,guest.id);
+      assert(shown.sent && shown.role==='player' && shown.index===i);
+      const n=shown.note;
+      assert.equal(n,reader.note);
+      assert.deepEqual(guest.state.music.pattern,[]);
+      await sync(guest,null,'note:'+n);
+      assert.equal(guest.state.music.progress,i+1);
+      assert.equal((await retry(host,send)).state.music.cue,null);
+      const touch=guest.state.music.lastKey;
+      assert.equal(touch.index,rules.pitches.indexOf(n));
+      assert.ok(Number.isFinite(touch.at)&&touch.at<=guest.state.tickAt);
+      await sync(host);
+      assert.deepEqual(host.state.music.lastKey,touch);
       assert.deepEqual(guest.state.music.pattern,[]);
     }
-    await sync(host,null,'use');await sync(guest);
+    await sync(guest,null,'use');await sync(host);
     for(const player of [host,guest]){
       assert.equal(player.state.music.imprints,0);
       assert(!player.state.music.sealed);
     }
-    for(const [i,action] of sealActions(host.state).entries()){
-      await sync(host,null,action);await sync(guest);
+    for(const [i,action] of sealActions(guest.state).entries()){
+      await sync(guest,null,action);await sync(host);
       for(const player of [host,guest]){
         assert.equal(player.state.music.imprints,i+1);
         assert.equal(player.state.music.sealed,i===2);
@@ -160,6 +192,6 @@ const pause=t=>new Promise(r=>setTimeout(r,t));
     assert(host.state.music.sealed&&guest.state.music.sealed&&host.state.science.sealed);
     await walk(host,'exit');await sync(host,null,'use');assert.equal(host.state.phase,'active');
     await walk(guest,'exit');await sync(host,null,'use');await sync(guest);assert.equal(guest.state.phase,'won');
-    console.log('Two HTTP clients solved the 03 knock, shared the pin and screwdriver, recovered the heart and cloth and reunited at the entrance. They reconnected, shared two talisman halves, read the chalk and mirror, sealed the piano and escaped. Private pages, wrong-floor shortcuts and stale day 1 actions passed.');
+    console.log('Two HTTP clients solved the 03 knock, claimed the same loan slip, recovered the tools, heart and cloth and reunited at the entrance. They reconnected, shared two talisman halves, read the chalk and mirror, relayed one cue per key with retries, sealed the piano and escaped. Private pages, wrong-floor shortcuts and stale day 1 actions passed.');
   }finally{proc.kill();}
 })().catch(err=>{console.error(err);process.exitCode=1;});
