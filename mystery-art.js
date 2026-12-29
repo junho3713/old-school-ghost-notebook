@@ -21,10 +21,11 @@ function tapePose(tape,now,elapsed){
 }
 // Free space below both storeys of the contact map. Leave the handprints
 // between x=1000 and x=1600 and the floor shadows above y=824 untouched.
+const keyWarningTile={x:1840,y:864,w:200,h:120};
 function registerTiles(world){
   const marks=[...new Set(world.nameTag.roster.map(name=>name[0])),'X','O'];
   return [{x:32,y:856,row:0},{x:504,y:856,row:144},
-    ...marks.map((letter,i)=>({x:1650+i%5*70,y:864+Math.floor(i/5)*72,letter}))];
+    ...marks.map((letter,i)=>({x:1620+i%4*53,y:864+Math.floor(i/4)*72,letter}))];
 }
 // Page coordinates are shared by the moving pencil and the stroke geometry.
 // Only the visible index count changes during a stroke, never the GPU buffers.
@@ -132,10 +133,16 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat,portals){
   const log=build(m=>{
     m.asset('nightLog');m.top('log',.018,.0297,0,.282,.233,'#f8f3e5');
   });
-  const key=build(m=>{
-    m.asset('cabinetKey');
-    m.top('infirmaryTag',-.139,.0119,-.009,.074,.044);
-  });
+  // The slot in the cabinet and the close-up use the same 03 fob. When
+  // rolled over the shank, local +Z becomes the top of the reverse label.
+  function cabinetKey(m,dy=0){
+    m.asset('cabinetKey',undefined,[0,dy,0]);
+    m.top('infirmaryTag',-.139,.0119+dy,-.009,.074,.044);
+    const {x,y,w,h}=keyWarningTile,a=dy+.0001;
+    m.face([[-.176,a,.013],[-.102,a,.013],[-.102,a,-.031],[-.176,a,-.031]],[0,-1,0],
+      '#fffafa',-9,0,[[x+1,y+1],[x+w-1,y+1],[x+w-1,y+h-1],[x+1,y+h-1]].map(([u,v])=>[u/2048,v/1024]));
+  }
+  const key=build(cabinetKey);
   const cobalt={'#34485d':'#2478c5'};
   const pin=build(m=>m.asset('specimenPin',undefined,undefined,cobalt));
   const driver=build(m=>m.asset('paintDriver',undefined,undefined,cobalt));
@@ -238,8 +245,7 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat,portals){
   });
   const turningKey=build(m=>{
     m.set(0,0,Math.PI/2);
-    m.asset('cabinetKey',undefined,[0,-.011,0]);
-    m.top('infirmaryTag',-.139,.0009,-.009,.074,.044);
+    cabinetKey(m,-.011);
   });
   function drawCabinet(game,now,bind,heart){
     const {x,yaw,z,d}=cabinet;
@@ -494,7 +500,7 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat,portals){
       if(marked)place(ring,lid.marks[i],.014,lid.row);
     }
   }
-  function preview(id,bind,angle,flip=false,notch=3,pinTurn=null,code=0){
+  function preview(id,bind,angle,flip=false,notch=3,pinTurn=null,code=0,keyAngle=0){
     if(id==='loanCard'){bind(desk);bind(loanCard,0,0,0,angle);return;}
     if(id==='heart'||id==='fitting'){
       heartPreview(bind,angle,flip,notch,pinTurn);return;
@@ -512,7 +518,12 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat,portals){
       }
       return;
     }
-    const model=id==='stallKey'?key:finds.find(f=>f.id===id)?.mesh;
+    if(id==='stallKey'){
+      bind(desk);
+      bind(key,0,.039*Math.sin(keyAngle),0,angle,keyAngle);
+      return;
+    }
+    const model=finds.find(f=>f.id===id)?.mesh;
     if(!model)return;
     bind(desk);
     bind(model,0,0,0,angle);
@@ -786,6 +797,7 @@ function makeFoyerPrints(c){
     c.restore();
   }
   tile('infirmaryTag',1684,832,184,112,paper,()=>{
+    if(typeof drawKeyFace==='function'){drawKeyFace(c);return;}
     pharmacyMark(37,55);word('03',120,42,70,ink,95);word('숙직 일지 참조',121,90,17,red,109);
   });
   tile('caseTag',1684,944,312,80,paper,()=>{

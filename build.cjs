@@ -14,6 +14,7 @@ const parts = {
   CHALK_PATHS: 'chalk-paths.js',
   MUSIC_BOARD: 'music-board.js',
   REGISTER_PRINT: 'register-print.js',
+  KEY_WARNING: 'key-warning.js',
   MIRROR_PRINT: 'mirror-print.js',
   SEAL_PRINT: 'seal-print.js',
   PANE_PRINT: 'pane-print.js',

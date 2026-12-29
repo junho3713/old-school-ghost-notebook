@@ -4,6 +4,120 @@ from math import sin, cos, pi, tau
 TOOLS = ("cabinetKey", "specimenPin", "paintDriver")
 
 
+def key_fittings(t):
+    """Double-sided medicine key tag and milled wards. Dimensions in mm."""
+    from mathutils import Vector
+    from mathutils.geometry import tessellate_polygon
+    brass, oxide, glint, steel, chrome = ["Hardware | "+k for k in (
+        "rubbed ochre", "oxidised brass", "exposed rim", "black steel", "nickelled")]
+    leather, edge, thread = "Tools | leather tag", "Ledger | cloth tape", "Bag | cord"
+
+    def build(name,verts,faces,materials):
+        obj=t["mesh"](name,[(x*.001,y*.001,z*.001) for x,y,z in verts],faces,materials[0])
+        slots=[materials[0]]
+        for f,m in zip(obj.data.polygons,materials):
+            if m not in slots:
+                obj.data.materials.append(t["material"](m))
+                slots.append(m)
+            f.material_index=slots.index(m)
+        return obj
+
+    # A folded leather tongue. Both faces share an actual punched bore.
+    outline=[(-84.5,-14),(-84.5,-4),(-85.5,0),(-96,14),(-99,17),(-103,18),
+             (-175,18),(-179,17),(-181,14),(-181.5,10),(-181.5,-28),(-181,-32),
+             (-179,-35),(-175,-36),(-103,-36),(-99,-35),(-96,-32),(-85.5,-18)]
+    n=len(outline)
+    bore=[(-94+4*cos(-tau*j/16),-8+4*sin(-tau*j/16)) for j in range(16)]
+    verts=[]; faces=[]; mats=[]
+    loops=[]
+    for h,s in [(1.7,.958),(2.65,1),(5.4,1),(6.6,1),(9.35,1),(10.3,.958)]:
+        loop=[(-133+(x+133)*s,-9+(z+9)*s) for x,z in outline]
+        loops.append(loop)
+        verts.extend((x,3.45 if x>-101 and h<3.45 else h,z) for x,z in loop)
+    for k in range(5):
+        for i in range(n):
+            a=k*n+i
+            b=k*n+(i+1)%n
+            faces.append((a,b,b+n,a+n))
+            mats.append(edge if k==2 or (k==4 and i in (3,8,12)) else leather)
+    for k in (0,5):
+        indices=list(range(k*n,k*n+n))+list(range(len(verts),len(verts)+16))
+        verts.extend((x,3.45 if k==0 else 10.3,z) for x,z in bore)
+        cap=tessellate_polygon([[Vector(p) for p in ring] for ring in (loops[k],bore)])
+        for tri in cap:
+            faces.append(tuple(indices[j] for j in tri))
+            mats.append(leather)
+    for j in range(16):
+        a=6*n+j; b=6*n+(j+1)%16
+        faces.append((a,b,b+16,a+16))
+        mats.append(edge)
+    build("Leather fob",verts,faces,mats)
+
+    def torus(name,rows,colors):
+        n=len(rows[0]); faces=[]; mats=[]
+        for i in range(len(rows)):
+            for j in range(n):
+                a=i*n+j; b=i*n+(j+1)%n
+                faces.append((a,b,(b+n)%(n*len(rows)),(a+n)%(n*len(rows))))
+                mats.append(colors[i])
+        return build(name,[v for row in rows for v in row],faces,mats)
+
+    def rim(name,profile):
+        torus(name,[[(-94+r*cos(j*tau/16),h,-8+r*sin(j*tau/16)) for j in range(16)]
+                    for h,r,_ in profile],[m for _,_,m in profile])
+    rim("Eyelet bore",[(3.2,3.35,steel),(10.6,3.35,oxide),(10.6,4.2,brass),(3.2,4.2,oxide)])
+    for side in (-1,1):
+        rim("Rolled eyelet",[(6.85+(h-.85)*side,r,m) for h,r,m in (
+            (3.8,3.1,oxide),(4.8,3.1,glint),(5.2,3.7,brass),
+            (5.2,5.3,glint),(4.6,6,oxide),(3.8,6,brass))])
+        # 0.7 mm print clearance on each face of the original cream insert.
+        t["box"]("Fob insert",-.139,.006+side*.0038,-.009,.077,.0028,.047,"Paper",.0012)
+        # A saddle stitch. The flattened diamonds bite into the leather.
+        verts=[]; faces=[]
+        def stitch(x,z,dx,dz):
+            i=len(verts)
+            h=6+side*4.25
+            verts.extend([(x+dx,h,z+dz),(x-dz*.19,h,z+dx*.19),(x-dx,h,z-dz),
+                          (x+dz*.19,h,z-dx*.19),(x,h+.48*side,z),(x,6+side,z)])
+            for j in range(4):
+                for cap in (4,5):
+                    faces.append((i+j,i+(j+1)%4,i+cap))
+        for z in (-33.6,15.6):
+            for j in range(12):
+                stitch(-174.4+j*6.36,z,2.42,.12)
+        for j in range(7):
+            stitch(-178.75,-28.5+j*6.5,.09,2.27)
+        build("Fob | waxed saddle stitch",verts,faces,[thread]*len(faces))
+
+    # The stainless link passes through both holes. Its flattened lower
+    # arc runs along the desk, then rises behind the bow.
+    path=[(-96,6),(-96,10.5),(-95,13),(-88,15.7),(-78,19.5),(-70,21),
+          (-63,20.8),(-57,19),(-54,16),(-53,11),(-54,7),(-57,4.5),
+          (-63,2.5),(-72,1.6),(-87,1.12),(-92,1.12),(-95,2.25),(-96,4)]
+    lateral=(0,0,1.2,3.3,6.4,7.2,6.8,5.4,3.5,1,-1,-2.5,-4,-5,-3,-1,0,0)
+    rows=[]
+    for i,(x,y) in enumerate(path):
+        dx,dy=(Vector(path[(i+1)%len(path)])-Vector(path[i-1])).normalized()
+        rows.append([(x-dy*cos(j*tau/8),y+dx*cos(j*tau/8),-8+lateral[i]+sin(j*tau/8)) for j in range(8)])
+    torus("Tether",rows,[chrome]*len(rows))
+
+    # Individually relieved teeth with square cuts and a bright milled edge.
+    for outline in ([(87,4),(98,4),(98,18),(95,18),(95,23),(98,23),(98,27),(87,27)],
+                    [(99,4),(113,4),(113,19),(108,19),(108,15),(104,15),(104,20),(99,20)],
+                    [(114,4),(124,4),(124,36),(115,36),(115,30),(119,30),
+                     (119,24),(114,24)]):
+        cx=sum(x for x,z in outline)/len(outline)
+        cz=sum(z for x,z in outline)/len(outline)
+        rings=[[(.001*(cx+(x-cx)*s),.001*h,.001*(cz+(z-cz)*s)) for x,z in outline]
+               for h,s in ((6,.87),(7,1),(14,1),(15,.87))]
+        data=t["loft"]("Wards",rings,brass).data
+        for m in (oxide,glint):
+            data.materials.append(t["material"](m))
+        for f in data.polygons:
+            if len(f.vertices)==4:
+                f.material_index=1 if max(f.vertices)//len(outline)==2 else 2
+
+
 def ritual_tools(t):
     asset, loft, mesh, box, profiles = (t[k] for k in ("asset", "loft", "mesh", "box", "profiles"))
     # Reuse swatches from the school's 8-bit material index.
@@ -58,16 +172,8 @@ def ritual_tools(t):
     disc("Turned shank",0,h,[(-.012,.007),(-.004,.011),(.009,.011),(.013,.0075),(.122,.0075),(.127,.0055)],brass)
     for x in (.008,.02,.083):
         disc("Reeded collar",x,h,[(-.003,.008),(-.002,.0106),(.002,.0106),(.003,.008)],glint)
-    for x,z,depth,w in ((.092,.014,.026,.011),(.105,.010,.018,.016),(.119,.019,.034,.009)):
-        box("Wards",x,.0105,z,w,.009,depth,oxide,.0011)
+    key_fittings(t)
     box("Shank groove",.053,.0184,.001,.05,.0016,.0024,oxide)
-    loop("Tether",(-.081,.009,-.006),1.35,1,.014,.002,chrome,20)
-    # Printed on top in the game, with a recessed eyelet in the exposed end.
-    box("Leather fob",-.133,.005,-.009,.097,.010,.054,leather,.0035)
-    box("Fob insert",-.139,.0098,-.009,.077,.0028,.047,"Paper",.0012)
-    profiles("Rolled eyelet",[(-.094,y,-.008,r,r) for y,r in
-             [(.0075,.006),(.011,.006),(.012,.0049)]],glint,14)
-    profiles("Eyelet bore",[(-.094,y,-.008,.0028,.0028) for y in (.0115,.0128)],steel,12)
     for z in (-.019,.019):
         box("Key lug",-.012,h,z,.009,.022,.010,oxide,.002)
 

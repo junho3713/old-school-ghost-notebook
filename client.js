@@ -662,11 +662,13 @@
         if(teleported && !game.science.installed)closePanel(false);
         else updateFit(packet.action.startsWith('fit:')?result:null);
       }else if(panel==='inspect' && study){
-        const item=inspected==='loanCard' && game.mystery.cabinetOpen && game.items.heart?MYSTERY.loanCard(game):
+        const item=inspected==='stallKey'?MYSTERY.keyRecord(game):
+          inspected==='loanCard' && game.mystery.cabinetOpen && game.items.heart?MYSTERY.loanCard(game):
           inspected==='rollShoes' && !game.mystery.roll.released?MYSTERY.shoeRecord(game):
           MYSTERY.evidence(game,seat).find(f=>f.key===inspected);
         if(!item)journal();
         else if(inspected==='rollShoes')updateSoles();
+        else if(inspected==='stallKey')keyText(item);
         else if(inspected==='heart')heartText();
         else if(inspected==='sealPair')sealText(item);
         else {
@@ -795,7 +797,8 @@
   function resetStudy(){
     const sheet=inspected.startsWith('seal')||inspected==='loanCard';
     study={sheet,flip:false,compare:0,turn:inspected==='chestPin'?.83:sheet?.04:inspected==='heart'?0:-.19,
-      tilt:sheet?1.32:inspected==='chestPin'?.53:inspected==='stallKey'?1.12:.82};
+      tilt:sheet?1.32:inspected==='chestPin'?.53:.82};
+    if(inspected==='stallKey'){study.tilt=1.24;study.turn=-.10;study.zoom=false;}
     if(inspected==='heart')study.tilt=1.28;
     if(inspected==='loanCard'){study.tilt=1.49;study.turn=-.02;}
   }
@@ -892,19 +895,45 @@
     setText($('flipSeal'),study.flip?'앞면 보기':'뒷면 보기');
     setText($('itemLead'),study.flip?'피아노 밑에 그려진 세 무늬　'+sealSequence():item.lead);
   }
-  function showStudy(item){
+  function keyText(item=MYSTERY.keyRecord(game)){
+    setText($('itemNote'),study.flip?item.backNote:item.note);
+    setText($('itemLead'),study.flip?item.backLead:item.lead);
+    setText($('flipKey'),study.flip?'앞면 보기':'꼬리표 뒤집기');
+    setText($('focusKey'),study.zoom?'열쇠 전체':'꼬리표 확대');
+  }
+  function keyViewProgress(){
+    const m=study.keyMotion;
+    if(!m)return {face:+study.flip,zoom:+study.zoom};
+    const t=Math.min(1,Math.max(0,(performance.now()-m.start)/m.duration));
+    const a=t*t*(3-2*t);
+    if(t===1)study.keyMotion=null;
+    return {face:m.face+(+study.flip-m.face)*a,zoom:m.zoom+(+study.zoom-m.zoom)*a};
+  }
+  function moveKey(flip){
+    if(!study||inspected!=='stallKey')return;
+    const from=keyViewProgress();
+    study.keyMotion=matchMedia('(prefers-reduced-motion: reduce)').matches?null:
+      {...from,start:performance.now(),duration:flip?680:390};
+    if(flip){study.flip=!study.flip;study.zoom=true;}
+    else study.zoom=!study.zoom;
+    study.turn=0;study.tilt=1.38;
+    keyText();
+  }
+  function showStudy(item,pickup=false){
     inspected=item.key;resetStudy();
+    const key=inspected==='stallKey';
     const flip=inspected==='heart'?'<button data-do="flipHeart" id="flipHeart">뒤집기</button>':
       inspected==='sealPair'?'<button data-do="flipSeal" id="flipSeal">뒷면 보기</button>':
       inspected==='rollShoes'?'<button data-do="flipShoe" id="flipShoe">밑창 보기</button><button id="traceCompare" data-do="traceCompare" hidden>왼쪽에 대기</button>':'';
-    const back=game.book===seat?'<button data-do="openNotes">수첩으로</button>':'<button data-do="close">내려놓기</button>';
+    const back=!pickup && game.book===seat?'<button data-do="openNotes">수첩으로</button>':'<button data-do="close">'+(key?'닫기':'내려놓기')+'</button>';
+    const tag=key?'<button data-do="flipKey" id="flipKey">꼬리표 뒤집기</button><button data-do="focusKey" id="focusKey">꼬리표 확대</button>':'';
     clearTimeout(toastTimer);$('toast').textContent='';
     modal('inspect',item.title,'<div class="evidenceLine">'+escapeHtml(item.from)+'</div>'+
       '<p id="itemNote">'+escapeHtml(item.note)+'</p><p class="evidenceBack" id="itemLead">'+escapeHtml(item.lead)+'</p>'+
-      '<div class="turnHint">물건을 드래그하거나 방향키로 돌려 보세요.</div>'+
-      '<div class="row"><button data-do="turnLeft" aria-label="왼쪽으로 돌리기">↶</button>'+
+      '<div class="turnHint">'+(key?'스페이스바로 뒤집고 드래그로 돌려 보세요.':'물건을 드래그하거나 방향키로 돌려 보세요.')+'</div>'+
+      '<div class="row">'+tag+'<button data-do="turnLeft" aria-label="왼쪽으로 돌리기">↶</button>'+
       '<button data-do="turnRight" aria-label="오른쪽으로 돌리기">↷</button>'+
-      '<button data-do="resetItem">원위치</button>'+flip+back+'</div>','evidence specimen');
+      '<button data-do="resetItem">원위치</button>'+flip+back+'</div>',key?'evidence specimen keyStudy':'evidence specimen');
     dlg.scrollTop=0;
   }
   function stopTape(){
@@ -1055,6 +1084,11 @@
       cropX,cropY,tagElapsed:ms};
   }
   function inspect(result,newSurname=false){
+    if(result.examined==='stallKey'){
+      const item=MYSTERY.keyRecord(game);
+      if(item)showStudy(item,true);
+      return;
+    }
     if(result.examined==='loanCard'){showStudy(MYSTERY.loanCard(game));return;}
     if(result.examined==='rollShoes'){showStudy(MYSTERY.shoeRecord(game));return;}
     study=null;
@@ -1091,12 +1125,23 @@
     const cropX=small?1:.61,cropY=small?(deck&&innerHeight<=700?.44:.54):1;
     if(study){
       const {tilt,turn,sheet}=study;
+      if(inspected==='stallKey'){
+        // Track the offset leather label around the key shaft, on either side.
+        const {face,zoom}=keyViewProgress(),angle=face*Math.PI;
+        const ca=Math.cos(angle),sa=Math.sin(angle),c=Math.cos(turn),s=Math.sin(turn);
+        const u=-.027-.112*zoom,v=zoom*(-.009*ca-.005*sa);
+        const h=.011+.039*sa+zoom*(.001+.009*sa-.005*ca);
+        const d=(.282-.185*zoom)*Math.max(1,innerHeight*cropY/(innerWidth*cropX));
+        const t=Math.max(tilt,.87*zoom);
+        return {floor:1,x:u*c+v*s,z:v*c-u*s+d*Math.cos(t),eyeHeight:h+d*Math.sin(t),
+          yaw:Math.PI,pitch:-t,lamp:false,cropX,cropY,study:inspected,turn,flip:study.flip,keyAngle:angle};
+      }
       const cardiac=inspected==='heart'||study.fitting;
       const size=sheet?.426:inspected==='chestPin'?.227:inspected==='rollShoes'?.40:study.fitting?.181:cardiac?.225:.32;
       const dt=performance.now()-(study.shockAt??-Infinity);
       const shudder=dt>=0 && dt<450?.006*Math.sin(dt*.06)*Math.exp(-dt/135):0;
       const d=(size+shudder)*Math.max(1,innerHeight*cropY/(innerWidth*cropX));
-      const h=sheet?.006:inspected==='stallKey'?.011:cardiac?.072:.036;
+      const h=sheet?.006:cardiac?.072:.036;
       return {floor:1,x:0,z:d*Math.cos(tilt),eyeHeight:h+d*Math.sin(tilt),
         yaw:Math.PI,pitch:-tilt,lamp:false,cropX,cropY,study:inspected,turn,flip:study.flip,compare:study.compare,
         notch:cardiac?RULES.pinMark(game):undefined,pinTurn:study.fitting?pinPosition():null};
@@ -1546,8 +1591,11 @@
           updateSoles();
         }
         break;
+      case 'flipKey':moveKey(true);break;
+      case 'focusKey':moveKey(false);break;
       case 'resetItem':
         if(study){resetStudy();if(inspected==='rollShoes')updateSoles();if(inspected==='heart')heartText();if(inspected==='sealPair')sealText();}
+        if(study && inspected==='stallKey')keyText();
         break;
       case 'close':closePanel();break;case 'home':home();break;case 'create':enterRoom(false);break;case 'solo':newSolo();break;
       case 'openNotes':
@@ -1665,6 +1713,10 @@
         }
         return;
       }
+      if(panel==='inspect' && study && inspected==='stallKey' && e.code==='Space'){
+        if(e.target.tagName==='BUTTON' && e.target.matches?.(':focus-visible'))return;
+        e.preventDefault();if(!e.repeat)moveKey(true);return;
+      }
       if(tagStudy && e.code==='Space'){
         e.preventDefault();if(!e.repeat)turnTag();return;
       }
@@ -1768,8 +1820,8 @@
     advanceSweep(t);
     if(game && t>stepAt){stepAt=t+(game.phase==='waiting'?650:session?125:100);if(session && ['active','waiting'].includes(game.phase))sync();else if(!session && game.phase==='active'&&panel!=='pause'&&!readingSolo())command('');hud();}
     ambient(t);
-    const registering=panel==='inspect' && inspected==='rollBook';
-    const frameRate=departure||wiping||instrument||deck||calling||registering?30:game&&!panel?(quality==='low'?30:60):(game?20:12);
+    const handling=panel==='inspect' && (inspected==='rollBook'||study?.keyMotion);
+    const frameRate=departure||wiping||instrument||deck||calling||handling?30:game&&!panel?(quality==='low'?30:60):(game?20:12);
     if(t+.5<frameAt)return;
     // Carry the fraction of a refresh forward on e.g. 75 and 144 Hz panels.
     // After a stall, start a new interval instead of submitting catch-up frames.

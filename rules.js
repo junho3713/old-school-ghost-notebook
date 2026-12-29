@@ -600,9 +600,9 @@
     if(c.mirrorRead)door.push('','거울에 맺힌 글씨　「03번 칸 · 문 아래」'+(c.deskRead?'':'　〈1-A 청소 당번〉'));
     if(c.clockRead || c.keyTaken){
       const past=s.bell && s.tickAt>=s.bell.endAt;
-      (past?filed:entries).push('','하교 방송 · 오후 4시 44분',
-        c.clockRead?'시계 밑에 새긴 글씨　「복도에선 종이 멎을 때까지 발을 떼지 마. 발소리를 따라와.」':
-          '열쇠 꼬리표 뒷면　「복도에서 하교 종을 들은 아이들은 모두 그 자리에 멈춰 섰다. 한 명만 빼고.」');
+      const tag=mystery().keyRecord(s);
+      (past?filed:entries).push('',tag?'하교 방송 · '+(c.clockRead?'괘종시계와 ':'')+'03번 열쇠 꼬리표 뒷면':'하교 방송 · 오후 4시 44분',
+        tag?tag.backNote:'시계 밑에 새긴 글씨　「복도에선 종이 멎을 때까지 발을 떼지 마. 발소리를 따라와.」');
     }
     if(c.broadcastRead){
       (s.items.heart?filed:entries).push('','숙직 일지에 눌린 글씨','「흰 커튼을 친 침대 두 개. 맞은편 약품장의 ‘교구 보관’ 칸에 심장 모형을 넣었다. 열쇠는 1-A 당번에게 인계.」');
@@ -981,7 +981,9 @@
     if(s.phase!=='active' || !action || typeof action!=='string') return {notice:'',teleport:false};
     const key=context(s,id).target;
     const readingCard=key==='heartCabinet' && s.items.heart && s.mystery.cabinetOpen;
+    const pickingUpKey=key==='stallKey' && !s.mystery.keyTaken;
     const notice=interact(s,id,key,action,now);
+    if(action==='use' && pickingUpKey && s.mystery.keyTaken)return {notice,examined:'stallKey',teleport:false};
     if(action==='use' && readingCard)return {notice,examined:'loanCard',teleport:false};
     if(action==='use' && ['deskMemo','broadcastLog','rollBook','rollTag','rollTape','rollShoes'].includes(key)
       && (p.lamp||s.lights[room(p)]) && (key==='rollTape' || key==='rollTag' ?

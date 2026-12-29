@@ -426,6 +426,26 @@
       lead:r.trace?'복도에서 본뜬 발자국이 있다. 실내화를 뒤집어 보자.':
         '뒤집어서 두 뒤축을 비교해 보자. 복도에서 같은 자국을 본 적이 있나?'};
   }
+  // The finder can inspect the tag immediately. Reopening the notebook
+  // still requires holding it, and uses the same record at the current bell phase.
+  function keyRecord(s){
+    if(s.day!==1 || s.practice || !s.mystery.keyTaken)return null;
+    const c=s.mystery,b=s.bell;
+    const inspect='마지막 발자국에 손전등을 비추고 E를 눌러 보자.';
+    let backLead;
+    if(!b)backLead='복도에 젖은 발자국이 다가오면 눈으로만 따라가자. 종이 멎은 뒤 '+inspect;
+    else if(s.tickAt<b.ringAt)backLead='스피커에서 잡음이 난다. 곧 종이 울린다. 복도에선 발을 멈추고 바닥을 살펴보자.';
+    else if(s.tickAt<b.endAt)backLead='아직 종이 울린다. 복도에서는 시선만 돌려 발자국을 따라가자. 종이 멎은 뒤 '+inspect;
+    else if(c.roll.trace)backLead='종이 멎었다. 수첩 별지에 본뜬 발자국을 현관의 실내화 밑창과 비교해 보자.';
+    else backLead=Object.values(b.paths||{}).some(path=>path.stoppedAt==null)?
+      '종이 멎었다. 복도에 물기가 남아 있다. '+inspect:'종이 멎었다. 이제 복도를 걸어도 된다.';
+    return {key:'stallKey',title:'03번 열쇠',from:'화장실　/　세 번째 칸',
+      note:'낡은 가죽표에 십자가가 그려진 약병과 숫자 03이 찍혀 있다. 아래에 작은 글씨로 「숙직 일지 참조」.',
+      lead:c.cabinetOpen?'약품장 문을 연 열쇠다. 문에 붙어 있던 교구 보관표에도 같은 그림이 있었다.':
+        c.broadcastRead?'일지에 그려진 침대 맞은편 약품장. 문에 같은 약병 그림이 있는지 보자.':'밤새 학교를 지키는 선생님은 어디에서 일지를 썼을까?',
+      backNote:'4:44　「하교 종이 울리는 10초 동안 복도에서는 한 발짝도 떼지 마. 방 안에선 걸어도 돼.」',
+      backLead};
+  }
   // Only recorded finds are available for re-examination. The second night
   // uses a new set of evidence even though day-one flags survive a save.
   function loanCard(s){
@@ -447,10 +467,7 @@
         '금색 선을 따라 손가락을 옮기자 플라스틱 속에서 무언가 한 번 뛰었다. 뒤쪽에 차가운 쇠가 만져진다.',
         '뒷면의 금속판을 살펴보자.');
       if(c.cabinetOpen && s.items.heart)items.push(loanCard(s));
-      if(c.keyTaken)add('stallKey','03번 열쇠','화장실　/　세 번째 칸',
-        '낡은 가죽표에 십자가가 그려진 약병과 숫자 03이 찍혀 있다. 아래에 작은 글씨로 「숙직 일지 참조」.',
-        c.cabinetOpen?'약품장 문을 연 열쇠다. 문에 붙어 있던 교구 보관표에도 같은 그림이 있었다.':
-        c.broadcastRead?'일지에 그려진 침대 맞은편 약품장. 문에 같은 약병 그림이 있는지 보자.':'밤새 학교를 지키는 선생님은 어디에서 일지를 썼을까?');
+      if(c.keyTaken)items.push(keyRecord(s));
       if(c.chestPin)add('chestPin','황동 핀','과학실　/　복도 쪽 실험대',
         '둥근 머리를 옆으로 돌려 보니 깊은 일자 홈이 있다. 나사산 위로 파란 물감이 한 줄 남았다.',
         fitted?'파란 선을 잇자 모형 안에서 심장 소리가 멎었다.':
@@ -489,7 +506,7 @@
       music:{...s.music,sealCode:m.sealLeft&&m.sealRight?s.music.sealCode:undefined,
         pattern:complete && s.book===id?s.music.pattern:[]}};
   }
-  root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,paneTrace,
+  root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,keyRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,paneTrace,
     newRoll,rollNotes,rollLead,rollReady,callName,operateTape,turnTag,cabinetDelay,cabinetMoving,loanCard};
   if(typeof module!=='undefined' && module.exports)module.exports=root.MYSTERY;
 })(globalThis);

@@ -1,15 +1,17 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm'),W=require('../world.js');
-const {registerTiles,registerFrame,registerArt,registerPose,makeRegister}=vm.runInNewContext(
+const {keyWarningTile,registerTiles,registerFrame,registerArt,registerPose,makeRegister}=vm.runInNewContext(
   fs.readFileSync(require.resolve('../mystery-art.js'),'utf8')+
-  ';({registerTiles,registerFrame,registerArt,registerPose,makeRegister})'
+  ';({keyWarningTile,registerTiles,registerFrame,registerArt,registerPose,makeRegister})'
 );
 const spot=W.spots.rollBook;
 const {paths,px,pz,yaw}=registerArt;
 const [ring,arrow]=paths,segments=ring.length+arrow.length-2;
 test('attendance ink stays clear of the contact shadows and duty window masks',()=>{
-  const occupied=[[0,0,2048,824],[990,838,1610,1024]];
+  const {x,y,w,h}=keyWarningTile;
+  assert(x>=1616&&x+w<=2048&&y>=830&&y+h<=1024);
+  const occupied=[[0,0,2048,824],[990,838,1610,1024],[x,y,x+w,y+h]];
   for(const {x,y,row,letter} of registerTiles(W)){
     const rect=letter?[x,y,x+46,y+46]:[x,y-(row?8:0),x+432,y+(row?144:152)];
     const [l,t,r,b]=rect;

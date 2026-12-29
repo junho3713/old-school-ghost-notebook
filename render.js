@@ -385,6 +385,7 @@ function createSchoolRenderer(canvas) {
     uniform vec4 basis;
     uniform vec2 scale;
     uniform vec4 spin;
+    uniform mediump vec3 study;
     uniform vec2 pendulumTurn;
     uniform vec2 wristTilt;
     uniform mediump vec4 keyAction;
@@ -537,7 +538,13 @@ function createSchoolRenderer(canvas) {
                           topFace?localPos.z:localPos.y);
         if(uv.x>.5)colour*=finishAndHeight.rgb;
       }`:''}
-      if(spin.w!=0.){
+      if(study.z==1. && (spin.w!=0. || spin.z<0.)){
+        // Turn the actual key around its long axis without rolling the desk.
+        mat2 turn=mat2(spin.z,spin.w,-spin.w,spin.z);
+        vec2 axis=vec2(.011,0.);
+        localPos.yz=axis+turn*(localPos.yz-axis);
+        localNormal.yz=turn*localNormal.yz;
+      }else if(spin.w!=0.){
         mat2 roll=mat2(spin.z,spin.w,-spin.w,spin.z);
         localPos.xy=roll*localPos.xy;
         localNormal.xy=roll*localNormal.xy;
@@ -566,6 +573,7 @@ function createSchoolRenderer(canvas) {
     uniform sampler2D tex, labels, mirrorInk, contactMap, complexionTexture, knitTexture, hairTexture, foyerInk;
     uniform mediump vec3 eye, direction;
     uniform mediump vec3 study; // cosine, sine, object type (0 during play, -1 for the desk tag)
+    uniform mediump vec2 keyRoll;
     uniform mediump vec2 traceTime;
     uniform mediump vec4 lockerLight; // inside, captive beam, knock, outside beam
     uniform mediump vec4 stallInk; // left and right prints, failed rhythm, tally
@@ -1294,6 +1302,16 @@ function createSchoolRenderer(canvas) {
         float edge=pow(1.-clamp(dot(N,V),0.,1.),3.);
         vec3 shade=base*(vec3(.44,.47,.51)+vec3(.83,.76,.65)*diffuse);
         shade+=vec3(.99,.87,.68)*polish*gloss+vec3(.41,.59,.66)*edge*polish;
+        if(study.z<1.5 && world.y>=-.001 && m>0.){
+          // Anchor the scuffs to the brass and leather as the tag rolls over.
+          vec2 p=vec2(dot(world.xz,vec2(study.x,-study.y)),dot(world.xz,study.yx));
+          vec2 yz=mat2(keyRoll.x,-keyRoll.y,keyRoll.y,keyRoll.x)*vec2(world.y-.011-.039*keyRoll.y,p.y);
+          vec2 uv=vec2(p.x,yz.y)+yz.x*vec2(.25,.75);
+          vec3 grain=texture2D(tex,(vec2(1.018,3.018)+fract(uv*10.)*.964)/4.).rgb;
+          float wear=smoothstep(.52,.75,grain.g);
+          shade*=.72+.36*grain.r;
+          shade=mix(shade,shade*vec3(.41,.52,.47),wear*polish*.72);
+        }
         if(study.z>6.5 && m>0.){
           vec2 p=vec2(dot(world.xz,vec2(study.x,-study.y)),dot(world.xz,study.yx));
           vec3 speck=texture2D(tex,(vec2(1.018,3.018)+fract((p+world.y*vec2(.12,.45))*6.)*.964)/4.).rgb;
@@ -1314,15 +1332,27 @@ function createSchoolRenderer(canvas) {
         if(world.y<-.001){
           vec2 q=world.xz-vec2(.009,-.007);
           q=vec2(dot(q,vec2(study.x,-study.y)),dot(q,study.yx));
-          vec2 span=study.z>3.5?vec2(study.z>4.5?.157:.077,.181):vec2(study.z<1.5?.155:.121,.014);
+          vec2 span=study.z>3.5?vec2(study.z>4.5?.157:.077,.181):vec2(.121,.014);
           if(study.z>6.5){
             q.x+=.005;
             span=vec2(.055*(1.-smoothstep(.012,.096,q.y)*.71),.079);
           }else if(study.z>5.5){q.x=abs(q.x)-.062;span=vec2(.044,.129);}
           if(study.z>2.5 && study.z<3.5)span.y+=.015*(1.-smoothstep(-.01,.035,q.x));
-          if(study.z<1.5)q.x+=.025;
           vec2 gap=max(abs(q)-span,0.);
           float ao=1.-smoothstep(0.,.045,length(gap));
+          if(study.z<1.5){
+            // Let light pass through the bow. Lift and soften the separate
+            // shank, bit and leather silhouettes during the turn.
+            float lift=keyRoll.y,c=keyRoll.x;
+            vec2 k=world.xz-vec2(.006,-.004)*(1.+3.*lift);
+            k=vec2(dot(k,vec2(study.x,-study.y)),dot(k,study.yx));
+            float bow=abs(length((k+vec2(.036,0.))*vec2(.91,1.+2.*lift))-.03)-.005;
+            float shaft=length(vec2(max(abs(k.x-.058)-.061,0.),k.y))-.006;
+            float bit=length(max(abs(k-vec2(.105,.016*c))-vec2(.018,.014*abs(c)),0.));
+            float fob=length(max(abs(k+vec2(.134,.009*c+.005*lift))-vec2(.04,.021*abs(c)),0.))-.003;
+            float dist=min(min(bow,shaft),min(bit,fob));
+            ao=(1.-smoothstep(0.,.014+lift*.028,dist))*(1.-.59*lift);
+          }
           shade*=.76-.43*ao;
         }
         float fade=smoothstep(.14,.36,length(world.xz));
@@ -1670,6 +1700,7 @@ function createSchoolRenderer(canvas) {
   uniforms.pendulumTurn=gl.getUniformLocation(program,'pendulumTurn');
   for(const name of ['wristTilt','partnerPos','partnerAim','castCentre','castAxes','castPose'])uniforms[name]=gl.getUniformLocation(program,name);
   uniforms.study=gl.getUniformLocation(program,'study');
+  uniforms.keyRoll=gl.getUniformLocation(program,'keyRoll');
   uniforms.departure=gl.getUniformLocation(program,'departure');
   uniforms.registerCast=gl.getUniformLocation(program,'registerCast');
   uniforms.traceTime=gl.getUniformLocation(program,'traceTime');
@@ -1927,6 +1958,11 @@ function createSchoolRenderer(canvas) {
         }
       }
       k.restore();
+    }
+    if(typeof drawKeyWarning==='function'){
+      const {x,y,w,h}=keyWarningTile;
+      k.save();k.setTransform(1,0,0,1,x,y);k.globalCompositeOperation='source-over';
+      k.beginPath();k.rect(0,0,w,h);k.clip();drawKeyWarning(k);k.restore();
     }
     upload(c,3,true);gl.uniform1i(gl.getUniformLocation(program,'contactMap'),3);
   }
@@ -4734,7 +4770,8 @@ function createSchoolRenderer(canvas) {
     if(camera.study){
       const kind=({stallKey:1,chestPin:2,stubDriver:3,sealPair:5,loanCard:5,rollShoes:6,heart:7,fitting:7})[camera.study]||4;
       gl.uniform3f(uniforms.study,Math.cos(camera.turn),Math.sin(camera.turn),kind);
-      investigation.preview(camera.study,bind,camera.turn,camera.flip,camera.notch,camera.pinTurn,game?.music?.sealCode);
+      if(kind===1)gl.uniform2f(uniforms.keyRoll,Math.cos(camera.keyAngle||0),Math.sin(camera.keyAngle||0));
+      investigation.preview(camera.study,bind,camera.turn,camera.flip,camera.notch,camera.pinTurn,game?.music?.sealCode,camera.keyAngle);
       if(camera.flip && camera.compare && camera.study==='rollShoes'){
         gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
         const x=.062*camera.compare;

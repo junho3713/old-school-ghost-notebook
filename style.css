@@ -270,6 +270,15 @@ body:has(#overlay:not([hidden]) .glassVisit) :is(header,#hud){visibility:hidden}
 .specimen .row button {min-width:42px;min-height:42px;padding:.5rem .65rem}
 .specimen .row button[data-do^="turn"] {font-size:1.28rem}
 .specimen .row button:hover {background:#81432e}
+.keyStudy .row {display:grid;grid-template-columns:auto auto 1fr 1fr}
+.keyStudy .row #flipKey,.keyStudy .row #focusKey {grid-column:span 2}
+.keyStudy .row #flipKey {background:#743825;color:#fff7df}
+.keyStudy .row #flipKey:hover {background:#542418}
+@media(max-width:850px),(max-height:620px){
+  #dialog.keyStudy {padding:14px 18px}
+  .keyStudy .row button {font-size:.85rem;padding:.35rem}
+  .keyStudy .turnHint {display:none}
+}
 .pinStudy .pinReading{display:block;font-size:.82rem;margin-top:.9rem;color:#534733;word-break:keep-all}
 .pinStudy #lockPin{background:#713520;color:#fff3cf}
 .pinStudy #lockPin:disabled{opacity:.58;cursor:wait}

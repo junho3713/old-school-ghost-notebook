@@ -72,11 +72,11 @@ function frameDigest(wide){
     }else vertices.set(src.subarray(start*13,(start+count)*13));
     hash.update(vertices);
   };
-  let power,position,aim,wrist,depthUploads=0;
+  let power,position,aim,wrist,depthUploads=0,spin,offset;
   const gl=new Proxy({
     getUniformLocation:(_,key)=>key,
-    uniform4f(key,...v){if(key==='partnerPos')position=v;},
-    uniform3f(key,...v){if(key==='partnerAim')aim=v;},
+    uniform4f(key,...v){if(key==='partnerPos')position=v;if(key==='spin')spin=v;},
+    uniform3f(key,...v){if(key==='partnerAim')aim=v;if(key==='offset')offset=v;},
     uniform2f(key,...v){if(key==='wristTilt')wrist=v;},
     texSubImage2D(target,level,x,y,w,h,format,type,data){
       if(x!==256 || y!==160)return;
@@ -129,7 +129,7 @@ function frameDigest(wide){
   assert.ok(power?.length && power.every(v=>v===0),'every building light starts off, even with the flashlight enabled');
   const {spots}=require('../world.js');
   game.mystery.keyRevealed=true;
-  for(const [id,triangles] of [['stallKey',3166],['chestPin',2848],['stubDriver',2928]]){
+  for(const [id,triangles] of [['stallKey',4076],['chestPin',2848],['stubDriver',2928]]){
     const {x,z,floor,yaw,targetY,targetX,targetZ}=spots[id];
     const pitch=Math.atan2(targetY-1.59,Math.hypot(targetX-x,targetZ-z));
     const look=angle=>{
@@ -144,6 +144,17 @@ function frameDigest(wide){
     counts=[];
     renderer.draw({x:0,z:.21,floor:1,yaw:Math.PI,pitch:-.62,eyeHeight:.17,study:id,turn:.3},game);
     assert.deepEqual(counts,[2,triangles],id+' must reuse only the desk and original model');
+    if(id==='stallKey'){
+      const before=bytes;
+      for(const keyAngle of [Math.PI/2,Math.PI]){
+        counts=[];
+        renderer.draw({x:0,z:.21,floor:1,yaw:Math.PI,pitch:-.62,eyeHeight:.17,study:id,turn:0,keyAngle},game);
+        assert.deepEqual(counts,[2,triangles]);
+        assert.deepEqual(spin.slice(2),[Math.cos(keyAngle),Math.sin(keyAngle)]);
+        assert(Math.abs(offset[1]-.039*Math.sin(keyAngle))<1e-6);
+      }
+      assert.equal(bytes,before,'flipping and lifting the key must not rebuild it');
+    }
   }
   assert.equal(depthUploads,0,'solo rendering does not construct a remote depth map');
   const camera={floor:2,x:20.7,z:5.3,yaw:-2.65,pitch:-.14,lamp:false};

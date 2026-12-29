@@ -11,7 +11,7 @@ function storage(state){
     read:()=>JSON.parse(data.get(slot)??'null')};
 }
 // Each VM represents a fresh browser tab with the same persistent storage.
-function tab(localStorage){
+function tab(localStorage,clock=performance){
   const nodes=new Map(),listeners=new Map(),noop=()=>{};
   function el(id){
     if(!nodes.has(id))nodes.set(id,{textContent:'',focus:noop,setAttribute:noop,classList:{toggle:noop},
@@ -20,7 +20,7 @@ function tab(localStorage){
   }
   const document={getElementById:el,hidden:false,addEventListener:(k,f)=>listeners.set('doc-'+k,f),querySelectorAll:()=>[]};
   const sandbox=vm.createContext({WORLD,RULES,MYSTERY,localStorage,sessionStorage:storage(),document,
-    location:{protocol:'file:',search:'?muted=1'},URLSearchParams,performance,devicePixelRatio:1,innerWidth:960,innerHeight:600,
+    location:{protocol:'file:',search:'?muted=1'},URLSearchParams,performance:clock,devicePixelRatio:1,innerWidth:960,innerHeight:600,
     window:{addEventListener:(k,f)=>listeners.set(k,f)},matchMedia:()=>({matches:false}),
     createSchoolRenderer:()=>({draw:noop}),requestAnimationFrame:noop,setTimeout:noop,clearTimeout:noop});
   const harness='globalThis.peek=()=>({game,soloClock,panel});globalThis.coop=()=>{game=RULES.create("coop");session={};};globalThis.studyView=closeUp;globalThis.captiveView=lockupCamera;globalThis.turn=look;';
@@ -267,6 +267,38 @@ test('a legacy lockup resumes inside, remembers signals and never saves a pose i
   assert(!saved.lamp);assert.equal(saved.knocks,1);assert(WORLD.canStand(saved.floor,saved.x,saved.z));
   const a=tab(disk);a.click('continueSolo');a.click('use');a.click('use');
   assert(!a.peek().game.players.p1.trapped);assert.match(a.el('toast').textContent,/수첩/);
+});
+test('the 03 tag turns at pickup and can be read again after saving',()=>{
+  const s=RULES.create('solo',1000),q=WORLD.spots.stallKey;
+  s.book='p1';s.bookDrop=null;
+  Object.assign(s.mystery,{bookFound:true,deskRead:true,keyRevealed:true});
+  const pitch=Math.atan2(q.targetY-1.59,Math.hypot(q.targetX-q.x,q.targetZ-q.z));
+  Object.assign(s.players.p1,{floor:q.floor,x:q.x,z:q.z,lamp:false,yaw:q.yaw,pitch});
+  let now=1300;
+  const disk=storage(s),b=tab(disk,{now:()=>now});
+  b.click('continueSolo');b.click('use');
+  assert.equal(b.peek().panel,'inspect');assert.equal(b.view().study,'stallKey');
+  assert.match(b.el('dialog').innerHTML,/꼬리표 뒤집기/);
+  const clock=b.peek().soloClock;
+  b.key('Space');now+=340;
+  assert.equal(b.view().keyAngle,Math.PI/2);
+  assert.match(b.el('itemNote').textContent,/4:44.*10초/);
+  b.choose('flipKey');
+  assert.equal(b.view().keyAngle,Math.PI/2,'no jump on a second flip');
+  now+=700;assert.equal(b.view().keyAngle,0);
+  assert.match(b.el('itemNote').textContent,/숙직 일지/);
+  b.choose('flipKey');now+=700;
+  const back=b.view();assert.equal(back.keyAngle,Math.PI);
+  assert.match(b.el('itemLead').textContent,/손전등/);
+  b.choose('focusKey');now+=400;
+  assert(b.view().eyeHeight>back.eyeHeight);assert.equal(b.view().keyAngle,Math.PI);
+  b.choose('resetItem');assert.equal(b.view().keyAngle,0);
+  assert.match(b.el('itemNote').textContent,/약병/);
+  assert.equal(b.peek().soloClock,clock);assert(!b.peek().game.bell);
+  b.key('KeyE');assert.equal(b.peek().panel,'');b.hide();
+  const a=tab(disk);a.click('continueSolo');a.click('bookBtn');a.examine('stallKey');
+  assert.equal(a.view().keyAngle,0);a.choose('flipKey');
+  assert.match(a.el('itemNote').textContent,/4:44/);
 });
 test('only collected tools can be turned, reset and read without moving the player',()=>{
   const s=RULES.create('solo',500);
