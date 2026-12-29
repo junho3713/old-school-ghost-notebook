@@ -282,6 +282,9 @@ body:has(#overlay:not([hidden]) .glassVisit) :is(header,#hud){visibility:hidden}
   color:#643526;background:#d8d3b9;font:700 1rem/1.75 var(--serif);
 }
 #toast {width:max-content;word-break:keep-all;overflow-wrap:anywhere}
+@media (max-width:680px) and (orientation:portrait){
+  #use.belowPrint {transform:translateY(9vh)}
+}
 @media(max-width:480px) {
   #dialog.notebook {padding:1rem .85rem;border-left-width:6px!important}
   .notebook .dialogHead {gap:.45rem;margin-bottom:.8rem}

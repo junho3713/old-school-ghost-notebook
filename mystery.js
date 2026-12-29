@@ -138,7 +138,7 @@
     return lines.join('\n');
   }
   function create(){
-    return {bookFound:false,clockRead:false,deskRead:false,broadcastRead:false,knocks:0,knockBy:null,responseAt:0,
+    return {bookFound:false,clockRead:false,deskRead:false,paneAt:null,paneRead:false,broadcastRead:false,knocks:0,knockBy:null,responseAt:0,
       knockX:0,knockZ:0,scareAt:0,answerAt:0,keyRevealed:false,keyTaken:false,cabinetOpen:false,cabinetAt:null,
       ragSpot:ragSpots[Math.floor(Math.random()*ragSpots.length)],chalkNotes:[],mirrorNote:'',mirrorRead:false,
       chestPin:false,stubDriver:false,sealLeft:false,sealRight:false,roll:newRoll()};
@@ -174,6 +174,22 @@
     const m=s.mystery,notes=m.chalkNotes.length?m.chalkNotes:m.visibleChalk||s.music.pattern.slice(0,2);
     return notes.length?'첫째  '+notes[0]+'  ·  둘째  '+notes[1]:'';
   }
+  function facesPane(p,reading=false){
+    if(!p || p.trapped || p.away || p.floor!==1 || w().roomAt(1,p.x,p.z)?.id!=='class1a')return false;
+    const pane=w().spots.dutyPane,dx=pane.targetX-p.x,dz=pane.targetZ-p.z,dy=pane.targetY-1.59;
+    const d=Math.hypot(dx,dy,dz),tilt=p.pitch||0;
+    return dz>.12 && d<(reading?2.12:3.4) && dz/d>.51 &&
+      (Math.cos(tilt)*(Math.sin(p.yaw)*dx+Math.cos(p.yaw)*dz)+Math.sin(tilt)*dy)>d*(reading?.93:.957);
+  }
+  function paneReady(s){
+    const m=s.mystery;
+    return s.day===1 && !s.practice && m.deskRead && m.paneAt!=null && s.tickAt-m.paneAt>=w().spots.dutyPane.readAfter;
+  }
+  function paneTrace(s){
+    return {ragStall1:'세면대 쪽 첫 칸의 문, 01. 흰 천은 그 안쪽 바닥에 있다.',
+      ragStall2:'가운데 칸의 문, 02. 흰 천은 그 안쪽 바닥에 있다.',
+      ragRack:'대걸레 자루 밑을 가리키는 화살표. 흰 천은 화장실 맨 끝에 있다.'}[s.mystery.ragSpot];
+  }
   function targets(s,p){
     const m=s.mystery,room=w().roomAt(p.floor,p.x,p.z)?.id;
     if(!s.practice && records[room])return [records[room]];
@@ -184,7 +200,7 @@
         if(!s.practice && m.bookFound && !m.roll.released)keys.push('rollShoes');
         return keys;
       }
-      case 'class1a':return s.day===1?['deskMemo']:[];
+      case 'class1a':return s.day!==1?[]:paneReady(s)&&facesPane(p,true)?['deskMemo','dutyPane']:['deskMemo'];
       case 'broadcast':return s.day===1?['broadcastLog']:findVisible(s,p,'sealRight',room)?['sealRight']:[];
       case 'science':return findVisible(s,p,'chestPin',room)?['chestPin']:[];
       case 'art':return findVisible(s,p,'stubDriver',room)?['stubDriver']:[];
@@ -215,6 +231,10 @@
     if(key==='wetTrace')return '마지막 발자국 살펴보기';
     if(key==='rollShoes')return '젖은 실내화 살펴보기';
     if(key==='hallClock')return m.clockRead?'시계 밑의 경고 다시 읽기':'멈춘 괘종시계 살피기';
+    if(key==='dutyPane'){
+      if(!p?.lamp)return '유리창에 남은 자국 살피기';
+      return m.paneRead?'손자국 다시 읽기':'유리창의 손자국 읽기';
+    }
     if(key===m.ragSpot)return '흰 천 집어 들기';
     const labels={deskMemo:m.deskRead?'당번 쪽지 다시 읽기':'접힌 쪽지 펼치기',broadcastLog:m.broadcastRead?'숙직 일지 다시 읽기':'먹지 자국 살피기',
       heartCabinet:!m.cabinetOpen?(m.keyTaken?'03번 열쇠로 약품장 열기':'보관함 자물쇠 살피기'):
@@ -261,6 +281,10 @@
   }
   function tick(s,now){
     const m=s.mystery;
+    // Reading can take as long as needed. Only a look back into the pane
+    // from inside 1-A starts the shared encounter.
+    if(s.day===1 && !s.practice && m.deskRead && m.paneAt==null &&
+      Object.values(s.players).some(p=>facesPane(p)))m.paneAt=now;
     if(!m.knockBy || s.day!==1)return;
     const p=s.players[m.knockBy];
     const interrupted=!p || p.floor!==1 || p.trapped || p.lamp || s.lights.restroom;
@@ -282,6 +306,14 @@
     if(key==='washKnock')return knock(s,p,now);
     if(!label(s,key,p))return;
     if(key==='rollMirror'||fragments.includes(key))return register(s,p,key,now);
+    if(key==='dutyPane'){
+      if(!paneReady(s) || !facesPane(p,true))return '';
+      if(!p.lamp)return '유리 안쪽에 세 줄이 남았다. 손전등을 비춰 보자.';
+      if(!m.bookFound)return '현관 벤치의 수첩에 이 그림을 옮길 수 있겠다.';
+      m.paneRead=true;
+      if(s.items.cloth)return '챙긴 흰 천과 똑같은 모양이다. 그 옆에 세 줄의 물기가 흐른다.';
+      return paneTrace(s);
+    }
     if(key==='wetTrace'){
       if(!p.lamp)return '바닥에 물기가 남았다. 손전등을 비춰 보자.';
       m.roll.trace=true;m.roll.traceAt=now;
@@ -361,6 +393,7 @@
       case 'wetTrace':return c.roll.trace;
       case 'rollShoes':return c.roll.shoes;
       case 'deskMemo':return c.deskRead;
+      case 'dutyPane':return c.paneRead;
       case 'broadcastLog':return c.broadcastRead;
       case 'mirrorCode':return s.day===1?c.mirrorRead:Boolean(c.mirrorNote);
       case 'chalkCode':return c.chalkNotes.length===2;
@@ -439,7 +472,7 @@
       music:{...s.music,sealCode:m.sealLeft&&m.sealRight?s.music.sealCode:undefined,
         pattern:complete && s.book===id?s.music.pattern:[]}};
   }
-  root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,
+  root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,paneTrace,
     newRoll,rollNotes,rollLead,rollReady,callName,operateTape,turnTag,cabinetDelay,cabinetMoving,loanCard};
   if(typeof module!=='undefined' && module.exports)module.exports=root.MYSTERY;
 })(globalThis);

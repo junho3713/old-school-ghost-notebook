@@ -28,6 +28,7 @@ from make_hydrant import hydrant
 from make_globe import globe
 from make_evidence import EVIDENCE, evidence, TAG_PARTS, name_tag
 from make_seal_stamps import STAMPS, seal_stamps
+from make_pane_hand import PANE, pane_hand
 from make_ritual_tools import TOOLS, ritual_tools
 from make_indoor_shoes import indoor_shoes
 from make_lockup import lockup
@@ -53,6 +54,7 @@ ASSETS += LATCH
 ASSETS += make_tape.TRANSPORT
 ASSETS += TAG_PARTS
 ASSETS += STAMPS
+ASSETS += PANE
 MATERIALS = {
     "Ebonised pearwood": ("302d2c", 2), "Polished lid": ("423c37", 2),
     "Walnut edge": ("705443", 2), "Burr walnut": ("866148", 2),
@@ -693,6 +695,11 @@ if "--append-evidence" in sys.argv or any(flag in sys.argv for flag in ("--appen
         finish(names)
     bpy.context.preferences.filepaths.save_version=0
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'school-props.blend'),compress=True)
+elif "--fit-pane" in sys.argv:
+    pane_hand(globals())
+    finish(PANE)
+    bpy.context.preferences.filepaths.save_version=0
+    bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'school-props.blend'),compress=True)
 elif "--fit-stamps" in sys.argv:
     seal_stamps(globals())
     finish(STAMPS)
@@ -734,6 +741,7 @@ elif "--export-only" not in sys.argv:
     name_tag(globals())
     seal_stamps(globals())
     ritual_tools(globals())
+    pane_hand(globals())
     indoor_shoes(globals())
     lockup(globals())
     rescuer(globals())

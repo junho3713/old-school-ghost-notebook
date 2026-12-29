@@ -323,9 +323,22 @@
     connectShot(source,gain,.9*(dz*Math.sin(camera.yaw)-dx*Math.cos(camera.yaw))/Math.max(.5,d));
     source.start();
   }
+  const windowKnock='톡, 톡. 등 뒤에서 복도 쪽 유리창을 두드린다.';
+  let heardPane=null;
+  function paneSound(t){
+    const at=game.mystery.paneAt;
+    if(at==null || game.day!==1){heardPane=null;return;}
+    if(heardPane===at)return;
+    if($('toast').textContent===windowKnock){clearTimeout(toastTimer);$('toast').textContent='';}
+    const age=gameTime(t)-at;
+    if(age<940)return;
+    heardPane=at;
+    if(age>1160 || panel || WORLD.roomAt(camera.floor,camera.x,camera.z)?.id!=='class1a')return;
+    tone(113,.076,.23,0,'triangle');tone(474,.041,.078);tone(917,.021,.096,.009);
+  }
   function ambient(t) {
     if (!game || game.phase!=='active') {themeTrack?.silence();pianoTrack?.leave();return;}
-    modelStep(t);
+    modelStep(t);paneSound(t);
     if(panel!=='pause' && !readingSolo() && !document.hidden)washroomSound(t);
     if (!sound || panel==='pause' || readingSolo() || document.hidden) {themeTrack?.silence();pianoTrack?.silence();return;}
     const height=(camera.floor-1)*WORLD.floorHeight+WORLD.relativeHeight(camera.floor,camera.x,camera.z);
@@ -381,7 +394,15 @@
     if(panel==='party' && game?.phase==='waiting'){home();return;}
     if(!game){setPanel('home');return;}
     if(game.phase==='won'||game.phase==='lost'){ending();return;}
+    const tapBack=panel==='inspect' && inspected==='deskMemo' && game.day===1 &&
+      game.mystery.deskRead && game.mystery.paneAt==null;
     setPanel('');canvas.focus({preventScroll:true});if(lock)lockMouse();
+    if(tapBack){
+      toast(windowKnock);
+      for(const delay of [0,.295]){
+        tone(273,.043,.115,delay,'triangle');tone(841,.016,.066,delay+.005);
+      }
+    }
     hud(true);
   }
   // Use game time as the save epoch. A piano or bell never advances offline.
@@ -987,7 +1008,7 @@
     if(inspected==='rollTape'){recorder(result);return;}
     if(inspected==='rollTag'){inspectTag(result);return;}
     const [line,title,note]={
-      deskMemo:['1-A　/　김서윤','접힌 당번 쪽지','번호를 본 뒤에는 손전등도 꺼. 황동 고리 안의 칼금만큼 한 박자씩 세 번. 문에 손자국이 둘 생겨도 열쇠가 떨어질 때까지 꼼짝 마.'],
+      deskMemo:['1-A　/　김서윤','접힌 당번 쪽지','번호를 본 뒤에는 손전등도 꺼. 황동 고리 안의 칼금만큼 한 박자씩 세 번. 문에 손자국이 둘 생겨도 열쇠가 떨어질 때까지 꼼짝 마.\n\n내가 흰 천을 어디에 뒀는지, 등 뒤 복도 창에 붙어 있던 그 애가 알고 있어.'],
       broadcastLog:['숙직실　/　교구 대출','숙직 일지','황동 핀은 복도 쪽 실험대 끝에 두었다. 해골 표본에서 먼 쪽이다. 이젤 수리에 쓴 일자드라이버는 창가 작업대에.'],
       rollBook:['1-B　/　결석 13번','출석부의 빈칸']
     }[inspected];
@@ -1336,6 +1357,7 @@
     const ctx=RULES.context(game,seat,pose());
     const door=ctx?.target==='washKnock' && game.day===1 && game.mystery.knockBy===seat;
     const opening=ctx?.target==='heartCabinet' && MYSTERY.cabinetMoving(game,clock);
+    $('use').classList.toggle('belowPrint',ctx?.target==='dutyPane');
     $('use').hidden=!ctx?.label || game.phase!=='active'||opening||Boolean(door&&game.mystery.responseAt);
     if(ctx?.label)setText($('use').querySelector('span'),door?ctx.label+' ('+game.mystery.knocks+'/3)':ctx.label);
     setText($('lightBtn'),'손전등 '+(camera.lamp?'켬':'끔'));

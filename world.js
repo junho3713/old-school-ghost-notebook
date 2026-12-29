@@ -408,6 +408,11 @@ const WORLD = (() => {
   prop(2,'scraps',47.68,3.95,.2,.2,0,false);
   // Investigation targets use an actual prop surface and a clear standing position.
   spot('deskMemo','접힌 쪽지',1,35.65,6.20,{x:35.69,z:5.36,targetY:.842});
+  // The pane nearest the duty desk is the one beside the front door.
+  const dutyPane=floors[1].windows.find(v=>v.kind==='classroom' && v.room==='class1a' &&
+    Math.abs(v.x-spots.deskMemo.targetX)<v.width/2);
+  spot('dutyPane','유리창의 손자국',1,35.65,6.20,{x:dutyPane.x,z:dutyPane.z-.091,targetY:1.56});
+  spots.dutyPane.readAfter=3300;
   spot('broadcastLog','숙직 일지',1,28.02,3.58,{x:28.22,z:2.91,targetY:.857});
   spot('stallKey','녹슨 열쇠',1,8.26,3.77,{x:8.26,z:2.98,targetY:.05});
   spot('heartCabinet','잠긴 보관함',1,23.24,1.86,{x:24.38,z:1.85,targetY:1.12});

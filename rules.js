@@ -173,7 +173,7 @@
     const forward=Math.sin(p.yaw)*dx+Math.cos(p.yaw)*dz;
     if(horizontal>.22 && forward<0)return -Infinity;
     const alignment=(forward*Math.cos(p.pitch)+dy*Math.sin(p.pitch))/Math.max(.001,distance);
-    const isClue=['hallClock','wetTrace','deskMemo','broadcastLog','chalkCode','stallKey','heartCabinet'].includes(key)
+    const isClue=['hallClock','wetTrace','deskMemo','dutyPane','broadcastLog','chalkCode','stallKey','heartCabinet'].includes(key)
       || key.startsWith('rag') || key.startsWith('roll') || Boolean(mystery().finds[key]);
     const angle=key.startsWith('plug:') ? .977 : (fixture || lightSwitch || isClue || key==='rescue') ? .93 : .77;
     if(alignment<angle || blockedReach(w.floors[p.floor],p,{x,y,z},eyeY,key,s.washroom,s.tickAt))return -Infinity;
@@ -594,6 +594,8 @@
         '「숙직실에 돌려줄 열쇠를 화장실에서 잃어버렸다. 수도를 틀어 두니 거울에 김이 서렸다. 형광등을 끄고 손전등만 비췄더니 칸 번호가 보였다.」',
         '「그 칸 앞에서 손전등도 껐다. 황동 고리 안의 칼금은 셋. 한 박자씩 세 번 두드렸다. 안에서 두 번 답하자 손자국이 하나씩 번졌다. 쇠붙이가 타일을 긁을 때까지 꼼짝도 하지 않았다.」');
       if(!s.items.cloth)entries.push('','청소 일지　'+clothTraces[c.ragSpot]);
+      if(c.paneRead)(s.items.cloth?filed:entries).push('','1-A 복도 창에 남은 그림',
+        s.items.cloth?'세 줄의 물자국 옆에 그려진 흰 천을 찾았다.':mystery().paneTrace(s));
     }
     if(c.mirrorRead)door.push('','거울에 맺힌 글씨　「03번 칸 · 문 아래」'+(c.deskRead?'':'　〈1-A 청소 당번〉'));
     if(c.clockRead || c.keyTaken){
@@ -710,6 +712,8 @@
         if(c.knockBy && c.knockBy!==id)return '동료가 두드리기 시작했다. 같은 사람이 끝까지 두드리도록 기다릴까?';
         if(c.knocks)return '벌써 '+c.knocks+'번 두드렸다. 서윤이처럼 한 박자씩 쉬고 남은 횟수만 채워 볼까?';
         if(!c.mirrorRead){
+          if(here==='class1a' && !c.paneRead && !s.items.cloth)
+            return '수도를 틀러 가기 전에, 서윤이가 등 뒤 복도 창에서 본 건 뭐였을까?';
           if((here==='class1a' || here==='broadcast') && !c.broadcastRead)return '서윤이는 열쇠를 숙직실에 돌려준다고 했다. 방송 기계 왼쪽에 펼쳐진 일지에 무슨 기록이 남았을까?';
           return mirrorQuestion();
         }

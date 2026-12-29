@@ -220,6 +220,21 @@ function thirdStallMotion(s,clock){
     left:print(a),right:print(b),slap:Math.min(1,scare/42)*fade(scare,1470),
     glint:playing&&m.keyRevealed&&!m.keyTaken?.28+.72*fade(after,1850):0};
 }
+// The desk, its first window and the moving figure share game time. No
+// local animation restarts when a partner joins or the player looks back.
+const paneSymbols=['ragRack','ragStall1','ragStall2'];
+function paneMotion(m,clock){
+  const age=clock-m.paneAt;
+  const ease=(a,b)=>{
+    const k=Math.min(1,Math.max(0,(age-a)/(b-a)));
+    return k*k*(3-2*k);
+  };
+  const fall=ease(2090,2630),slide=ease(2110,2890);
+  return {face:age>=0 && age<2630,hand:age>=670 && age<2890,
+    lean:ease(70,690),press:ease(670,940),turn:ease(1070,1510),
+    mist:ease(750,1280),fall,slide,ink:ease(2640,WORLD.spots.dutyPane.readAfter),
+    symbol:paneSymbols.indexOf(m.ragSpot)};
+}
 function pressedKey(m,clock){
   const key=m?.lastKey;
   if(!key||!Number.isInteger(key.index)||key.index<0||key.index>=7||!Number.isFinite(key.at))return null;
@@ -321,6 +336,7 @@ function createSchoolRenderer(canvas) {
     uniform mediump vec4 keyAction;
     uniform mediump vec4 basinShape, washMotion;
     uniform vec4 pianistPose,castPose;
+    uniform lowp float spareTorch;
     uniform vec3 pianistLook, eyeCentres[2];
     varying mediump vec4 figurePoint;
     varying vec3 world, normal, tint;
@@ -431,6 +447,15 @@ function createSchoolRenderer(canvas) {
           localNormal.yz=bend*localNormal.yz;
         }
       }
+      // Lower the free forearm away from the glass around the existing
+      // elbow. The other sleeve meets the new hand just above the sill.
+      if(spareTorch<-.5 && pos.x<-.214 && pos.y<1.34){
+        float weight=smoothstep(.214,.318,-pos.x)*(1.-smoothstep(1.29,1.34,pos.y));
+        mat2 down=turnY(-1.55*weight);
+        vec2 pin=vec2(1.193,.063);
+        localPos.yz=pin+down*(localPos.yz-pin);
+        localNormal.yz=down*localNormal.yz;
+      }
       if(surface.x>18.5&&surface.x<21.5){
         if(surface.x<19.5){
           localPos=vec3(pos.x*basinShape.x,basinShape.z,pos.z*basinShape.y);
@@ -504,6 +529,7 @@ function createSchoolRenderer(canvas) {
     uniform vec4 mirrorTouch; // shared five-bit mask, print age, local fingertip UV
     uniform vec3 attendance;
     uniform mediump vec3 rollInk; // entered writing, wrong-answer approach, wet hand
+    uniform mediump vec4 dutyGlass;
     vec4 roomLamp(vec3 p){
       if(p.y<${WORLD.floorHeight.toFixed(3)}){${lightingLayout(WORLD.floors[1],1)}}
       else{${lightingLayout(WORLD.floors[2],2)}}
@@ -750,6 +776,14 @@ function createSchoolRenderer(canvas) {
         }
         vec3 paint=shadeFigure(m,dye,figurePoint.xyz,normalize(normal),view,fixture,world,lamp*cone,d2,figurePoint.w);
         paint+=partnerLight(normalize(normal))*(dye*(.31+.69*figurePoint.w)+.018);
+        if(spareTorch<-.5){
+          // This is the same figure seen at the piano. Only her shoulders
+          // and face reach the window, never the posed fingers at the keys.
+          if(world.z<7.202 || world.y<1.05 || (q.x>.182 && q.y<1.15))discard;
+          paint=paint*vec3(.68,.84,.89)+dye*vec3(.052,.084,.116);
+          paint*=.28+.72*smoothstep(1.11,1.535,q.y);
+          if(m<22.5)paint+=vec3(.23,.265,.251)*smoothstep(.125,.158,q.z);
+        }
         if(spareTorch>.5){
           // The clamp and the cast travel together. Light in model space is
           // independent of the camera and never switches the classroom on.
@@ -963,6 +997,38 @@ function createSchoolRenderer(canvas) {
       if(m>11.5 && m<12.5){
         float facing=abs(dot(normalize(normal),normalize(eye-world)));
         float streak=texture2D(tex,(vec2(2.,1.)+.01+fract(coords)*.98)/4.).r;
+        if(dutyGlass.x>.001 && world.y<2.5 && abs(world.z-7.2)<.02 &&
+           abs(world.x-${WORLD.spots.dutyPane.targetX.toFixed(3)})<.36){
+          vec2 p=vec2(${WORLD.spots.dutyPane.targetX.toFixed(3)}-world.x,world.y-1.56);
+          vec2 grain=texture2D(tex,(vec2(2.,1.)+.012+fract(p*2.1)*.976)/4.).rg;
+          float wet=dutyGlass.x*(1.-smoothstep(.42,1.12,length(p*vec2(2.8,2.18))+.16*grain.y));
+          float beam=torchOnGlass();
+          // Contact coordinates are measured at the three pads of paneHand.
+          // Keep each streak attached to its own finger until it lifts.
+          vec3 top=vec3(.128,.141,.1311);
+          vec3 dx=vec3(p.x-.164+(grain.x-.5)*.009)-vec3(-.0492,-.0142,.0228);
+          vec3 dy=clamp(top-p.y,vec3(0.),vec3(.286*dutyGlass.y))-(top-p.y);
+          float weave=sin(1093.*p.x+3.*sin(p.y*30.))*.13;
+          vec3 trail=1.-smoothstep(vec3(.000013),vec3(.000095),dx*dx+dy*dy);
+          vec3 drip=abs(dx+vec3(.002,-.003,.001)+.001*sin(87.*p.y));
+          drip=(1.-smoothstep(vec3(.0004),vec3(.0022),drip))*
+            smoothstep(vec3(-.29,-.23,-.24),vec3(-.24,-.18,-.17),vec3(p.y))*(1.-step(-.142,p.y));
+          trail=trail*(.39+.49*grain.x+weave)+drip*dutyGlass.y*.82;
+          float prints=clamp(max(trail.x,max(trail.y,trail.z))*wet,0.,1.);
+          float letter=0.;
+          vec2 v=(p-vec2(-.078,.014))/vec2(.341,-.261)+.5;
+          if(dutyGlass.z>.001 && max(abs(v.x-.5),abs(v.y-.5))<.498){
+            vec2 at=vec2(1000.+200.*dutyGlass.w,860.)+v*vec2(192.,147.);
+            letter=texture2D(contactMap,at/vec2(2048.,1024.),-.4).a*dutyGlass.z*smoothstep(.02,.80,beam);
+          }
+          float frost=wet*(.19+.48*dutyGlass.z+.25*grain.x);
+          vec3 base=mix(vec3(.24,.35,.38),vec3(.083,.151,.152),dutyGlass.z);
+          base*=.69+.38*beam+.42*grain.y;
+          vec3 mark=mix(vec3(.21,.06,.042),vec3(.68,.186,.093),beam);
+          vec3 pane=mix(base,mark,prints*.95);
+          pane=mix(pane,vec3(1.,.90,.71),letter);
+          gl_FragColor=vec4(pane,min(.99,.042+frost+.48*prints+letter));return;
+        }
         float caseGlass=world.x>20.95 && world.x<23.3 && world.z<1.6?.035+.145*fixture.w:0.;
         if(fixture.w>.5 && world.x>44.8 && world.x<51.3 && abs(world.z)<.15 && world.y<3.2){
           gl_FragColor=vec4(.29+.12*(1.-facing),.036,.028,.65);return;
@@ -1439,6 +1505,19 @@ function createSchoolRenderer(canvas) {
       }
       // A little cold light between the ridge, treeline and school wall.
       // Fade to the same horizon on both storeys, independently of room power.
+      if(spareTorch< -1.5){
+        // The hand has its own moving origin at the wrist. Match it to the
+        // window light on the face even when the classroom lamps are off.
+        vec3 q=figurePoint.xyz;
+        float value=dot(color,vec3(.24,.65,.11));
+        float skin=smoothstep(-.078,-.067,q.y);
+        float crease=abs(q.y-.012+q.x*.17+q.x*q.x*5.);
+        float palm=1.-.22*(1.-smoothstep(.0003,.0027,crease));
+        float rib=.90+.07*sin(2180.*q.x+179.*q.y);
+        float shade=.37+.63*smoothstep(-.46,-.084,q.y);
+        vec3 wool=vec3(.47,.614,.676)*rib*shade;
+        color=mix(wool,vec3(.368,.436,.502)*palm,skin)*(.062+min(1.14,value));
+      }
       vec3 shaded=toneAndFog(color);
       if(world.z<-.5){
         float mist=smoothstep(.5,44.,-world.z);
@@ -1468,6 +1547,7 @@ function createSchoolRenderer(canvas) {
   uniforms.keyGlint=gl.getUniformLocation(program,'keyGlint');
   uniforms.mirrorTouch=gl.getUniformLocation(program,'mirrorTouch');
   uniforms.rollInk=gl.getUniformLocation(program,'rollInk');
+  uniforms.dutyGlass=gl.getUniformLocation(program,'dutyGlass');
   uniforms.spareTorch=gl.getUniformLocation(program,'spareTorch');
   for(const key of ['eye','offset','basis','scale','spin','tex','labels','lamp','direction','power[0]','basinShape','washMotion','stallPlanes[0]','mirrorInk','mirrorState','attendance','pianistPose','pianistLook','eyeCentres[0]']) uniforms[key]=gl.getUniformLocation(program,key);
   if(SCHOOL_PROPS.eyeCentres?.length===6)gl.uniform3fv(uniforms['eyeCentres[0]'],SCHOOL_PROPS.eyeCentres);
@@ -1692,6 +1772,12 @@ function createSchoolRenderer(canvas) {
       }
       k.restore();
     }
+    // The last upstairs floor sample ends at row 824. Store the three marks
+    // below that, leaving a mip gutter and no extra WebGL sampler.
+    if(typeof drawPaneHint==='function')paneSymbols.forEach((spot,i)=>{
+      k.save();k.setTransform(.75,0,0,.75,1000+i*200,860);
+      k.globalCompositeOperation='source-over';drawPaneHint(k,spot);k.restore();
+    });
     upload(c,3,true);gl.uniform1i(gl.getUniformLocation(program,'contactMap'),3);
   }
   bakeContacts();
@@ -4221,6 +4307,28 @@ function createSchoolRenderer(canvas) {
     gl.uniform3f(uniforms.pianistLook,irisYaw,irisPitch,neckRoll);
     if(visible)bind(actors.shadow,ghost.x,rise,ghost.z,bodyYaw);
   }
+  const paneX=WORLD.spots.dutyPane.targetX;
+  const paneBounds={x1:paneX-.38,x2:paneX+.38,y1:1,y2:2.5,z1:7.18,z2:7.25};
+  function drawDutyPane(m,clock){
+    const a=paneMotion(m,clock);
+    gl.uniform4f(uniforms.dutyGlass,a.mist,Math.min(1,a.slide/.38),a.ink,a.symbol);
+    if(a.face){
+      gl.uniform4f(uniforms.pianistPose,-.17+.19*a.lean,.3,.3,-.029+.112*a.turn);
+      gl.uniform3f(uniforms.pianistLook,.085-.14*a.turn,.012,.06+.19*a.turn);
+      gl.uniform1f(uniforms.spareTorch,-1);
+      bind(actors.shadow,paneX+.031,.022-.862*a.fall,7.433+.48*(1-a.lean),Math.PI);
+      gl.uniform1f(uniforms.spareTorch,0);
+    }
+    if(a.hand){
+      if(!actors.paneHand){
+        const m=meshBuilder();m.asset('paneHand');actors.paneHand=m.finish();
+      }
+      gl.uniform1f(uniforms.spareTorch,-1.875);
+      bind(actors.paneHand,paneX-.164,.91+.67*a.press-.754*a.slide,
+        7.201+.131*(1-a.press)+.13*Math.max(0,a.slide-.38),Math.PI);
+      gl.uniform1f(uniforms.spareTorch,0);
+    }
+  }
   let viewPlanes=[],viewRoom=null,viewEye,viewHeight=0;
   // Solid partitions run from the outside wall to the corridor.
   // Keep every box straddling a wall or reaching a corridor opening.
@@ -4407,6 +4515,10 @@ function createSchoolRenderer(canvas) {
     if(viewWashroom)drawThirdStall(game,clock);
     if(nearStairs){bind(plans[other].opaque,0,(other-1)*rise);drawPlacements(other);}
     bind(plans[floor].opaque,0,floorBase);drawPlacements(floor);bind(stairsMesh);
+    if(game?.day===1 && !game.practice && game.mystery?.paneAt!=null &&
+       floor===1 && viewRoom?.id==='class1a' && inView(paneBounds))
+      drawDutyPane(game.mystery,clock);
+    else gl.uniform4f(uniforms.dutyGlass,0,0,0,0);
     if(floor===1||nearStairs){
       if(!(game?.science?.sealed&&game?.music?.sealed)&&inView(exitBounds))
         bind(lockMesh,gate.x,0,gate.z,gate.yaw);
