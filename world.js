@@ -308,6 +308,34 @@ const WORLD = (() => {
   // Upstairs: objects that matter to the rituals have reachable stand points.
   wallBoard(2,.18,3.54,HALF_PI,3.85);
   const piano=prop(2,'piano',2.36,3.54,2.62,2.20,HALF_PI);
+  // Match make_keybed.py. The middle C starts on white key 24 (zero-based 23).
+  const keybed={step:2.255/52,first:23,height:.939,pivot:.643};
+  function keyView(width,height){
+    const {step,first,height:top}=keybed;
+    const mid=step*(first+3-25.5),centre=.936,tilt=1.283;
+    const c=Math.cos(tilt),s=Math.sin(tilt),f=height*.74;
+    const reach=f*step*7/Math.min(width*.925,height*.919)+(1.047-centre)*c;
+    const camera={x:piano.x+centre+reach*c,z:piano.z-mid,eyeHeight:top+reach*s,
+      yaw:-HALF_PI,pitch:-tilt,lamp:false,floor:2,keyboard:true};
+    function at(x,z){
+      const scale=f/(reach-(z-centre)*c);
+      return [width/2+scale*x*step,height/2+scale*(z-centre)*s];
+    }
+    const buttons=Array.from({length:7},(_,i)=>{
+      const x=i-3,l=x-.5,r=x+.5;
+      const a=l+([0,3].includes(i)?0:.305),b=r-([2,6].includes(i)?0:.305);
+      // The raised ebony caps obscure more of each outer key when seen
+      // from the centre. Project their silhouettes onto the ivory plane.
+      const scale=reach*s/(reach*s-.0425);
+      const backL=l===a?a:Math.max(a,(l+.26)*scale);
+      const backR=r===b?b:Math.min(b,(r-.26)*scale);
+      const polygon=[at(backL,.684),at(backR,.684),at(backR,.875),at(b,.897),
+        at(r,.897),at(r,1.047),at(l,1.047),at(l,.897),at(a,.897),at(backL,.875)];
+      const [cx,cy]=at(x,.988);
+      return {polygon,cx,cy,step:at(r,.988)[0]-at(l,.988)[0]};
+    });
+    return {camera,buttons};
+  }
   // Approach the keys beside the stool so both musicians can pass behind it.
   spot('piano','그랜드 피아노',2,3.99,4.62,{x:piano.x+piano.d*.37,z:piano.z,targetY:.94});
   prop(2,'pianoBench',4.05,piano.z,1.15,.43,HALF_PI);
@@ -459,7 +487,7 @@ const WORLD = (() => {
   };
   const spawn={floor:1,x:6.08,z:14.1,yaw:-2.43,pitch:-.17,lamp:true};
   const title={floor:2,x:4.36,z:8.78,yaw:1.46,pitch:.015,lamp:true};
-  return {width,depth,floorHeight,stairs,routes,floors,spots,lightSwitches,spawn,title,washroom,washEntry,stallPose,stallSweep,propBounds,blocksLamp,basinVolume,canStand,move,roomAt,stairAt,relativeHeight,lockup};
+  return {width,depth,floorHeight,stairs,routes,floors,spots,lightSwitches,spawn,title,washroom,washEntry,stallPose,stallSweep,propBounds,blocksLamp,basinVolume,canStand,move,roomAt,stairAt,relativeHeight,lockup,keybed,keyView};
 })();
 if(typeof globalThis!=='undefined') globalThis.WORLD=WORLD;
 if(typeof module!=='undefined' && module.exports) module.exports=WORLD;

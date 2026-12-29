@@ -36,7 +36,7 @@
       music:{sealed:false, ...quietMusic(), pattern:[]}};
   }
   function quietMusic() {
-    return {startedAt:0,round:0,due:0,progress:0,steadyBy:null,door:null,
+    return {startedAt:0,round:0,due:0,progress:0,lastKey:null,steadyBy:null,door:null,
       hushUntil:0,playerStarted:null,guardBy:null,guardSince:0,shadow:null};
   }
   function startMusicDay(s,now) {
@@ -391,6 +391,7 @@
         resetMusic(s); return;
       }
       music.round++;
+      music.lastKey=null;
       music.due+=rounds[music.round-1];
       addLog(s,music.progress===3?'건반은 잠잠한데 시계가 한 바퀴 더 돌았다.':'피아노가 더 빠르게 '+music.round+'회차 연주를 시작했다.');
     }
@@ -689,11 +690,12 @@
       if(now<m.hushUntil) return '주변이 고요하다. 첫 연주를 기다리세요.';
       if(m.progress>=3) return mystery().missingSeal(s) || '뚜껑의 붉은 자국이 종이 두 장과 꼭 맞는다.';
       if(!supportsPianist(m,id)) return s.practice?'메트로놈의 추를 먼저 고정하세요.':s.mode==='solo'?'추가 한 번 흔들릴 때마다 건반이 손끝을 밀어낸다.':'문틈의 형체와 메트로놈이 같은 박자로 흔들린다. 혼자서는 건반을 누를 수 없다.';
-      const note=action.slice(5);
-      if(!pitches.includes(note)) return '';
+      const note=action.slice(5),index=pitches.indexOf(note);
+      if(index<0) return '';
       if(note!==m.pattern[m.progress]) {
         capture(s,p,now); resetMusic(s); return '틀린 음. 뒤에서 누군가 손목을 잡았다.';
       }
+      m.lastKey={index,at:now};
       m.progress++;
       if(m.progress===3) {
         m.shadow=null;m.guardBy=null;m.guardSince=0;

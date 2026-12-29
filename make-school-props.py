@@ -35,6 +35,7 @@ from make_cardiac import cardiac
 from make_watch_lamp import watch_lamp
 from make_dispensing import DISPENSING, dispensing
 from make_stall_latch import LATCH, stall_latch
+import make_keybed
 
 ASSETS = ("grand", "mannequin", "heart", "shroud", "notebook", "washbasin", "toilet", "stallDoor", "tapHandle", "basinPlug", "pianist")
 ASSETS += ("pendulum", "firstAid", "paConsole", "microscope", "plasterStudy") + KIT + FOYER + ROOMS + WING
@@ -255,12 +256,7 @@ def piano():
     box("Keyslip moulding",0,.863,1.086,2.56,.049,.045,"Walnut edge",.007)
     for s in [-1,1]:
         box("Cheek block",s*1.216,.944,.820,.16,.18,.501,"Polished lid",.023)
-    step=2.255/52
-    for i in range(52):
-        x=(i-25.5)*step
-        box("Ivory %02d"%(i+1),x,.912,.841,step-.0026,.054,.412,"Ivory")
-        if i<51 and i%7 not in (1,4):
-            box("Ebony accidental",x+step*.5,.958,.767,step*.56,.047,.244,"Ebony",.002)
+    make_keybed.finish_keys(make_keybed.keys(loft))
     box("Red key felt",0,.941,.626,2.30,.035,.031,"Felt")
     box("Fallboard lip",0,1.014,.590,2.42,.155,.102,"Polished lid",.015)
     # Cast harp, bridges and overstrung bass strings are visible under the lifted lid.
@@ -670,6 +666,10 @@ if "--append-evidence" in sys.argv or any(flag in sys.argv for flag in ("--appen
     for names,fn in pending:
         fn(globals())
         finish(names)
+    bpy.context.preferences.filepaths.save_version=0
+    bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'school-props.blend'),compress=True)
+elif "--shape-keyboard" in sys.argv:
+    make_keybed.replace_originals(globals())
     bpy.context.preferences.filepaths.save_version=0
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'school-props.blend'),compress=True)
 elif "--export-only" not in sys.argv:

@@ -211,10 +211,19 @@ function thirdStallMotion(s,clock){
     left:print(a),right:print(b),slap:Math.min(1,scare/42)*fade(scare,1470),
     glint:playing&&m.keyRevealed&&!m.keyTaken?.28+.72*fade(after,1850):0};
 }
+function pressedKey(m,clock){
+  const key=m?.lastKey;
+  if(!key||!Number.isInteger(key.index)||key.index<0||key.index>=7||!Number.isFinite(key.at))return null;
+  const t=clock-key.at;
+  if(t<0 || t>=480)return null;
+  const u=Math.min(1,t/65,(480-t)/266);
+  return {index:key.index,angle:.031*u*u*(3-2*u)};
+}
 function createSchoolRenderer(canvas) {
   const gl = canvas.getContext('webgl', {alpha:false, antialias:true, powerPreference:'low-power'});
   if (!gl) throw new Error('WebGL을 시작할 수 없습니다. 브라우저의 그래픽 가속 설정을 확인해 주세요.');
   const hall=WORLD.floors[2].rooms.find(r=>r.id==='corridor2');
+  const piano=WORLD.floors[2].props.find(p=>p.type==='piano');
   const zones=[...WORLD.floors[1].rooms,...WORLD.floors[2].rooms];
   const powerSlots=Math.ceil(zones.length/4);
   // The Blender rod leans left and follows the 1:7 slope of the printed scale.
@@ -272,6 +281,7 @@ function createSchoolRenderer(canvas) {
     uniform vec4 spin;
     uniform vec2 pendulumTurn;
     uniform vec2 wristTilt;
+    uniform mediump vec4 keyAction;
     uniform mediump vec4 basinShape, washMotion;
     uniform vec4 pianistPose;
     uniform vec3 pianistLook, eyeCentres[2];
@@ -302,7 +312,21 @@ function createSchoolRenderer(canvas) {
         material.x=23.;
       }
       // This mesh uses the otherwise unused emission slot for its Blender joint tags.
-      if(surface.y < -10.5){
+      if(surface.y < -19.5){
+        float key=-surface.y-20.-${WORLD.keybed.first.toFixed(1)};
+        bool ivory=surface.y> -89.;
+        figurePoint.w=key;
+        material.y=keyAction.z>.5?(ivory?-2.:-3.):0.;
+        if(ivory && abs(key-keyAction.x)<.25){
+          // The grand is baked into the floor facing +X. Rotate its key
+          // around the rear rail. The top and its normals travel together.
+          mat2 press=turnY(keyAction.y);
+          vec2 pin=vec2(${(piano.x+WORLD.keybed.pivot).toFixed(5)},${WORLD.keybed.height.toFixed(5)});
+          localPos.xy=pin+press*(pos.xy-pin);
+          localNormal.xy=press*norm.xy;
+          figurePoint.xyz=localPos;
+        }
+      }else if(surface.y < -10.5){
         // Glove, barrel and glass pivot together on the rescuer's right wrist.
         mat2 tilt=mat2(wristTilt.x,-wristTilt.y,wristTilt.y,wristTilt.x);
         vec2 joint=vec2(1.327,.249);
@@ -373,6 +397,8 @@ function createSchoolRenderer(canvas) {
       gl_Position=vec4((delta.z*basis.x-delta.x*basis.y)*scale.x,
         (delta.y*basis.z-ahead*basis.w)*scale.y,1.0004*depth-.085,depth);
       world=p; normal=n; tint=col; coords=uv; style=material;
+      if(surface.y< -19.5 && abs(figurePoint.w-keyAction.x)<.25 && keyAction.z<.5)
+        tint*=vec3(1.,1.-keyAction.y*9.,1.-keyAction.y*17.);
     }`;
   const frag = `
     #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -391,6 +417,7 @@ function createSchoolRenderer(canvas) {
     uniform mediump vec4 lockerLight; // inside, captive beam, knock, outside beam
     uniform mediump vec4 stallInk; // left and right prints, failed rhythm, tally
     uniform mediump vec2 bailTurn;
+    uniform mediump vec4 keyAction;
     uniform lowp float keyGlint;
     uniform vec4 partnerPos; // optical axis at grip height, storey base (-1 when off)
     uniform vec3 partnerAim;
@@ -453,6 +480,69 @@ function createSchoolRenderer(canvas) {
       return vec3(.78,.93,1.)*cone*pass*side*2.52/(1.+.065*d2);
     }
     ${FIGURE_SURFACE_GLSL}
+    // Inspection lighting for the real keybed. The black caps cast tapered
+    // shadows across their immediate neighbours, anchored to the felt strip.
+    vec3 keySurface(){
+      vec3 p=figurePoint.xyz;
+      vec3 n=vec3(-normal.z,normal.y,normal.x);
+      float x=${piano.z.toFixed(4)}-p.z,z=p.x-${piano.x.toFixed(4)};
+      float u=x/${WORLD.keybed.step.toFixed(8)}-.5;
+      float lampSide=.92-.26*smoothstep(.06,.29,abs(x-.032));
+      float pool=1.-smoothstep(.04,.36,length(vec2(x*.81,(z-.946)*.67)));
+      float lit=.27+.73*max(0.,dot(n,vec3(-.43,.853,.293)));
+      // Mirror the atlas repeat. A hard wrap leaves a line across the ivory.
+      vec2 surface=vec2(x,z-.643);
+      vec2 mottling=abs(fract(surface*vec2(3.3,2.1)+.17)*2.-1.);
+      vec2 streaks=abs(fract(surface*vec2(8.4,.88)+.04)*2.-1.);
+      vec3 dust=texture2D(tex,(vec2(1.013,3.013)+mottling*.974)/4.).rgb;
+      vec3 grain=texture2D(tex,(vec2(2.013,.013)+streaks*.974)/4.).rgb;
+      float flash=.32+.68*pool;
+      vec3 warm=vec3(1.,.897,.747),cold=vec3(.58,.74,.81);
+      if(style.y>-.5){
+        vec3 wood=tint*vec3(.73,.59,.47)*(.3+.7*lit)*(.33+.67*grain.x);
+        return wood*flash+.03*cold*lit;
+      }
+      // Perspective interpolation can move an integral key id by one ulp.
+      float k=floor(figurePoint.w+.5);
+      bool white=style.y> -2.5;
+      float edge=abs(fract(u+.5)-.5);
+      float scratch=smoothstep(.56,.84,dust.r);
+      float along=sin(2750.*x+2.*sin(17.*z)+9.*grain.r+21.*dust.g);
+      float glint=pow(max(0.,dot(n,vec3(-.426,.665,.613))),12.);
+      float reflected=1.-smoothstep(.003,.058,abs(z-.876+x*.184));
+      if(!white){
+        float wear=smoothstep(.957,.982,p.y)*smoothstep(.826,.883,z);
+        vec3 ebony=mix(vec3(.025,.028,.027),vec3(.16,.146,.12),wear*(.34+.5*grain.x));
+        float rim=smoothstep(.19,.232,abs(fract(u)-.5))*smoothstep(.973,.981,p.y);
+        float lip=1.-smoothstep(.0006,.004,abs(z-.874+.0008*along));
+        float pane=1.-smoothstep(.004,.023,abs(z-.817+.29*x+.004*grain.x));
+        ebony+=cold*(.094*reflected+.037*scratch+.17*glint+.112*rim+.173*lip+.106*pane);
+        return ebony*(.37+.63*lit)*(.61+.39*flash);
+      }
+      float accidental=mod(k+7.,7.);
+      float left=(accidental==0. || accidental==3.)?0.:1.;
+      float right=(accidental==2. || accidental==6.)?0.:1.;
+      float across=fract(u+.5);
+      float occlusion=max(left*(1.-smoothstep(.22,.716,across)),right*smoothstep(.53,.88,across));
+      occlusion*=1.-smoothstep(.886,.915,z+.004*grain.r);
+      float rolloff=smoothstep(.372,.492,edge);
+      float ivoryAge=fract(sin(k*9.372+1.891)*318.);
+      float shine=(.013*along+.093*grain.x+.19*dust.g);
+      vec3 bone=mix(warm,cold,.265+.134*ivoryAge);
+      bone*=.816+shine-.11*ivoryAge;
+      bone-=vec3(.095,.173,.213)*(scratch*.8+rolloff*.53);
+      float lip=1.-smoothstep(.0004,.0028,abs(z-1.045));
+      bone+=warm*.148*lip;
+      float activeKey=step(-.5,k)*step(k,6.5);
+      float pressure=abs(keyAction.x-k)<.25?keyAction.y*31.:0.;
+      float hover=abs(keyAction.w-k)<.25?1.:0.;
+      vec3 lacquer=bone*(.38+.62*activeKey)*lit*lampSide*flash;
+      lacquer*=1.-.62*occlusion-.12*rolloff;
+      lacquer+=cold*reflected*(.03+.075*pool)+warm*(.24*glint+.025*scratch);
+      lacquer*=.955+.045*hover;
+      lacquer=mix(lacquer,vec3(.92,.686,.337),.13*hover+.41*pressure);
+      return lacquer*(1.-.132*pressure);
+    }
     vec3 toneAndFog(vec3 color){
       float peak=max(max(color.r,color.g),color.b);
       float excess=max(0.,peak-.62);
@@ -462,6 +552,9 @@ function createSchoolRenderer(canvas) {
     }
     void main(){
       float m=style.x;
+      if(keyAction.z>.5){
+        gl_FragColor=vec4(toneAndFog(keySurface()),1.);return;
+      }
       if(m< -5.5 && m> -7.5){
         // A single transparent strip of 13 sole impressions. The heel lands
         // before the toes. Missing rubber leaves an untouched strip of tile.
@@ -1177,6 +1270,7 @@ function createSchoolRenderer(canvas) {
   uniforms.lockerLight=gl.getUniformLocation(program,'lockerLight');
   uniforms.stallInk=gl.getUniformLocation(program,'stallInk');
   uniforms.bailTurn=gl.getUniformLocation(program,'bailTurn');
+  uniforms.keyAction=gl.getUniformLocation(program,'keyAction');
   uniforms.keyGlint=gl.getUniformLocation(program,'keyGlint');
   uniforms.mirrorTouch=gl.getUniformLocation(program,'mirrorTouch');
   uniforms.spareTorch=gl.getUniformLocation(program,'spareTorch');
@@ -1722,7 +1816,12 @@ function createSchoolRenderer(canvas) {
           mat===STEEL && p[0]>-.044 && p[0]<.01 && p[1]-offset[1]>.215 && p[1]-offset[1]<.262 && p[2]>.05);
         const grip=name==='rescuer' && p[0]>.09 && p[1]>1.282 && p[1]<1.43 && p[2]>.125 &&
           (hex==='#39756b'||hex==='#1e2325'||hex==='#b5c2c0'||hex==='#272929');
-        corner(p,normal,tint,mat,grip?-11:arm?-10:pilot?.78:0,null,.17+.83*ao);
+        let joint=grip?-11:arm?-10:pilot?.78:0;
+        if(name==='grand'){
+          if(hex==='#e6ddc5')joint=-20-Math.round(p[0]/WORLD.keybed.step+25.5);
+          if(hex==='#2d2c2a')joint=-90;
+        }
+        corner(p,normal,tint,mat,joint,null,.17+.83*ao);
       }
       // Split the atlas seam per triangle and share the longitude at each pole.
       // The engraved brass ring and stand keep their ordinary Blender materials.
@@ -3522,7 +3621,6 @@ function createSchoolRenderer(canvas) {
     if(camera.locked)bind(cellNotes[game.mode==='solo'?0:1],x,rise,z,yaw);
   }
   const actors={model:actor('model'),sheet:actor('sheet'),shadow:actor('shadow'),heart:actor('heart')}, pickups={};
-  const piano=WORLD.floors[2].props.find(p=>p.type==='piano');
   const exitBinding=meshBuilder(),gate=WORLD.floors[1].props.find(p=>p.type==='gate');
   exitBinding.asset('gateLock',[1,1,1],[0,.981,.341]);
   for(const s of [-1,1]){
@@ -3913,6 +4011,13 @@ function createSchoolRenderer(canvas) {
     gl.uniform3f(uniforms.eye,x,y,z);gl.uniform4f(uniforms.basis,sy,cy,cp,sp);
     gl.uniform3f(uniforms.direction,sy*cp,sp,cy*cp);
     gl.uniform1f(uniforms.lamp,camera.lamp?(camera.locked?.26:1):0);
+    const key=floor===2?pressedKey(game?.music,gameNow??game?.tickAt):null;
+    gl.uniform4f(uniforms.keyAction,key?.index??-32,key?.angle??0,camera.keyboard?1:0,camera.hover??-32);
+    if(camera.keyboard){
+      viewRoom=hall;
+      bind(plans[floor].opaque,0,floorBase);
+      return;
+    }
     projectTorch(teamTorch(camera,peers),game?.washroom,gameNow??game?.tickAt);
     const cast=floor===2&&!game?.science?.sealed?game?.science:null;
     gl.uniform2f(uniforms.castCentre,cast?.x??-1,cast?.z??0);

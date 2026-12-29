@@ -14,6 +14,7 @@
   let showSounds = true, routes=false, drag = null, pendingLookup = false;
   let modelCell='', nextDrip=0, washroomTrack;
   let wiping=null;
+  let instrument=null;
   let heardWash=false, lastKnock=0, lastScare=0, lastAnswer=0, waitingFor=0, replyBeat=0;
   const switchClips=new Map();
   const noteHz = {도:261.63,레:293.66,미:329.63,파:349.23,솔:392,라:440,시:493.88};
@@ -314,6 +315,7 @@
     if(panel==='pause' || name==='pause' || readingSolo() || (!session && (name==='journal'||name==='inspect')))lastTime=0;
     keys.clear();padPointers.clear();drag=null; panel=name;
     if(name!=='inspect')study=null;
+    if(name!=='piano')instrument=null;
     if(wiping && name!=='glass'){
       pending=pending.filter(a=>!a.startsWith('wipe:'));
       wiping=null;
@@ -589,7 +591,11 @@
     if(c.kind==='fitting'){openFit();return;}
     if(c.kind==='wipe'){openGlass();return;}
     if(c.kind==='roll'){rollDialog();return;}
-    if(c.kind==='piano' && !game.music.sealed){command('use');piano();return;}
+    if(c.kind==='piano' && !game.music.sealed){
+      command('use');
+      if(isPlaying()&&!own().trapped&&game.music.startedAt)piano();
+      return;
+    }
     command(own().trapped?'knock':'use');
   }
   function openGlass(){
@@ -846,22 +852,49 @@
     const seconds=Math.max(0,Math.ceil((until-(session?game.tickAt:soloClock))/1000));
     return Math.floor(seconds/60)+'분 '+String(seconds%60).padStart(2,'0')+'초';
   }
+  // The camera moves only for the close-up. Keep the player's real pose for
+  // proximity, co-op, and the return to the room. Exclude the ebony caps.
+  function fitKeyboard(){
+    instrument=WORLD.keyView(Math.max(1,innerWidth),Math.max(1,innerHeight));
+    dlg.querySelectorAll('[data-note]').forEach((button,i)=>{
+      const {polygon,cx,cy,step}=instrument.buttons[i];
+      const xs=polygon.map(p=>p[0]),ys=polygon.map(p=>p[1]);
+      const l=Math.min(...xs),t=Math.min(...ys);
+      Object.assign(button.style,{left:l+'px',top:t+'px',width:Math.max(...xs)-l+'px',height:Math.max(...ys)-t+'px',
+        clipPath:'polygon('+polygon.map(([x,y])=>(x-l)+'px '+(y-t)+'px').join(',')+')'});
+      Object.assign(button.firstElementChild.style,{left:cx-l+'px',top:cy-t+'px',fontSize:Math.min(26,Math.max(13,step*.35))+'px'});
+      button.onpointerenter=button.onfocus=()=>{if(instrument)instrument.camera.hover=i;};
+      button.onpointerleave=button.onblur=()=>{if(instrument?.camera.hover===i)delete instrument.camera.hover;};
+    });
+  }
   function piano(){
-    const keyboard=Object.keys(noteHz).map((n,i)=>'<button data-note="'+n+'" aria-label="'+n+', 숫자 '+(i+1)+'"><span>'+n+'</span><small>'+(i+1)+'</small></button>').join('');
+    const keyboard=Object.keys(noteHz).map((n,i)=>'<button data-note="'+n+'" aria-label="'+n+', 숫자 '+(i+1)+'"><span>'+n+'<small>'+(i+1)+'</small></span></button>').join('');
     const score='<div id="fold" hidden><button id="consult" data-do="score" aria-controls="foundNotes" aria-expanded="false">악보 펼치기</button><span id="foundNotes" hidden></span></div>';
-    modal('piano','음악실 피아노','<p id="pianoInfo"></p>'+score+'<div class="pianoKeys">'+keyboard+'</div><div class="row"><button class="primary" id="affix" data-do="affix">뚜껑에 부적 붙이기</button><button data-do="close">건반에서 손 떼기</button></div>','keyboardDialog');
+    const keys='<div class="playingKeys" role="group" aria-label="흰건반 일곱 개">'+keyboard+'</div>';
+    const foot='<div class="keyFooter"><p id="pianoInfo" aria-live="polite"></p><button class="primary" id="affix" data-do="affix">뚜껑에 부적 붙이기</button></div>';
+    modal('piano','음악실 피아노','<div id="keyTimer"></div>'+keys+foot,'keyboardDialog',score);
+    fitKeyboard();
     pianoStatus();
+  }
+  function pianoHint(m,c){
+    if(c.chalkNotes.length<2)return '앞의 두 칸에 분필 가루가 묻었다. 창가 쪽 칠판에 같은 자국이 있다.';
+    if(!c.mirrorNote)return '마지막 한 칸은 물에 번졌다. 어제 수도를 틀고 닦았던 거울이 떠오른다.';
+    if((session?game.tickAt:soloClock)<m.hushUntil)return '문고리에서 손을 떼자 소리가 끊겼다. 첫 음이 울릴 때까지 기다리자.';
+    if(RULES.supportsPianist(m,seat)){
+      if(!game.book)return '건반이 잠잠하다. 악보를 다시 보려면 수첩을 찾아야 한다.';
+      if(game.book!==seat)return '건반이 잠잠하다. 수첩을 든 친구에게 순서를 물어보자.';
+      return '건반이 잠잠하다. 악보에 적힌 순서대로 세 음을 누르자.';
+    }
+    if(game.practice)return '메트로놈의 추를 먼저 고정하세요.';
+    if(game.mode!=='coop')return '창가의 추가 흔들릴 때마다 건반이 떨린다.';
+    if(peerAway)return '동료의 기척이 끊겼다. 건반이 다시 떨린다.';
+    return '짝이 창가의 추를 잡거나 '+(m.door==='musicRearDoor'?'뒷문':'앞문')+'의 얼굴을 비춰야 한다.';
   }
   function pianoStatus(){
     if(panel!=='piano'||!$('pianoInfo'))return;
     const m=game.music;
-    const c=game.mystery;
-    const support=c.chalkNotes.length<2?'처음 두 칸에 분필 가루만 남았다.':!c.mirrorNote?'마지막 한 칸이 물에 번졌다.':
-      RULES.supportsPianist(m,seat)?'건반의 떨림이 잦아들었다.':game.practice?'메트로놈의 추를 먼저 고정하세요.':
-      game.mode==='coop'?(peerAway?'동료의 기척이 끊겼다. 건반이 다시 떨린다.':
-        '짝이 창가의 추를 잡거나 '+(m.door==='musicRearDoor'?'뒷문':'앞문')+'의 얼굴을 비춰야 한다.'):'창가의 추가 흔들릴 때마다 건반이 떨린다.';
     const missing=MYSTERY.missingSeal(game);
-    const status=m.progress===3?'시계는 아직 간다. '+(missing||'두 조각의 먹선이 이어졌다.'):support;
+    const status=m.progress===3?'시계는 아직 간다. '+(missing||'두 조각의 먹선이 이어졌다.'):pianoHint(m,game.mystery);
     const score=RULES.scoreLine(game,seat);
     $('fold').hidden=!score || m.progress===3;
     if($('fold').hidden)$('foundNotes').hidden=true;
@@ -869,16 +902,15 @@
     setText($('foundNotes'),open?score:'');
     setText($('consult'),open?'악보 접기':'악보 펼치기');
     $('consult').setAttribute('aria-expanded',String(open));
-    const limit=m.due?'　·　네 번째 곡 끝까지 '+timeLeft(RULES.finalDeadline(m)):'';
-    setText($('pianoInfo'),'연주 '+m.round+' / 4　·　건반 '+m.progress+' / 3'+limit+'\n'+status);
+    const limit=m.due?'　·　4회차 끝까지 '+timeLeft(RULES.finalDeadline(m)):'';
+    setText($('keyTimer'),'연주 '+m.round+'/4　·　건반 '+m.progress+'/3'+limit);
+    setText($('pianoInfo'),status);
     $('affix').hidden=$('affix').disabled=m.progress!==3 || Boolean(missing);
     for(const b of dlg.querySelectorAll('[data-note]'))b.disabled=m.progress===3;
   }
   function keyNote(n){
     if(game.music.progress>=3)return;
     wakeAudio();tone(noteHz[n],.10,.72,0,'triangle');tone(noteHz[n]*2.006,.018,.32);
-    const key=dlg.querySelector('[data-note="'+n+'"]');
-    key?.animate?.([{background:'#b0be91'},{background:'#e2dfcb'}],{duration:240});
     command('note:'+n);pianoStatus();
   }
   function showReflection(open){
@@ -1196,6 +1228,7 @@
     if(e.target.tagName==='INPUT')return;
     if((e.key==='Enter'||e.key===' ') && e.target.dataset.room){e.preventDefault();selectedRoom=e.target.dataset.room;openMap(false);return;}
     if(panel==='piano' && /^[1-7]$/.test(e.key) && !e.repeat){keyNote(Object.keys(noteHz)[Number(e.key)-1]);return;}
+    if(panel==='piano' && e.code==='KeyN' && !e.repeat && !$('fold').hidden){$('consult').click();return;}
     if(!game||game.phase!=='active')return;
     if(panel){
       if(wiping && e.code==='KeyE'){e.preventDefault();if(!e.repeat)sweepGlass();return;}
@@ -1250,6 +1283,7 @@
     const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight);
     const scale=Math.min(devicePixelRatio||1,quality==='normal'?1.25:.75,(quality==='normal'?1450:820)/Math.max(w,h));
     canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));frameAt=0;
+    if(panel==='piano')fitKeyboard();
   }
   let lastPeers={};
   function peers(dt){
@@ -1277,11 +1311,11 @@
     advanceSweep(t);
     if(game && t>stepAt){stepAt=t+(game.phase==='waiting'?650:session?125:100);if(session && ['active','waiting'].includes(game.phase))sync();else if(!session && game.phase==='active'&&panel!=='pause'&&!readingSolo())command('');hud();}
     ambient(t);
-    const frameRate=wiping?30:game&&!panel?(quality==='low'?30:60):(game?20:12);
+    const frameRate=wiping||instrument?30:game&&!panel?(quality==='low'?30:60):(game?20:12);
     if(t<frameAt)return;frameAt=t+1000/frameRate-1;
     if(!game){camera.yaw=WORLD.title.yaw+Math.sin(t*.00014)*.028;camera.pitch=WORLD.title.pitch+Math.sin(t*.0002)*.004;}
-    const view=wiping?glassCamera():panel==='inspect'?closeUp():own()?.trapped?lockupCamera():camera;
-    renderer.draw(view,game,wiping||panel==='inspect'?[]:peers(1/frameRate),quality,game?gameTime(t):undefined);
+    const view=instrument?instrument.camera:wiping?glassCamera():panel==='inspect'?closeUp():own()?.trapped?lockupCamera():camera;
+    renderer.draw(view,game,instrument||wiping||panel==='inspect'?[]:peers(1/frameRate),quality,game?gameTime(t):undefined);
   }
   function graphicError(message){$('hardError').hidden=false;$('hardError').textContent=message;$('solo').disabled=true;$('party').disabled=true;}
   async function resumeRoom(){

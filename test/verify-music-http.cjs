@@ -119,7 +119,15 @@ const pause=t=>new Promise(r=>setTimeout(r,t));
     await sync(host,null,'use');await sync(guest,null,'use');await walk(host,'piano');
     const secret=host.state.music.pattern;assert.equal(secret.length,3);
     assert.equal(guest.state.music.pattern.length,0);
-    for(const n of secret)await sync(host,null,'note:'+n);
+    for(const n of secret){
+      await sync(host,null,'note:'+n);
+      const touch=host.state.music.lastKey;
+      assert.equal(touch.index,rules.pitches.indexOf(n));
+      assert.ok(Number.isFinite(touch.at)&&touch.at<=host.state.tickAt);
+      await sync(guest);
+      assert.deepEqual(guest.state.music.lastKey,touch);
+      assert.deepEqual(guest.state.music.pattern,[]);
+    }
     await sync(host,null,'use');await sync(guest);
     assert(host.state.music.sealed&&guest.state.music.sealed&&host.state.science.sealed);
     await walk(host,'exit');await sync(host,null,'use');assert.equal(host.state.phase,'active');
