@@ -574,6 +574,7 @@ function createSchoolRenderer(canvas) {
     uniform mediump vec3 eye, direction;
     uniform mediump vec3 study; // cosine, sine, object type (0 during play, -1 for the desk tag)
     uniform mediump vec2 keyRoll;
+    uniform mediump vec4 sealSlip; // moving sheet's centre, cosine and sine in desk space
     uniform mediump vec2 traceTime;
     uniform mediump vec4 lockerLight; // inside, captive beam, knock, outside beam
     uniform mediump vec4 stallInk; // left and right prints, failed rhythm, tally
@@ -1334,7 +1335,7 @@ function createSchoolRenderer(canvas) {
           shade*=.72+.36*grain.r;
           shade=mix(shade,shade*vec3(.41,.52,.47),wear*polish*.72);
         }
-        if(study.z>7.5 && m< -3.5){
+        if(study.z>7.5 && study.z<8.5 && m< -3.5){
           // Four damp fingertips briefly clutch the far side of the sheet.
           // The marks slide down the paper, then dry with the camera at rest.
           vec2 mm=(coords-.5)*vec2(248.,354.);
@@ -1384,7 +1385,9 @@ function createSchoolRenderer(canvas) {
           vec2 q=world.xz-vec2(.009,-.007);
           q=vec2(dot(q,vec2(study.x,-study.y)),dot(q,study.yx));
           vec2 span=study.z>3.5?vec2(study.z>4.5?.157:.077,.181):vec2(.121,.014);
-          if(study.z>7.5){
+          if(study.z>8.5){
+            span=vec2(.076,.181);
+          }else if(study.z>7.5){
             span=vec2(.14,.207);
           }else if(study.z>6.5){
             q.x+=.005;
@@ -1393,7 +1396,15 @@ function createSchoolRenderer(canvas) {
           if(study.z>2.5 && study.z<3.5)span.y+=.015*(1.-smoothstep(-.01,.035,q.x));
           vec2 gap=max(abs(q)-span,0.);
           float ao=1.-smoothstep(0.,.045,length(gap));
-          if(study.z>7.5){
+          if(study.z>8.5){
+            vec2 p=q-sealSlip.xy;
+            vec2 r=vec2(dot(p,vec2(sealSlip.z,-sealSlip.w)),dot(p,sealSlip.wz));
+            float left=length(max(abs(q+vec2(.08,0.))-span,0.));
+            float right=length(max(abs(r)-span,0.));
+            float tins=min(length(q+vec2(.25,.098)),length(q+vec2(.262,-.017)))-.051;
+            float handle=length(max(abs(q-vec2(-.254,.126))-vec2(.031,.012),0.));
+            ao=1.-smoothstep(0.,.024,min(min(left,right),min(tins,handle)));
+          }else if(study.z>7.5){
             float pencil=length(vec2(q.x-.176+.10*q.y,max(0.,abs(q.y-.022)-.088)));
             ao=max(1.-smoothstep(.003,.011,pencil),1.-smoothstep(.001,.02,length(gap)));
           }
@@ -1412,7 +1423,7 @@ function createSchoolRenderer(canvas) {
           }
           shade*=.76-.43*ao;
         }
-        float fade=smoothstep(.14,.36,length(world.xz));
+        float fade=study.z>8.5?smoothstep(.30,.49,length(world.xz)):smoothstep(.14,.36,length(world.xz));
         gl_FragColor=vec4(mix(shade,vec3(.055,.092,.113),fade),1.);return;
       }
       if(m>15.5 && m<16.5){
@@ -1758,6 +1769,7 @@ function createSchoolRenderer(canvas) {
   for(const name of ['wristTilt','partnerPos','partnerAim','castCentre','castAxes','castPose'])uniforms[name]=gl.getUniformLocation(program,name);
   uniforms.study=gl.getUniformLocation(program,'study');
   uniforms.keyRoll=gl.getUniformLocation(program,'keyRoll');
+  uniforms.sealSlip=gl.getUniformLocation(program,'sealSlip');
   uniforms.departure=gl.getUniformLocation(program,'departure');
   uniforms.registerCast=gl.getUniformLocation(program,'registerCast');
   uniforms.traceTime=gl.getUniformLocation(program,'traceTime');
@@ -2205,7 +2217,7 @@ function createSchoolRenderer(canvas) {
   const printUV=makeSchoolPrints(lc,assetBuffersFor('plasterStudy'));
   const foyerSheet=artboard(2048,1024),foyerMarks=makeFoyerPrints(foyerSheet.getContext('2d'));
   const foyerTexture=upload(foyerSheet,7,true);
-  let traceTexture;
+  let traceTexture,sealTexture,diagramTexture,diagramOrder;
   gl.uniform1i(gl.getUniformLocation(program,'foyerInk'),7);
   // Even without the uint extension a desk only needs one copy of each
   // vertex. Rebase large floors into small, locally indexed draws.
@@ -4826,9 +4838,37 @@ function createSchoolRenderer(canvas) {
     gl.uniform2f(uniforms.castCentre,cast?.x??-1,cast?.z??0);
     if(cast)gl.uniform2f(uniforms.castAxes,Math.cos(cast.yaw||0),Math.sin(cast.yaw||0));
     if(camera.study){
-      const kind=({stallKey:1,chestPin:2,stubDriver:3,sealPair:5,loanCard:5,rollShoes:6,heart:7,fitting:7,wetTrace:8})[camera.study]||4;
+      const kind=({stallKey:1,chestPin:2,stubDriver:3,sealPair:9,loanCard:5,rollShoes:6,heart:7,fitting:7,wetTrace:8})[camera.study]||4;
       gl.uniform3f(uniforms.study,Math.cos(camera.turn),Math.sin(camera.turn),kind);
       if(kind===1)gl.uniform2f(uniforms.keyRoll,Math.cos(camera.keyAngle||0),Math.sin(camera.keyAngle||0));
+      if(kind===9 || camera.study==='sealLeft'||camera.study==='sealRight'){
+        const fit=camera.sealFit;
+        gl.uniform4f(uniforms.sealSlip,.08+(fit?.gap||0),fit?.z||0,Math.cos(fit?.turn||0),Math.sin(fit?.turn||0));
+        if(camera.flip){
+          const order=WORLD.lid.orders[game?.music?.sealCode]||WORLD.lid.orders[0];
+          if(order!==diagramOrder){
+            // Reuse the front geometry and only retain the current order.
+            const sheet=artboard(504,684),ink=sheet.getContext('2d');
+            ink.scale(1.5,1.5);drawSealBack(ink,order);
+            if(diagramTexture)gl.deleteTexture(diagramTexture);
+            diagramTexture=upload(sheet,7,false);diagramOrder=order;
+          }else{
+            gl.activeTexture(gl.TEXTURE0+7);gl.bindTexture(gl.TEXTURE_2D,diagramTexture);
+          }
+        }else{
+          if(!sealTexture){
+            const sheet=artboard(576,616),ink=sheet.getContext('2d');
+            ink.scale(2,2);drawSealFace(ink);
+            sealTexture=upload(sheet,7,false);
+          }else{
+            gl.activeTexture(gl.TEXTURE0+7);
+            gl.bindTexture(gl.TEXTURE_2D,sealTexture);
+          }
+        }
+        investigation.preview(camera.study,bind,camera.turn,camera.flip,3,null,game?.music?.sealCode,0,fit);
+        gl.bindTexture(gl.TEXTURE_2D,foyerTexture);
+        return;
+      }
       if(kind===8){
         // The sheet temporarily borrows the foyer sampler. Allocate it once
         // on discovery, leaving the WebGL 1 eight-sampler budget unchanged.

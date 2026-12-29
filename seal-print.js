@@ -115,3 +115,128 @@ function drawSealBack(c,order){
   for(let i=0;i<1050;i++)rect(rand()*336,rand()*456,rand()*3+.3,rand()*1.7+.2,'#f5dda352');
   c.restore();
 }
+
+// Front of the two fragments, 288 × 308. The outer 2 px are atlas bleed.
+function drawSealFace(c){
+  const ink='#2e241b',paper='#ecd19a',rule='#8b512d',red='#971f12';
+  const serif='Batang, "AppleMyungjo", "Noto Serif CJK KR", serif';
+  let seed=19981013;
+  const rnd=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+  function box(x,y,w,h,t){c.fillStyle=t;c.fillRect(x,y,w,h);}
+  function frame(x,y,w,h,t,n){c.strokeStyle=t;c.lineWidth=n;c.strokeRect(x,y,w,h);}
+  function disc(x,y,r,t,n=0){
+    c.beginPath();c.arc(x,y,r,0,Math.PI*2);
+    if(n){c.strokeStyle=t;c.lineWidth=n;c.stroke();}
+    else{c.fillStyle=t;c.fill();}
+  }
+  function pen(t,w,x,y,...points){
+    c.beginPath();c.moveTo(x,y);
+    for(const p of points){
+      if(p.length===2)c.lineTo(...p);
+      else c.quadraticCurveTo(...p);
+    }
+    c.strokeStyle=t;c.lineWidth=w;c.stroke();
+  }
+  function type(s,x,y,n,width,t=ink,font=serif,weight=.55){
+    c.fillStyle=c.strokeStyle=t;c.font='bold '+n+'px '+font;
+    c.fillText(s,x,y,width);
+    if(weight){c.lineWidth=weight;c.strokeText(s,x,y,width);}
+  }
+  c.save();c.beginPath();c.rect(0,0,288,308);c.clip();
+  c.lineJoin=c.lineCap='round';c.textAlign='center';c.textBaseline='middle';
+  box(0,0,288,308,paper);
+  for(let i=0;i<16;i++)frame(i,i,288-2*i,308-2*i,i<6?'#79351526':'#9358210f',3);
+  for(const [x,y] of [[23,5],[3,222],[275,87],[255,305],[81,301]]){
+    for(let i=0;i<19;i++)disc(x+rnd()*26-13,y+rnd()*24-12,2+rnd()*21,'#7233110c');
+  }
+  for(let i=0;i<950;i++){
+    const x=rnd()*288,y=rnd()*308;
+    pen(i%3?'#68301221':'#fff5cd52',.45+rnd()*.7,x,y,[x+1+rnd()*6,y+rnd()*2-1]);
+  }
+  frame(8,8,272,292,'#67331e',2.7);frame(12,12,264,284,rule,1.2);
+  for(const x of [12,276])for(const y of [12,296]){
+    const a=x===12?1:-1,b=y===12?1:-1;
+    pen(rule,1.8,x,y+b*16,[x+a*7,y+b*16],[x+a*7,y+b*7],[x+a*16,y+b*7],[x+a*16,y]);
+  }
+
+  type('마지막',79,29,19,88);
+  type('교내 방송',79,52,24,112);
+  type('칠판 앞',214,29,19,87);
+  type('책상',214,52,24,76);
+  for(const x of [79,214])for(const s of [-1,1]){
+    pen(rule,1.5,x+s*40,30,[x+s*51,30]);disc(x+s*40,30,1.9,rule);
+  }
+  // Two double rules and split diamonds tie the halves to the same height.
+  for(const [y,x,d] of [[70,147,-1],[238,148,1]]){
+    pen(rule,2.1,12,y,[276,y]);pen(rule,.95,12,y+d*3.5,[276,y+d*3.5]);
+    pen(red,3,x-13,y,[x,y+d*10],[x+13,y]);
+    pen(red,1.7,x-7,y,[x,y+d*5],[x+7,y]);
+    pen(red,2,x,y,[x,y+d*15]);
+  }
+
+  // Desk microphone, slotted grille, swivel yoke and level dial.
+  c.save();c.translate(38,145);
+  for(const y of [-15,8])disc(0,y,12,ink);
+  box(-12,-15,24,23,ink);
+  for(let i=0;i<7;i++)box(-8,-18+i*4,16,1.65,paper);
+  box(-1.1,-21,2.2,31,ink);
+  pen(ink,3,-17,-2,[-17,9],[-15,25,0,25],[17,25,17,9],[17,-2]);
+  for(const x of [-17,17])disc(x,0,3.3,ink);
+  box(-2.3,25,4.6,11,ink);pen(ink,4,-12,36,[12,36]);
+  disc(0,59,10,ink);disc(0,59,7,rule,1.4);
+  pen(paper,2.2,0,59,[5,53]);
+  for(let i=-4;i<=4;i++){
+    const a=i*.49;
+    pen(ink,1.6,13*Math.sin(a),59-13*Math.cos(a),[16*Math.sin(a),59-16*Math.cos(a)]);
+  }
+  c.restore();
+
+  // The opposite fragment carries the boarded-up classroom window.
+  box(232,122,36,62,ink);frame(235,125,30,56,paper,1.8);
+  box(249,125,2,55,paper);box(235,143,29,2,paper);
+  box(228,184,44,5,ink);
+  for(const [y,a] of [[133,-.16],[154,.28],[174,-.105]]){
+    c.save();c.translate(250,y);c.rotate(a);
+    box(-22,-5,44,10,paper);frame(-22,-5,44,10,ink,2);
+    pen(rule,1,-11,2,[-3,0],[12,1]);
+    for(const x of [-17,17])disc(x,-.5,1.6,ink);
+    c.restore();
+  }
+
+  // A single off-register impression crosses the tear. Keep the central
+  // character heavy enough for the reduced-height sheet in the atlas.
+  disc(144,154,76,red,8.5);disc(143,154.8,72,'#65190f85',1.5);
+  disc(144,154,68,red,2.5);
+  c.save();c.translate(144,154);c.rotate(-.047);
+  type('封',0,4,108,106,red,serif,3.4);
+  c.restore();
+  for(let i=0;i<1200;i++){
+    const dx=rnd()*162-81,dy=rnd()*162-81;
+    if(dx*dx+dy*dy<6600)box(144+dx,154+dy,.4+rnd()*2,1.6*rnd()+.2,
+      i%5?'#ffe7a873':'#66100c73');
+  }
+
+  // Teacher's pen crosses a faded square stamp on the duty line.
+  type('숙직',40,267,20,42);
+  pen(rule,1,62,281,[131,281]);
+  c.save();c.translate(110,266);c.rotate(-.08);
+  frame(-16,-16,32,32,'#a32a1bd1',2.6);
+  type('인',0,1,23,25,'#a32a1baa');c.restore();
+  pen('#25231e',2.5,65,274,[81,243,88,254],[94,263,69,262],[85,259],[74,278],
+    [98,252],[89,270],[105,259],[99,272],[117,258],[107,273],[129,264]);
+  pen(ink,1.5,62,278,[99,276,131,268]);
+  type('1998. 10. 13.',215,252,14,103,rule,'Georgia, serif',.2);
+  type('2-B',215,277,32,91,ink,'Georgia, serif');
+
+  // The same UV breaks as the physical paper. Tiny fibres and chipped
+  // vermilion stay on the cut even as the two pieces move separately.
+  for(let j=1;j<sealTear.length;j++){
+    const x=2+284*sealTear[j-1],u=2+284*sealTear[j],y=2+304*(j-1)/10,v=2+304*j/10;
+    pen('#6b361b69',3.3,x-1.6,y,[u-1.6,v]);pen('#fff0bdc9',2.4,x+.9,y,[u+.9,v]);
+    for(let i=0;i<18;i++){
+      const k=rnd(),a=x+(u-x)*k,b=y+(v-y)*k;
+      pen(i%4?'#ffedb6b2':'#54251091',.5+rnd(),a,b,[a+(rnd()-.5)*11,b+rnd()*3-1]);
+    }
+  }
+  c.restore();
+}

@@ -75,6 +75,10 @@ game.book='p2';ui.refresh();assert(element('sealRubbing').hidden);
 game.book='p1';game.music.progress=3;ui.inspectPiano();
 assert(element('affix').disabled && element('pianoInfo').textContent.includes('왼쪽'));
 clues.sealLeft=true;ui.inspectPiano();assert(!element('affix').disabled);
+clues.sealFit={turned:true,dy:2,revision:0};ui.inspectPiano();
+assert.equal(element('affix').textContent,'부적 두 조각 맞추기');assert(!element('affix').disabled);
+assert.match(element('pianoInfo').textContent,/어긋/);
+clues.sealFit=null;ui.inspectPiano();assert.match(element('affix').textContent,/뚜껑/);
 ui.journal();assert(!element('leftScrap').hidden && !element('rightScrap').hidden);
 const pos=world.spots.washKnock;
 const audio={state:'running',currentTime:0,destination:{},createOscillator:()=>({

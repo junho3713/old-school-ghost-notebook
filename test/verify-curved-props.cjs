@@ -11,7 +11,7 @@ test('Blender prop exports keep smooth shading, occlusion and deliberate hard ed
   const curved=new Set(['pupilDesk','dutyPC','dutyChair','phoneLamp','beamScale','janitor','linkLock','medChest',
     'chair','stockBottle','apothecary','flask','microscope','firstAid','pianoSeat',
     'cabinetKey','specimenPin','paintDriver','pupilShoes','lockupDoor','rescuer','cardiacInsert','watchLamp',
-    'dispensaryDoor','specimenTray','paneHand','feltEraser','chalkStub','traceBoard',
+    'dispensaryDoor','specimenTray','paneHand','feltEraser','chalkStub','traceBoard','vermilionKit',
     'testRack','bedRail','enamelTray','drawerPull','lockerPull','rolledDoor','paConsole','journal','gauze',
     'entryBench','hallClock','lockerCoat','wallFan','schoolCurtain','fireCabinet','deskGlobe']);
   for(const [name,blocks] of Object.entries(pack.models)){
@@ -74,6 +74,7 @@ function frameDigest(wide){
   };
   let power,position,aim,wrist,depthUploads=0,spin,offset;
   let textureUnit,traceUploads=0,traceTime;
+  let faceUploads=0,backUploads=0;
   const textures=[];
   const gl=new Proxy({
     TEXTURE0:0,createTexture:()=>({}),activeTexture(unit){textureUnit=unit;},
@@ -81,6 +82,8 @@ function frameDigest(wide){
     texImage2D(...args){
       const source=args.at(-1);
       if(source?.width===496 && source.height===708){assert.equal(textureUnit,7);traceUploads++;}
+      if(source?.width===576 && source.height===616){assert.equal(textureUnit,7);faceUploads++;}
+      if(source?.width===504 && source.height===684){assert.equal(textureUnit,7);backUploads++;}
     },
     getUniformLocation:(_,key)=>key,
     uniform4f(key,...v){if(key==='partnerPos')position=v;if(key==='spin')spin=v;},
@@ -113,7 +116,7 @@ function frameDigest(wide){
     drawArrays(mode,start,count){capture(start,count);}
   },{get:(obj,k)=>k in obj?obj[k]:()=>{}});
   const ctx=new Proxy({},{get:()=>()=>{}});
-  const renderer=vm.runInNewContext([props,load('chalk-paths.js'),load('music-board.js'),load('trace-print.js'),load('mystery-art.js'),load('render.js'),
+  const renderer=vm.runInNewContext([props,load('chalk-paths.js'),load('music-board.js'),load('trace-print.js'),load('seal-print.js'),load('mystery-art.js'),load('render.js'),
     'createSchoolRenderer({width:960,height:540,getContext:()=>gl});'].join('\n'),
     {WORLD:require('../world.js'),atob,gl,performance:{now:()=>1500},
      document:{createElement:()=>({getContext:()=>ctx})}});
@@ -176,6 +179,22 @@ function frameDigest(wide){
     assert.equal(traceUploads,1);
     assert.deepEqual(traceTime,[12+traceElapsed*.0002,1]);
     traceBytes??=bytes;assert.equal(bytes,traceBytes);
+  }
+  assert.equal(faceUploads+backUploads,0);
+  const study={floor:1,x:0,z:.06,yaw:Math.PI,pitch:-1.44,eyeHeight:.41,turn:0,study:'sealRight'};
+  counts=[];renderer.draw(study,game);
+  assert.deepEqual(counts,[2,20]);assert.equal(faceUploads,1);
+  assert.equal(textures[7],foyer);
+  let joinBytes;
+  study.study='sealPair';
+  for(const [gap,z,turn,flip] of [[.056,.052,Math.PI,false],[.056,.026,0,false],[0,0,0,false],[0,0,0,true],[0,0,0,true]]){
+    counts=[];renderer.draw({...study,flip,sealFit:{gap,z,turn}},game);
+    assert.deepEqual(counts,[2,4368,20,20]);
+    assert.equal(faceUploads,1);assert.equal(backUploads,Number(flip));
+    assert.equal(textures[7],foyer);
+    assert.equal(offset[0],.08+gap);assert.equal(offset[2],z);
+    assert.equal(spin[0],Math.cos(turn));assert.equal(spin[1],Math.sin(turn));
+    joinBytes??=bytes;assert.equal(bytes,joinBytes,'moving, joining and flipping reuse both halves');
   }
   const camera={floor:2,x:20.7,z:5.3,yaw:-2.65,pitch:-.14,lamp:false};
   const peer={floor:2,x:18.44,z:4.2,yaw:2.61,pitch:.16,lamp:true};

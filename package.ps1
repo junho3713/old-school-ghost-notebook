@@ -18,6 +18,7 @@ $sourceFiles = @(
     'register-print.js',
     'key-warning.js',
     'make_trace_board.py', 'trace-print.js',
+    'make_vermilion.py',
     'accompanist-skin.png', 'AGENTS.md', 'package.json', 'test'
 ) | ForEach-Object { Join-Path $PSScriptRoot $_ }
 if (-not $DestinationPath) {

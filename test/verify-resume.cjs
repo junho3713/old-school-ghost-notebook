@@ -36,6 +36,14 @@ function tab(localStorage,clock=performance){
       const e={pointerId:2,button:0,buttons:1,target:el('overlay'),clientX:x,clientY:y,preventDefault:noop};
       el('overlay').onpointerdown(e);listeners.get(type)({...e,type,buttons:0});
     },
+    slide:(x,y,dy,type='pointerup')=>{
+      const e={pointerId:7,button:0,buttons:1,target:el('overlay'),clientX:x,clientY:y,preventDefault:noop};
+      el('overlay').onpointerdown(e);
+      listeners.get('pointermove')({...e,clientY:y+dy});
+      const view=sandbox.studyView();
+      listeners.get(type)({...e,type,clientY:y+dy,buttons:0});
+      return view;
+    },
     drag:(dx,x=30,y=31)=>{
       const down={pointerId:1,button:0,buttons:1,target:el('overlay'),clientX:x,clientY:y,preventDefault:noop};
       el('overlay').onpointerdown(down);listeners.get('pointermove')({...down,clientX:x+dx});listeners.get('pointerup')(down);
@@ -370,6 +378,41 @@ test('shoe turning and comparing require the two discoveries in the notebook',()
   assert.match(b.el('itemLead').textContent,/1-B의 13번/);
   b.choose('resetItem');assert.equal(b.view().compare,0);assert.equal(b.view().flip,false);
   assert.deepEqual([...b.peek().game.mystery.roll.letters],['','','']);
+});
+test('second-night scraps can be turned, moved, saved and matched with either input method',()=>{
+  const s=RULES.createMusicPractice(300);
+  s.practice=false;s.mystery.sealLeft=false;
+  const p=s.players.p1,q=WORLD.spots.sealLeft;
+  Object.assign(p,{floor:q.floor,x:q.x,z:q.z,lamp:true,yaw:Math.atan2(q.targetX-q.x,q.targetZ-q.z),
+    pitch:Math.atan2(q.targetY-1.59,Math.hypot(q.targetX-q.x,q.targetZ-q.z))});
+  const disk=storage(s);
+  let now=1000;
+  const b=tab(disk,{now:()=>now});b.click('continueSolo');b.click('use');
+  assert.equal(b.view().study,'sealPair');
+  assert.equal(b.view().sealFit.turn,Math.PI);assert.equal(b.view().sealFit.z,.052);
+  assert(!b.el('dialog').innerHTML.includes('flipSeal'));
+  b.choose('flipSeal');assert(!b.view().flip);
+  b.tap(232,300);assert.equal(b.peek().game.mystery.sealFit.revision,0);
+  b.tap(436,350);now+=500;
+  assert.equal(b.view().sealFit.turn,0);
+  b.slide(436,350,-48,'pointercancel');assert.equal(b.peek().game.mystery.sealFit.dy,2);
+  const during=b.slide(436,350,-24);
+  assert(Math.abs(during.sealFit.z-.026)<.005);
+  assert(Math.abs(during.sealFit.z-b.view().sealFit.z)<1e-6,'dropping never jumps back');
+  assert.equal(b.peek().game.mystery.sealFit.dy,1);
+  b.key('KeyE');b.hide();
+  const a=tab(disk,{now:()=>now});a.click('continueSolo');a.click('bookBtn');a.examine('sealPair');
+  assert.equal(a.view().sealFit.turn,0);assert.equal(a.view().sealFit.z,.026);
+  a.key('Space');a.key('ArrowUp');
+  assert(a.peek().game.mystery.sealFit.turned);assert.equal(a.peek().game.mystery.sealFit.dy,0);
+  a.choose('rotatePaper');now+=600;
+  assert.equal(a.peek().game.mystery.sealFit,null);
+  assert.equal(a.view().sealFit.gap,0);
+  a.choose('flipSeal');assert(a.view().flip);
+  assert.equal(a.el('itemLead').textContent.split('　').pop(),RULES.sealOrder(s).map(i=>WORLD.lid.names[i]).join(' → '));
+  assert.equal(a.peek().soloClock,s.tickAt);
+  const invalid=storage({...s,mystery:{...s.mystery,sealLeft:true,sealFit:{dy:4,turned:true,revision:0}}});
+  assert(tab(invalid).el('continueSolo').hidden);
 });
 test('the notebook joins either first fragment and retires day-one records',()=>{
   for(const first of ['sealLeft','sealRight']){

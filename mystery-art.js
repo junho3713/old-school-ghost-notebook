@@ -149,18 +149,18 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat,portals){
   // Both pieces sample one ink impression, split along an irregular common tear.
   const sealUV=signTexture('봉','tornSeal');
   const seam=sealTear;
-  function sealHalf(side,reverse){
+  function sealHalf(side,reverse,detail=false){
     return build(m=>{
       function vertex(u,v){
         const lift=.003+.014*Math.pow(Math.abs(u-.5)*2,4)*Math.pow(v,4);
         return [(u-(side<0?.25:.75))*.32,lift,(v-.5)*.37];
       }
-      const [left,top,right,bottom]=reverse||sealUV;
+      const [left,top,right,bottom]=detail?[2/288,2/308,286/288,306/308]:reverse||sealUV;
       for(let i=1;i<seam.length;i++){
         const a=(i-1)/(seam.length-1),b=i/(seam.length-1),edge=side<0?0:1;
         const quad=[[edge,a],[seam[i-1],a],[seam[i],b],[edge,b]];
         if(side>0)quad.reverse();
-        m.face(quad.map(([u,v])=>vertex(u,v)),[0,1,0],'#f5e7c9',-1,.04,
+        m.face(quad.map(([u,v])=>vertex(u,v)),[0,1,0],detail?'#fffbf2':'#f5e7c9',detail?-4:-1,.04,
           quad.map(([u,v])=>[left+u*(right-left),top+v*(bottom-top)]));
       }
     });
@@ -500,8 +500,19 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat,portals){
       if(marked)place(ring,lid.marks[i],.014,lid.row);
     }
   }
-  let traceBoard;
-  function preview(id,bind,angle,flip=false,notch=3,pinTurn=null,code=0,keyAngle=0){
+  let traceBoard,vermilion,faceParts;
+  function preview(id,bind,angle,flip=false,notch=3,pinTurn=null,code=0,keyAngle=0,fit){
+    if(id==='sealLeft'||id==='sealRight'||id==='sealPair'){
+      bind(desk);
+      if(!faceParts)faceParts=[sealHalf(-1,null,true),sealHalf(1,null,true)];
+      if(id!=='sealPair'){bind(faceParts[id==='sealLeft'?0:1],0,0,0,angle);return;}
+      if(!vermilion)vermilion=build(m=>m.asset('vermilionKit'));
+      bind(vermilion,0,0,0,angle);
+      const c=Math.cos(angle),s=Math.sin(angle),x=.08+(fit?.gap||0),z=fit?.z||0;
+      bind(faceParts[0],-.08*c,0,.08*s,angle);
+      bind(faceParts[1],x*c+z*s,fit?.lift||0,z*c-x*s,angle+(fit?.turn||0));
+      return;
+    }
     if(id==='wetTrace'){
       if(!traceBoard)traceBoard=build(m=>{
         m.asset('traceBoard');
@@ -519,14 +530,6 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat,portals){
       if(flip && !soles)soles=build(m=>m.asset('pupilShoes',[1,1,1],[0,.084,0],null,Math.PI));
       bind(desk);
       bind(flip?soles:shoes,0,0,0,angle);return;
-    }
-    if(id==='sealPair'){
-      bind(desk);
-      for(const part of sealParts(flip,code)){
-        const shift=part.id==='sealLeft'?-.08:.08;
-        bind(part.mesh,shift*Math.cos(angle),0,-shift*Math.sin(angle),angle);
-      }
-      return;
     }
     if(id==='stallKey'){
       bind(desk);
@@ -1032,6 +1035,9 @@ function makeSchoolPrints(c,cast){
     frame(3,3,282,174,'#63422f',7);
   });
   tile('seal',928,1332,288,156,'#e6cf97',()=>{
+    if(typeof drawSealFace==='function'){
+      c.save();c.translate(0,1);c.scale(1,.5);drawSealFace(c);c.restore();return;
+    }
     const vermilion='#932918';
     c.save();c.scale(2,1);
     for(let i=0;i<180;i++){

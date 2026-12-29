@@ -643,9 +643,10 @@
         chalk.length?'칠판에 적혀 있던 두 음　'+chalk.join(' · '):'앞의 두 칸에서 분필 가루가 묻어난다. 「피아노 뒤 칠판, 창문에 가까운 쪽은 아직 안 지웠어.」',
         ...(chalk.length?[last?'칠판의 셋째 칸에도 거울의 음이 붉게 남았다. 왼쪽부터 차례로 읽는다.':'셋째 칸에는 물이 떨어지는 수도와 거울 그림. 어제 03이 보인 곳이다.']:[]),
         last?'거울에 맺힌 셋째 음　'+last+(chalk.length?'':'　그 옆에 칠판 그림이 있다.'):'물에 번진 마지막 칸　「어제 화장실 거울에 번호를 써 둔 자리에 오늘은 음 하나를 남겼다. 물을 틀고 소매로 닦아 봐.」');
-      if(c.sealRight && c.sealLeft)entries.push('','두 조각을 맞대자 붉은 인장이 이어졌다. 뒷면의 피아노 그림 아래에 인장을 누르는 순서가 있다. 수첩에서 맞댄 부적을 뒤집어 보자.');
-      else if(c.sealRight)entries.push('','오른쪽 조각　방송 날짜 밑에 「2-B · 칠판 앞에 남겨 둔 책상」. 접힌 틈에 나뭇가루가 끼었다.');
-      else if(c.sealLeft)entries.push('','왼쪽 조각　「마지막 교내 방송」 다음에서 종이가 끊긴다. 뒷면에 숙직 선생님의 서명이 있다.');
+      if(c.sealFit)entries.push('','찢긴 부적　2-B 책상과 숙직실에서 주운 두 조각. '+mystery().sealRecord(s).lead);
+      else if(c.sealRight && c.sealLeft)entries.push('','두 조각을 맞대자 붉은 인장이 이어졌다. 뒷면의 피아노 그림 아래에 인장을 누르는 순서가 있다. 수첩에서 맞댄 부적을 뒤집어 보자.');
+      else if(c.sealRight)entries.push('','오른쪽 조각　날짜 아래에 「2-B」, 판자로 막은 창 위에 「칠판 앞 책상」. 접힌 틈에 나뭇가루가 끼었다.');
+      else if(c.sealLeft)entries.push('','왼쪽 조각　「마지막 교내 방송」. 마이크와 음량 조절기, 숙직 선생님의 서명. 숙직실 방송 조정대 오른쪽에 나머지 원고를 뒀을까?');
       else entries.push('','악보 뒷면　「숙직 선생님께. 마지막 교내 방송 원고는 음량을 맞추는 기계 오른쪽에 뒀어요.」 날짜 위에 붉은 도장이 반만 찍혔다.');
       if(!m.startedAt)entries.push('','문고리 그림 옆의 경고','「손잡이를 돌리자 첫 곡이 시작됐다. 네 번째 곡이 끝나던 순간, 난 아직 도장을 맞추고 있었다.」',
         '여백의 메모　「손잡이를 잡지 않고도 열린 문으로 들어갈 수 있어. 먼저 악보와 도장을 맞춰.」');
@@ -741,6 +742,7 @@
     const board='피아노 옆 창가로 돌아가 칠판 끝을 손전등으로 비추면 분필 자국이 보일까?';
     if(here==='broadcast'&&!c.sealRight)return right;
     if(here==='empty2'&&!c.sealLeft)return left;
+    if(c.sealFit)return '수첩에서 찢긴 부적을 펼쳐 볼까? '+mystery().sealRecord(s).lead;
     if(here==='music'&&!c.chalkNotes.length)return board;
     if(!c.mirrorNote)return mirrorQuestion();
     if(!c.sealRight)return right;
@@ -757,6 +759,22 @@
   function sealOrder(s){
     const orders=world().lid.orders;
     return orders[s.music.sealCode]||orders[0];
+  }
+  function alignSeal(s,p,action){
+    const c=s.mystery,fit=c.sealFit;
+    if(!fit || s.day!==2 || s.practice || p.away || !c.sealLeft || !c.sealRight || s.music.sealed)return '';
+    // Absolute positions and a shared revision keep simultaneous hands and retries in sync.
+    const match=/^align:(0|[1-9]\d*):(0|-?[1-3]):([01])$/.exec(action);
+    if(!match || +match[1]!==fit.revision || !Number.isSafeInteger(fit.revision+1))return '';
+    const dy=+match[2],turned=match[3]==='1';
+    if(dy===fit.dy && turned===fit.turned)return '';
+    if(dy || turned){
+      c.sealFit={dy,turned,revision:fit.revision+1};
+      return '';
+    }
+    c.sealFit=null;
+    addLog(s,'찢긴 부적의 붉은 테두리가 이어졌다. 가운데에 封 한 글자가 떠올랐다.');
+    return '두 조각의 도장이 맞물렸다. 수첩에서 맞댄 부적을 뒤집어 피아노 그림 아래 세 무늬를 살펴보자.';
   }
   function pressStamp(s,key,action,now){
     const m=s.music;
@@ -793,6 +811,7 @@
       if(s.book!==id || !other || other.trapped || !Number.isFinite(targetScore(s,p,'give',other))) return '가까이에서 동료를 바라보고 수첩을 건네세요.';
       s.book=other.id; addLog(s,'수첩을 건넸다.'); return '동료에게 수첩을 건넸다.';
     }
+    if(action.startsWith('align:'))return alignSeal(s,p,action);
     if(action.startsWith('seal:'))return pressStamp(s,key,action,now);
     if(action.startsWith('note:')) {
       if(s.day!==2)return '';
@@ -981,9 +1000,11 @@
     if(s.phase!=='active' || !action || typeof action!=='string') return {notice:'',teleport:false};
     const key=context(s,id).target;
     const readingCard=key==='heartCabinet' && s.items.heart && s.mystery.cabinetOpen;
-    const firstPickup=(key==='stallKey'||key==='wetTrace') && !mystery().recorded(s,key);
+    const scrap=key==='sealLeft'||key==='sealRight';
+    const firstPickup=(key==='stallKey'||key==='wetTrace'||scrap) && !mystery().recorded(s,key);
     const notice=interact(s,id,key,action,now);
-    if(action==='use' && firstPickup && mystery().recorded(s,key))return {notice,examined:key,teleport:false};
+    if(action==='use' && firstPickup && mystery().recorded(s,key))
+      return {notice,examined:scrap && s.mystery.sealFit?'sealPair':key,teleport:false};
     if(action==='use' && readingCard)return {notice,examined:'loanCard',teleport:false};
     if(action==='use' && ['deskMemo','broadcastLog','rollBook','rollTag','rollTape','rollShoes'].includes(key)
       && (p.lamp||s.lights[room(p)]) && (key==='rollTape' || key==='rollTag' ?

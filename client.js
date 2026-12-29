@@ -458,6 +458,10 @@
         ||!WORLD.spots[s.mystery.ragSpot])return null;
       // Never resume inside a partial encounter that cannot be advanced.
       if(s.bell&&(!s.bell.feet||!Number.isFinite(s.bell.endAt)||!Number.isFinite(s.bell.ringAt)))return null;
+      const fit=s.mystery.sealFit;
+      if(fit!=null && (s.day!==2 || !s.mystery.sealLeft || !s.mystery.sealRight || m.sealed ||
+        !Number.isInteger(fit.dy) || Math.abs(fit.dy)>3 || typeof fit.turned!=='boolean' ||
+        (!fit.turned && !fit.dy) || !Number.isSafeInteger(fit.revision) || fit.revision<0))return null;
       if(m.pattern.length!==(s.day===1?0:3)||!m.pattern.every(n=>RULES.pitches.includes(n))
         ||!Number.isInteger(m.round)||m.round<0||m.round>4
         ||m.startedAt&&!m.sealed&&(!m.round||!Number.isFinite(m.due)||!m.due
@@ -650,7 +654,7 @@
       else if(result.examined && !panel)inspect(result);
       else if((deck||tagStudy||panel==='inspect' && inspected==='rollBook') && teleported)closePanel(false);
       else if(deck && packet.action.startsWith('tape:'))refreshTape(result.notice);
-      else if(result.notice && !(study?.fitting && packet.action.startsWith('fit:')) &&
+      else if(result.notice && !packet.action.startsWith('align:') && !(study?.fitting && packet.action.startsWith('fit:')) &&
         !(panel==='sealing' && packet.action.startsWith('seal:') && !game.music.sealed))toast(result.notice);
       else if(game.lastEvent!==previous.lastEvent && game.log[0])toast(game.log[0]);
       else if(lightNotice)toast(lightNotice);
@@ -661,6 +665,8 @@
       if(panel==='inspect' && study?.fitting){
         if(teleported && !game.science.installed)closePanel(false);
         else updateFit(packet.action.startsWith('fit:')?result:null);
+      }else if(panel==='inspect' && study && inspected.startsWith('seal')){
+        refreshScraps(packet.action.startsWith('align:'));
       }else if(panel==='inspect' && study){
         const item=inspected==='stallKey'?MYSTERY.keyRecord(game):
           inspected==='wetTrace'?MYSTERY.traceRecord(game):
@@ -672,7 +678,6 @@
         else if(inspected==='stallKey')keyText(item);
         else if(inspected==='wetTrace')traceText(item);
         else if(inspected==='heart')heartText();
-        else if(inspected==='sealPair')sealText(item);
         else {
           if(inspected==='loanCard')setText($('itemNote'),item.note);
           setText($('itemLead'),item.lead);
@@ -708,6 +713,7 @@
     else if(wiping)refreshGlass(action);
     else if(calling)refreshCall(action,result.teleport);
     else if(study?.fitting && action.startsWith('fit:'))updateFit(result);
+    else if(study?.scraps && action.startsWith('align:'))refreshScraps(true);
     else if(deck && action.startsWith('tape:'))refreshTape(result.notice);
     else if(tagStudy && action.startsWith('tag:'))refreshTag();
     else if(result.examined && !panel)inspect(result,!hadSurname);
@@ -721,6 +727,9 @@
     if(c.kind==='fitting'){openFit();return;}
     if(c.kind==='wipe'){openGlass();return;}
     if(c.kind==='roll'){rollDialog();return;}
+    if(c.target==='piano' && game.music.progress===3 && game.mystery.sealFit){
+      showStudy(MYSTERY.sealRecord(game),'piano');return;
+    }
     if(c.kind==='seal'){openLid();return;}
     if(c.kind==='piano' && !game.music.sealed){
       command('use');
@@ -803,6 +812,7 @@
     if(inspected==='stallKey'){study.tilt=1.24;study.turn=-.10;study.zoom=false;}
     if(inspected==='wetTrace'){study.sheet=true;study.tilt=1.39;study.turn=-.062;study.zoom=false;}
     if(inspected==='heart')study.tilt=1.28;
+    if(inspected==='sealPair'){study.tilt=1.44;study.turn=0;}
     if(inspected==='loanCard'){study.tilt=1.49;study.turn=-.02;}
   }
   function heartText(){
@@ -868,7 +878,7 @@
   }
   function turnItem(dx,dy){
     if(!study || panel!=='inspect')return;
-    if(study.fitting)return;
+    if(study.fitting || study.scraps)return;
     study.turn+=dx;
     study.tilt=Math.max(study.sheet?.64:.23,Math.min(1.54,study.tilt+dy));
   }
@@ -922,9 +932,94 @@
   function sealSequence(){
     return RULES.sealOrder(game).map(i=>WORLD.lid.names[i]).join(' → ');
   }
-  function sealText(item=MYSTERY.evidence(game,seat).find(f=>f.key==='sealPair')){
+  function sealText(item=MYSTERY.sealRecord(game)){
     setText($('flipSeal'),study.flip?'앞면 보기':'뒷면 보기');
     setText($('itemLead'),study.flip?'피아노 밑에 그려진 세 무늬　'+sealSequence():item.lead);
+  }
+  // The notebook, both finders and the piano all refer to one torn sheet.
+  // A drag stays local until release. Only the seven notches are sent.
+  const paperStep=.026;
+  function showScraps(item,pickup){
+    const fit=game.mystery.sealFit;
+    study.scraps={...fit};study.turn=0;study.tilt=1.44;
+    clearTimeout(toastTimer);$('toast').textContent='';
+    const back=pickup || game.book!==seat?'<button data-do="close">내려놓기</button>':'<button data-do="openNotes">수첩으로</button>';
+    modal('inspect',item.title,'<div class="evidenceLine">'+escapeHtml(item.from)+'</div>'+
+      '<p>'+escapeHtml(item.note)+'</p><p class="evidenceBack" id="itemLead" aria-live="polite">'+escapeHtml(item.lead)+'</p>'+
+      '<div class="turnHint">오른쪽 조각을 눌러 돌리고 위아래로 끌어 보세요. 키보드는 스페이스바와 ↑ ↓를 사용하세요.</div>'+
+      '<div class="row"><button data-do="rotatePaper" id="rotatePaper">반 바퀴 돌리기</button>'+
+      '<button data-do="raisePaper" id="raisePaper">↑ 올리기</button><button data-do="lowerPaper" id="lowerPaper">↓ 내리기</button>'+
+      back+'</div><div id="paperStatus" role="status"></div>','evidence specimen mending');
+    dlg.scrollTop=0;paperControls();
+  }
+  function paperControls(){
+    const f=study.scraps;
+    $('raisePaper').disabled=f.dy<=-3;
+    $('lowerPaper').disabled=f.dy>=3;
+    const timer=session && game.music.startedAt && !game.music.sealed?'　·　남은 시간 '+timeLeft(RULES.finalDeadline(game)):'';
+    setText($('paperStatus'),(session?'두 사람이 같은 조각을 움직입니다.':'')+timer);
+  }
+  function paperPose(){
+    if(study.heldPaper)return study.heldPaper;
+    const f=study.scraps,move=study.sliding;
+    const dy=drag?.paper?drag.offset:(f?.dy||0);
+    const z=dy*paperStep,gap=f ? .056 : 0,turn=f?.turned?Math.PI:0;
+    if(!move)return {z,gap,turn,lift:drag?.paper ? .008 : 0};
+    const t=Math.min(1,Math.max(0,(performance.now()-move.at)/move.ms)),ease=t*t*(3-2*t);
+    if(t===1)study.sliding=null;
+    const tween=(a,b)=>a+(b-a)*ease;
+    return {z:tween(move.from.z,z),gap:tween(move.from.gap,gap),turn:tween(move.from.turn,turn),
+      lift:tween(move.from.lift,0)+Math.sin(Math.PI*t)*.016};
+  }
+  function slidePaper(from,ms){
+    study.sliding=matchMedia('(prefers-reduced-motion: reduce)').matches?null:{from,at:performance.now(),ms};
+  }
+  function refreshScraps(reply=false){
+    const item=MYSTERY.sealRecord(game),f=game.mystery.sealFit,old=study.scraps;
+    if(!item){closePanel(false);return;}
+    if(inspected!==item.key){showStudy(item,study.pickup);return;}
+    if(!old){if(inspected==='sealPair')sealText(item);return;}
+    if(!f || old.revision!==f.revision || reply){
+      const from=paperPose();
+      study.heldPaper=null;
+      if(drag?.paper)drag=null;
+      if(!f){
+        showStudy(item,study.pickup);
+        slidePaper(from,520);
+        return;
+      }
+      study.scraps={...f};
+      slidePaper(from,old.turned!==f.turned?400:160);
+      setText($('itemLead'),item.lead);
+    }
+    paperControls();
+  }
+  function movePaper(n,rotate=false,held=null){
+    const f=study?.scraps;
+    if(!f || f.waiting || drag?.paper)return;
+    const dy=Math.max(-3,Math.min(3,f.dy+n)),turned=rotate?!f.turned:f.turned;
+    if(dy===f.dy && f.turned===turned){
+      if(held)slidePaper(held,135);
+      return;
+    }
+    if(session){
+      if(pending.length>=10)return;
+      f.waiting=true;
+    }
+    study.heldPaper=held;
+    command('align:'+f.revision+':'+dy+':'+Number(turned));
+  }
+  function grabPaper(e){
+    if(study.scraps.waiting)return;
+    const v=closeUp(),h=innerHeight*v.cropY;
+    // Leave the fixed left piece alone. Account for perspective at the top
+    // and bottom of the desk before measuring the point in paper space.
+    const nx=(e.clientX-innerWidth*v.cropX*.5)/(.74*h),ny=(h*.5-e.clientY)/(.74*h);
+    const c=Math.cos(-v.pitch),s=Math.sin(-v.pitch),d=(v.eyeHeight-.003)/(s-ny*c);
+    const x=v.x+nx*d,z=v.z-(c+ny*s)*d;
+    if(x<.023 || x>.246 || Math.abs(z-v.sealFit.z)>.205)return;
+    study.sliding=null;
+    drag={paper:true,id:e.pointerId,x:e.clientX,y:e.clientY,offset:study.scraps.dy,scale:h*.74*paperStep*s/d};
   }
   function keyText(item=MYSTERY.keyRecord(game)){
     setText($('itemNote'),study.flip?item.backNote:item.note);
@@ -952,10 +1047,13 @@
   }
   function showStudy(item,pickup=false){
     inspected=item.key;resetStudy();
+    study.pickup=pickup;
+    if(inspected==='sealPair' && game.mystery.sealFit){showScraps(item,pickup);return;}
     const key=inspected==='stallKey',trace=inspected==='wetTrace',shoe=inspected==='rollShoes';
     if(trace && pickup && !matchMedia('(prefers-reduced-motion: reduce)').matches)study.printAt=performance.now();
     const flip=inspected==='heart'?'<button data-do="flipHeart" id="flipHeart">뒤집기</button>':
-      inspected==='sealPair'?'<button data-do="flipSeal" id="flipSeal">뒷면 보기</button>':
+      inspected==='sealPair'?'<button data-do="flipSeal" id="flipSeal">뒷면 보기</button>'+
+        (pickup==='piano'?'<button data-do="affix">뚜껑에 부적 펼치기</button>':''):
       shoe?'<button data-do="flipShoe" id="flipShoe">밑창 보기</button><button id="traceCompare" data-do="traceCompare" hidden>왼쪽에 대기</button><button id="seeTrace" data-do="seeTrace" hidden>기록지 보기</button>':'';
     const back=!pickup && game.book===seat?'<button data-do="openNotes">수첩으로</button>':'<button data-do="close">'+(key?'닫기':'내려놓기')+'</button>';
     const tag=key?'<button data-do="flipKey" id="flipKey">꼬리표 뒤집기</button><button data-do="focusKey" id="focusKey">꼬리표 확대</button>':
@@ -966,7 +1064,7 @@
       '<div class="turnHint"'+(shoe?' id="soleHint"':'')+'>'+(key?'스페이스바로 뒤집고 드래그로 돌려 보세요.':'물건을 드래그하거나 방향키로 돌려 보세요.')+'</div>'+
       '<div class="row">'+tag+'<button data-do="turnLeft" aria-label="왼쪽으로 돌리기">↶</button>'+
       '<button data-do="turnRight" aria-label="오른쪽으로 돌리기">↷</button>'+
-      '<button data-do="resetItem">원위치</button>'+flip+back+'</div>','evidence specimen'+(key?' keyStudy':trace||shoe?' traceStudy':''));
+      '<button data-do="resetItem">원위치</button>'+flip+back+'</div>','evidence specimen'+(key?' keyStudy':trace||shoe?' traceStudy':inspected==='sealPair'?' matchedSeal':''));
     if(trace)traceText(item);
     if(shoe)updateSoles();
     dlg.scrollTop=0;
@@ -1119,6 +1217,11 @@
       cropX,cropY,tagElapsed:ms};
   }
   function inspect(result,newSurname=false){
+    if(['sealLeft','sealRight','sealPair'].includes(result.examined)){
+      const item=MYSTERY.sealRecord(game);
+      if(item)showStudy(item,true);
+      return;
+    }
     if(result.examined==='wetTrace'){
       const item=MYSTERY.traceRecord(game);
       if(item)showStudy(item,true);
@@ -1165,6 +1268,14 @@
     const cropX=small?1:.61,cropY=small?(deck&&innerHeight<=700?.44:.54):1;
     if(study){
       const {tilt,turn,sheet}=study;
+      if(inspected==='sealPair'){
+        const fit=paperPose(),spread=fit.gap/.056;
+        const aspect=innerHeight*cropY/(innerWidth*cropX);
+        const d=(.40+.091*spread)*Math.max(1,1.04*aspect);
+        const u=-.05+.019*spread;
+        return {floor:1,x:u*Math.cos(turn),z:d*Math.cos(tilt)-u*Math.sin(turn),eyeHeight:.008+d*Math.sin(tilt),
+          yaw:Math.PI,pitch:-tilt,lamp:false,cropX,cropY,study:inspected,turn,flip:study.flip,sealFit:fit};
+      }
       if(inspected==='wetTrace'){
         const age=performance.now()-(study.printAt??-Infinity);
         if(age>=5000)study.printAt=null;
@@ -1338,6 +1449,9 @@
   }
   function openLid(){
     const m=game.music;
+    if(m.progress===3 && !m.sealed && m.startedAt && game.mystery.sealFit){
+      showStudy(MYSTERY.sealRecord(game),'piano');return;
+    }
     if(m.progress!==3 || m.sealed || !m.startedAt || MYSTERY.missingSeal(game))return;
     const buttons=WORLD.lid.names.map((name,i)=>'<button data-stamp="'+i+'" aria-label="'+name+' 인장, 숫자 '+(i+1)+'"><span>'+(i+1)+'　'+name+'</span></button>').join('');
     clearTimeout(toastTimer);$('toast').textContent='';
@@ -1384,7 +1498,8 @@
     const limit=m.due?'　·　4회차 끝까지 '+timeLeft(RULES.finalDeadline(m)):'';
     setText($('keyTimer'),'연주 '+m.round+'/4　·　건반 '+m.progress+'/3'+limit);
     setText($('pianoInfo'),status);
-    $('affix').hidden=$('affix').disabled=m.progress!==3 || Boolean(missing);
+    setText($('affix'),game.mystery.sealFit?'부적 두 조각 맞추기':'뚜껑에 부적 펼치기');
+    $('affix').hidden=$('affix').disabled=m.progress!==3 || (Boolean(missing) && !game.mystery.sealFit);
     for(const b of dlg.querySelectorAll('[data-note]'))b.disabled=m.progress===3;
   }
   function keyNote(n){
@@ -1427,7 +1542,8 @@
     if(!rubbing.hidden){
       $('leftScrap').hidden=!sealLeft;
       $('rightScrap').hidden=!sealRight;
-      rubbing.setAttribute('aria-label',sealLeft && sealRight?'양쪽 조각의 붉은 인장이 이어진 부적':sealLeft?'부적의 왼쪽 절반':'부적의 오른쪽 절반');
+      rubbing.classList.toggle('apart',Boolean(game.mystery.sealFit));
+      rubbing.setAttribute('aria-label',game.mystery.sealFit?'붉은 인장이 어긋난 부적':sealLeft && sealRight?'양쪽 조각의 붉은 인장이 이어진 부적':sealLeft?'부적의 왼쪽 절반':'부적의 오른쪽 절반');
     }
     $('giveBook').hidden=game.mode==='solo' || game.book!==seat;
   }
@@ -1621,8 +1737,11 @@
           study.flip=!study.flip;study.tilt=study.flip?1.42:1.28;study.turn=0;heartText();
         }
         break;
+      case 'rotatePaper':movePaper(0,true);break;
+      case 'raisePaper':movePaper(-1);break;
+      case 'lowerPaper':movePaper(1);break;
       case 'flipSeal':
-        if(study && inspected==='sealPair'){
+        if(study && inspected==='sealPair' && !game.mystery.sealFit){
           study.flip=!study.flip;study.tilt=1.49;study.turn=0;sealText();
         }
         break;
@@ -1656,6 +1775,7 @@
       case 'flipKey':moveKey(true);break;
       case 'focusKey':moveKey(false);break;
       case 'resetItem':
+        if(study?.scraps)break;
         if(study){resetStudy();if(inspected==='rollShoes')updateSoles();if(inspected==='heart')heartText();if(inspected==='sealPair')sealText();}
         if(study && inspected==='stallKey')keyText();
         if(study && inspected==='wetTrace')traceText();
@@ -1698,6 +1818,7 @@
       e.preventDefault();endStroke();drag={id:e.pointerId};touchGlass(e);return;
     }
     if(!study||panel!=='inspect'||drag||e.target!==$('overlay')||e.button!==0)return;
+    if(study.scraps){e.preventDefault();grabPaper(e);return;}
     e.preventDefault();drag={id:e.pointerId,x:e.clientX,y:e.clientY};
     if(inspected==='rollShoes' && study.flip && game.mystery.roll.trace)drag.sole=true;
   };
@@ -1716,6 +1837,12 @@
     }
     if(study && panel==='inspect' && e.pointerId===drag?.id){
       if(!e.buttons){drag=null;return;}
+      if(drag.paper){
+        const delta=e.clientY-drag.y;
+        if(Math.hypot(e.clientX-drag.x,delta)>=6)drag.moved=true;
+        if(drag.moved)drag.offset=Math.max(-3,Math.min(3,study.scraps.dy+delta/drag.scale));
+        return;
+      }
       if(drag.sole){
         if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<7)return;
         drag.sole=false;
@@ -1733,7 +1860,13 @@
   });
   function releasePointer(e){
     if(drag?.id===e.pointerId){
-      if(drag.sole && e.type==='pointerup' && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<7)tapSole(e.clientX,e.clientY);
+      if(drag.paper && study?.scraps && e.type==='pointerup'){
+        const change=Math.round(drag.offset)-study.scraps.dy;
+        const rotate=!drag.moved && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6;
+        const held=paperPose();
+        drag=null;movePaper(change,rotate,held);
+      }
+      if(drag?.sole && e.type==='pointerup' && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<7)tapSole(e.clientX,e.clientY);
       drag=null;endStroke();
     }
     padPointers.delete(e.pointerId);
@@ -1782,6 +1915,12 @@
           if(e.code.endsWith('Enter'))callName();
           else typeName(e.code==='Backspace'?-1:Number(e.code.slice(-1))-1);
         }
+        return;
+      }
+      if(study?.scraps && ['ArrowUp','ArrowDown','Space'].includes(e.code)){
+        if(e.code==='Space' && e.target.tagName==='BUTTON' && e.target.matches?.(':focus-visible'))return;
+        e.preventDefault();
+        if(!e.repeat)movePaper(e.code==='ArrowUp'?-1:e.code==='ArrowDown'?1:0,e.code==='Space');
         return;
       }
       if(panel==='inspect' && study && inspected==='stallKey' && e.code==='Space'){
@@ -1891,7 +2030,7 @@
     advanceSweep(t);
     if(game && t>stepAt){stepAt=t+(game.phase==='waiting'?650:session?125:100);if(session && ['active','waiting'].includes(game.phase))sync();else if(!session && game.phase==='active'&&panel!=='pause'&&!readingSolo())command('');hud();}
     ambient(t);
-    const handling=panel==='inspect' && (inspected==='rollBook'||study?.keyMotion||study?.printAt!=null);
+    const handling=panel==='inspect' && (inspected==='rollBook'||study?.keyMotion||study?.printAt!=null||study?.sliding||drag?.paper);
     const frameRate=departure||wiping||instrument||deck||calling||handling?30:game&&!panel?(quality==='low'?30:60):(game?20:12);
     if(t+.5<frameAt)return;
     // Carry the fraction of a refresh forward on e.g. 75 and 144 Hz panels.

@@ -335,6 +335,24 @@ body:has(#overlay:not([hidden]) .glassVisit) :is(header,#hud){visibility:hidden}
   background: repeating-linear-gradient(173deg, transparent 0 7px, #85672a12 8px 9px),
     linear-gradient(98deg, #c4a668, #ebd9a2 53%, #d7bd83);
 }
+.sealRubbing.apart #leftScrap {transform:translate(-6%,5%) rotate(-5deg)}
+.sealRubbing.apart #rightScrap {transform:translate(6%,-8%) rotate(7deg)}
+.mending .row {display:grid;grid-template-columns:1fr 1fr}
+.mending .row #rotatePaper,.mending .row button:last-child {grid-column:1/-1}
+.mending #rotatePaper,#dialog.specimen #flipSeal {background:#783320;color:#fff4da}
+.mending #rotatePaper:hover,#dialog.specimen #flipSeal:hover {background:#56261b}
+.mending #paperStatus {font-size:.8rem;margin-top:.55rem;color:#6d3928}
+.mending #paperStatus:empty {display:none}
+.matchedSeal .row {display:grid;grid-template-columns:auto auto 1fr 1fr}
+.matchedSeal .row #flipSeal {grid-column:1/-1;grid-row:1}
+.matchedSeal .row button[data-do="affix"] {grid-column:1/-1;grid-row:2;background:#743926}
+@media(max-width:850px),(max-height:620px){
+  #dialog.mending {padding:12px 18px}
+  .mending .row button {font-size:.84rem;padding:.3rem .45rem}
+  .mending .row #rotatePaper,.mending .row button:last-child {grid-column:auto}
+  .mending .turnHint {font-size:.77rem;line-height:1.4}
+  .mending #paperStatus {margin-top:.32rem}
+}
 .sealRubbing i::after {
   content: "封";
   display: grid;

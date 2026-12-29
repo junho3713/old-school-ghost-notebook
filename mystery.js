@@ -7,8 +7,8 @@
   const finds={
     chestPin:{day:1,room:'science',name:'황동 조각',notice:'푸른 물감 자국이 남은 황동 고정핀을 챙겼다.'},
     stubDriver:{day:1,room:'art',name:'물감 묻은 공구',notice:'물감이 묻은 짧은 일자드라이버를 챙겼다.'},
-    sealLeft:{day:2,room:'empty2',name:'접힌 붉은 종이',notice:'왼쪽 도장 아래에 숙직 선생님의 서명과 「마지막 교내 방송」이 보인다.'},
-    sealRight:{day:2,room:'broadcast',name:'찢긴 방송 기록',notice:'방송 조정대에서 오른쪽 부적 조각을 찾았다. 날짜 밑에 「2-B」라고 적혀 있다.'}
+    sealLeft:{day:2,room:'empty2',name:'접힌 붉은 종이',notice:'왼쪽 도장 아래에 「마지막 교내 방송」. 숙직실 방송 조정대에 나머지 원고가 있을까?'},
+    sealRight:{day:2,room:'broadcast',name:'찢긴 방송 기록',notice:'방송 조정대에서 오른쪽 부적 조각을 찾았다. 날짜 밑에 「2-B · 칠판 앞 책상」이라고 적혀 있다.'}
   };
   function findVisible(s,p,key,room){
     const find=finds[key];
@@ -16,11 +16,11 @@
       (p.lamp || s.lights[room]);
   }
   function missingSeal(s){
-    const {sealLeft,sealRight}=s.mystery;
-    if(sealLeft && sealRight)return '';
+    const {sealLeft,sealRight,sealFit}=s.mystery;
+    if(sealLeft && sealRight)return sealFit?'두 조각의 붉은 도장이 어긋났다. 오른쪽 조각의 방향과 높이를 맞춰 보자.':'';
     if(!sealLeft && !sealRight)return '뚜껑에 붉은 도장 자국이 있다. 한가운데가 찢긴 종이처럼 끊겼다.';
-    return sealLeft?'오른쪽 절반이 비어 있다. 「마지막 교내 방송」 원고의 나머지는 어디 있을까?':
-      '왼쪽 절반이 비어 있다. 종이에 「2-B」라고 적혀 있다.';
+    return sealLeft?'오른쪽 절반이 비어 있다. 「마지막 교내 방송」 원고의 나머지는 숙직실 방송 조정대에 있을까?':
+      '왼쪽 절반이 비어 있다. 종이에 「2-B · 칠판 앞 책상」이라고 적혀 있다.';
   }
   const records={class1b:'rollBook',class1c:'rollTape',class2a:'rollTag'};
   const fragments=['rollBook','rollTag','rollTape'];
@@ -362,8 +362,11 @@
       const room=w().roomAt(p.floor,p.x,p.z)?.id;
       if(!findVisible(s,p,key,room) || !canRead(s,p,key))return '';
       m[key]=true;
-      if((key==='sealLeft'||key==='sealRight') && m.sealLeft && m.sealRight)
-        return '두 조각의 도장이 맞물렸다. 수첩에서 맞댄 부적을 뒤집어 피아노 그림 아래 세 무늬를 살펴보자.';
+      if((key==='sealLeft'||key==='sealRight') && m.sealLeft && m.sealRight){
+        // Only a new second pickup needs assembly. Older paired saves have no fit.
+        m.sealFit={dy:key==='sealLeft'?2:-2,turned:true,revision:0};
+        return missingSeal(s);
+      }
       return finds[key].notice;
     }
     switch(key){
@@ -466,6 +469,26 @@
         m.chestPin&&m.stubDriver?'심장을 뒤집어 보자. 금속판의 파란 선은 어디서 끊겼지?':
         '두 공구에 파란 물감이 묻어 있다. 심장 뒷면에도 같은 자국이 있었나?'};
   }
+  function sealRecord(s){
+    if(s?.day!==2 || s.practice)return null;
+    const c=s.mystery;
+    if(c.sealLeft && c.sealRight){
+      const pair={key:'sealPair',from:'2-B　/　숙직실'};
+      if(c.sealFit)return {...pair,title:'찢긴 부적',note:'찢긴 자리에서 붉은 테두리와 글자의 획이 끊긴다.',
+        lead:c.sealFit.turned?'오른쪽 글씨가 거꾸로다. 조각을 돌리고 붉은 테두리의 높이를 맞춰 보자.':
+          '오른쪽 조각을 위아래로 옮겨 보자. 테두리가 이어지면 안쪽 글자도 읽힐까?'};
+      return {...pair,title:'맞댄 부적',note:'찢긴 자국이 꼭 맞는다. 서로 다른 방에 있던 종이 위로 한 글자가 이어졌다. 봉할 봉, 封.',
+        lead:s.music.sealed?'피아노 위에 부적을 붙인 뒤로는 아무 소리도 들리지 않았다.':
+          s.music.progress===3?'건반이 잠잠해졌다. 피아노 뚜껑에 종이를 올리고 그림 순서대로 인장을 누르자.':'부적을 뒤집어 피아노 그림 아래의 무늬를 기억해 두자. 먼저 연주를 멈춰야 한다.'};
+    }
+    if(c.sealLeft)return {key:'sealLeft',title:'부적 왼쪽',from:'2-B　/　칠판 앞 책상',
+      note:'「마지막 교내 방송」. 붉은 도장 아래에 숙직 선생님의 서명이 남았다.',
+      lead:'숙직실의 방송 조정대 오른쪽에 원고의 뒷장이 남아 있을까?'};
+    if(c.sealRight)return {key:'sealRight',title:'부적 오른쪽',from:'숙직실　/　방송 조정대',
+      note:'날짜 밑에 「2-B」가 선명하다. 창문 그림 위에 「칠판 앞 책상」이라고 적혀 있다.',
+      lead:'접힌 틈에 나뭇가루가 끼었다. 창문에 판자를 댄 교실이 있었지.'};
+    return null;
+  }
   function evidence(s,id){
     if(s.book!==id || s.practice || s.phase!=='active')return [];
     const c=s.mystery,items=[];
@@ -487,17 +510,10 @@
         fitted?'모형 가슴 안에 겨우 들어갔다. 긴 자루였다면 돌릴 수 없었을 거야.':
         c.chestPin?'황동 핀 머리의 홈과 날의 폭이 같다. 가슴 안쪽처럼 좁은 곳에서도 돌릴 수 있겠다.':
         c.broadcastRead?'숙직 일지에 함께 적힌 황동 핀에도 이 날이 들어갈까?':'누가 이 공구를 빌려 갔을까? 교구 대출 기록이 숙직 일지에 남아 있을지도 모른다.');
-    }else if(c.sealLeft && c.sealRight){
-      add('sealPair','맞댄 부적','2-B　/　숙직실',
-        '찢긴 자국이 꼭 맞는다. 서로 다른 방에 있던 종이 위로 한 글자가 이어졌다. 봉할 봉, 封.',
-        s.music.sealed?'피아노 위에 부적을 붙인 뒤로는 아무 소리도 들리지 않았다.':
-        s.music.progress===3?'건반이 잠잠해졌다. 피아노 뚜껑에 종이를 올리고 그림 순서대로 인장을 누르자.':'부적을 뒤집어 피아노 그림 아래의 무늬를 기억해 두자. 먼저 연주를 멈춰야 한다.');
-    }else if(c.sealLeft)add('sealLeft','부적 왼쪽','2-B　/　칠판 앞 책상',
-      '「마지막 교내 방송」. 붉은 도장 아래에 숙직 선생님의 서명이 남았다.',
-      '그날 밤 방송을 내보낸 곳에 원고의 뒷장이 남아 있을까?');
-    else if(c.sealRight)add('sealRight','부적 오른쪽','숙직실　/　방송 조정대',
-      '도장 밑에 「2-B」가 선명하다. 삐뚤어진 글씨로 「칠판 앞에 남겨 둔 책상」.',
-      '접힌 틈에 나뭇가루가 끼었다. 창문에 판자를 댄 교실이 있었지.');
+    }else{
+      const seal=sealRecord(s);
+      if(seal)items.push(seal);
+    }
     return items;
   }
   // Only the reader at the actual writing can see an undiscovered fragment.
@@ -512,10 +528,10 @@
     // A nearby reader can see the physical lining, even without the book.
     if(rest.tag?.open && canTurnTag(s,p))rest.tag={...rest.tag,glyph:letters[1]};
     return {...s,mystery:{...m,roll:{...rest,letters:revealed},visibleChalk,visibleMirror},
-      music:{...s.music,sealCode:m.sealLeft&&m.sealRight?s.music.sealCode:undefined,
+      music:{...s.music,sealCode:m.sealLeft&&m.sealRight&&!m.sealFit?s.music.sealCode:undefined,
         pattern:complete && s.book===id?s.music.pattern:[]}};
   }
-  root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,traceRecord,keyRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,paneTrace,
+  root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,traceRecord,keyRecord,sealRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,paneTrace,
     newRoll,rollNotes,rollLead,rollReady,callName,operateTape,turnTag,cabinetDelay,cabinetMoving,loanCard};
   if(typeof module!=='undefined' && module.exports)module.exports=root.MYSTERY;
 })(globalThis);

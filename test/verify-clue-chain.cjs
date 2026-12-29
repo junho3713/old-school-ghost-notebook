@@ -65,6 +65,8 @@ test('second-night questions follow local evidence when explored out of order',(
   aim('sealRight');assert.match(hint(),/방송.*오른쪽/);use('sealRight');
   assert.match(page(),/2-B.*책상/);
   aim('sealLeft');assert.match(hint(),/판자.*책상/);
-  assert.match(use('sealLeft'),/맞물렸다/);
+  assert.match(use('sealLeft'),/어긋났다/);
+  assert.match(hint(),/찢긴 부적/);assert.match(page(),/조각을 돌리고/);
+  assert.match(R.step(s,'p1',null,'align:0:0:0',s.tickAt+50).notice,/맞물렸다/);
   assert.match(hint(),/수도/);assert.match(page(),/라　·　파　·　□/);
 });

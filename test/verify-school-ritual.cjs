@@ -135,6 +135,10 @@ function collectSecondNightEvidence(s,id,useAt){
   assert.ok(r.scoreLine(s,s.book).endsWith(s.music.pattern[2]));
   useAt(s,id,'sealLeft');useAt(s,id,'sealRight');
   assert(s.mystery.sealLeft && s.mystery.sealRight);
+  assert.deepEqual(s.mystery.sealFit,{dy:-2,turned:true,revision:0});
+  r.step(s,id,null,'align:0:-2:0',s.tickAt+1);
+  r.step(s,id,null,'align:1:0:0',s.tickAt+1);
+  assert(!s.mystery.sealFit);
 }
 function sealFirstDay(s){
   assert.equal(s.day,1);assert.equal(s.music.pattern.length,0);

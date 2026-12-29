@@ -82,6 +82,76 @@ test('older saves can finish with the first diagram and no previous stamp fields
   for(const [i,mark] of W.lid.orders[0].entries())act(s,'seal:'+i+':'+mark);
   assert(s.music.sealed);
 });
+test('each physical scrap opens for its finder, but only a joined seal reveals the reverse',()=>{
+  for(const [first,last,dy] of [['sealLeft','sealRight',-2],['sealRight','sealLeft',2]]){
+    const s=ready(3),deadline=R.finalDeadline(s.music);
+    assert.equal(M.sealRecord(s),null);
+    s.practice=false;
+    assert.equal(M.sealRecord({...s,day:1}),null);
+    Object.assign(s.mystery,{sealLeft:false,sealRight:false});
+    assert.equal(M.sealRecord(s),null);
+    aim(s,first);s.players.p1.lamp=false;
+    assert(!act(s,'use').examined);assert.equal(M.sealRecord(s),null);
+    s.players.p1.lamp=true;
+    assert.equal(act(s,'use').examined,first);
+    assert.equal(M.sealRecord(s).key,first);assert.deepEqual(M.evidence(s,'p1'),[M.sealRecord(s)]);
+    assert(!act(s,'use').examined);
+    act(s,'align:0:0:0');assert(M.missingSeal(s));
+    aim(s,last);
+    const pickup=act(s,'use');
+    assert.equal(pickup.examined,'sealPair');assert.doesNotMatch(pickup.notice,/맞물렸다/);
+    assert.deepEqual(s.mystery.sealFit,{dy,turned:true,revision:0});
+    assert.equal(M.sealRecord(s).title,'찢긴 부적');
+    assert.doesNotMatch(R.notes(s,'p1'),/인장이 이어졌다/);
+    aim(s,'piano');
+    assert.equal(R.context(s,'p1').kind,'use');
+    act(s,'seal:0:'+R.sealOrder(s)[0]);assert.equal(s.music.imprints,0);
+    assert.equal(M.view(s,'p1').music.sealCode,undefined);
+    act(s,'align:0:0:1');
+    const saved=JSON.parse(JSON.stringify(s));
+    assert.deepEqual(saved.mystery.sealFit,{dy:0,turned:true,revision:1});
+    assert.match(act(saved,'align:1:0:0').notice,/맞물렸다/);
+    assert.equal(R.finalDeadline(saved.music),deadline);
+    assert.equal(R.context(saved,'p1').kind,'seal');
+    assert.equal(M.view(saved,'p1').music.sealCode,3);
+    const record=M.sealRecord(saved);
+    assert.equal(record.title,'맞댄 부적');assert.deepEqual(M.evidence(saved,'p1'),[record]);
+    delete saved.mystery.sealFit;
+    assert.deepEqual(M.sealRecord(saved),record);
+    assert.equal(M.missingSeal(saved),'');
+    for(const [i,mark] of R.sealOrder(saved).entries())act(saved,'seal:'+i+':'+mark);
+    assert(saved.music.sealed);
+  }
+});
+test('both partners can adjust the same sheet without stale moves, duplicate solves or a notebook leak',()=>{
+  const s=ready(2);
+  s.practice=false;s.mode='coop';s.phase='waiting';R.addPlayer(s,s.tickAt);
+  const c=s.mystery,guest=s.players.p2;
+  c.sealLeft=c.sealRight=false;
+  const partner=action=>R.step(s,'p2',null,action,s.tickAt+30);
+  for(const key of ['sealRight','sealLeft']){
+    const q=W.spots[key];
+    Object.assign(guest,{x:q.x,z:q.z,floor:q.floor},face(q,q));
+    assert.equal(partner('use').examined,key==='sealRight'?key:'sealPair');
+    assert.deepEqual(M.evidence(s,'p2'),[]);
+    assert.deepEqual(M.sealRecord(M.view(s,'p2')),M.sealRecord(s));
+  }
+  const initial={...c.sealFit},before=s.lastEvent;
+  for(const bad of ['1:0:0','0:4:0','0:-4:0','00:0:0','0:-0:0','0:1.5:0','0:0:2','0:0:0x','0:2:1']){
+    partner('align:'+bad);assert.deepEqual(c.sealFit,initial);
+  }
+  for(const flag of ['trapped','away']){
+    guest[flag]=true;partner('align:0:0:0');assert.deepEqual(c.sealFit,initial);guest[flag]=false;
+  }
+  partner('align:0:-3:0');act(s,'align:0:0:0');
+  assert.deepEqual(c.sealFit,{dy:-3,turned:false,revision:1});
+  assert.equal(s.lastEvent,before);
+  for(const id of ['p1','p2'])assert.equal(M.view(s,id).music.sealCode,undefined);
+  act(s,'align:1:3:0');partner('align:2:0:0');partner('align:2:0:0');act(s,'align:3:2:1');
+  assert(!c.sealFit);assert.equal(s.lastEvent,before+1);
+  assert.equal(M.view(s,'p2').music.sealCode,2);
+  assert.deepEqual(M.evidence(s,'p2'),[]);
+});
 test('lid targets project onto the raised stamps and stay separate on small screens',()=>{
   for(const [w,h] of [[320,568],[390,844],[568,320],[844,390],[1080,650],[2560,1080]]){
     const {camera:v,buttons}=W.lidView(w,h);
