@@ -116,6 +116,28 @@ const FIGURE_SURFACE_GLSL = `
 `;
 
 /* A single static mesh per floor, with separate reusable meshes for moving actors. */
+// Rays to an interior prop must pass a door or window on the corridor wall.
+// Keep every group whose projected horizontal span touches an opening.
+function corridorOpenings(plan){
+  const result=new Map();
+  for(const room of plan.rooms){
+    if(room.z1!==0)continue;
+    const gaps=[...plan.doors,...plan.windows].filter(a=>a.room===room.id && a.axis==='x' && a.z===room.z2)
+      .map(a=>[a.x-a.width/2-.095,a.x+a.width/2+.095]);
+    if(gaps.length)result.set(room.id,{room,gaps,index:result.size});
+  }
+  return result;
+}
+function throughCorridor(camera,b,portal){
+  const {room,gaps}=portal,front=room.z2;
+  if(camera.z<=front+.04 || b.z2>=front-.04 || b.z1<0 || b.x1<room.x1 || b.x2>room.x2)return true;
+  const far=(camera.z-front)/(camera.z-b.z1),near=(camera.z-front)/(camera.z-b.z2);
+  const left=b.x1-camera.x,right=b.x2-camera.x;
+  const x1=camera.x+left*(left<0?near:far);
+  const x2=camera.x+right*(right>0?near:far);
+  for(const gap of gaps)if(x1<=gap[1] && x2>=gap[0])return true;
+  return false;
+}
 function createSchoolRenderer(canvas) {
   const gl = canvas.getContext('webgl', {alpha:false, antialias:true, powerPreference:'low-power'});
   if (!gl) throw new Error('WebGL을 시작할 수 없습니다. 브라우저의 그래픽 가속 설정을 확인해 주세요.');
@@ -1348,11 +1370,84 @@ function createSchoolRenderer(canvas) {
   const foyerSheet=artboard(2048,1024),foyerMarks=makeFoyerPrints(foyerSheet.getContext('2d'));
   upload(foyerSheet,7,true);
   gl.uniform1i(gl.getUniformLocation(program,'foyerInk'),7);
-  // Static scenery can exceed the 16-bit index range. Old WebGL 1 devices
-  // still get the same triangles in a flat vertex stream.
+  // Even without the uint extension a desk only needs one copy of each
+  // vertex. Rebase large floors into small, locally indexed draws.
   const wideIndices=!!gl.getExtension('OES_element_index_uint');
+  // The seam between two materials may split one Blender vertex. Resolve
+  // those pairs once per model, not once per chair, bottle or locker.
+  const layouts=new Map();
+  function layoutFor(name,tri){
+    const previous=layouts.get(name);
+    if(previous)return previous;
+    const ids=new Map(),sources=[],corners=new Uint32Array(tri.byteLength/7*3);
+    for(let i=0,j=0;i<tri.byteLength;i+=7){
+      const swatch=tri.getUint8(i+6);
+      if(name==='deskGlobe' && SCHOOL_PROPS.palette[swatch][0]==='#729fa8'){
+        corners[j]=0xffffffff;j+=3;continue;
+      }
+      for(let n=0;n<6;n+=2){
+        const key=tri.getUint16(i+n,true)*256+swatch;
+        let id=ids.get(key);
+        if(id===undefined){id=sources.length;ids.set(key,id);sources.push(key);}
+        corners[j++]=id;
+      }
+    }
+    const result={sources:Uint32Array.from(sources),corners};
+    layouts.set(name,result);return result;
+  }
+  function geometry(packed,indices,sections){
+    const buffer=gl.createBuffer(),elements=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,packed,gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elements);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
+    return {buffer,elements,count:indices.length,sections,bytes:indices.BYTES_PER_ELEMENT};
+  }
+  function shortGeometry(vertices,total,indices,sections){
+    const limit=65535,parts=[];
+    const local=new Int32Array(total);
+    const split=sections.length?sections:[{start:0,count:indices.length}];
+    let packed,short,used=0,cursor=0,bounds;
+    function begin(){
+      local.fill(-1);used=0;
+      packed=new Float32Array(limit*13);
+      short=new Uint16Array(Math.min(indices.length-cursor,limit*6));bounds=[];
+    }
+    function end(){
+      parts.push(geometry(packed.subarray(0,used*13),short.subarray(0,written),bounds));
+      written=0;
+    }
+    let written=0;
+    begin();
+    for(const box of split){
+      const stop=box.start+box.count;
+      while(cursor<stop){
+        if(used+3>limit || written+3>short.length){end();begin();}
+        const start=written;
+        // Flush only between triangles. A section cut in two keeps its
+        // original bounds in each part, so both paths cull identically.
+        while(cursor<stop && used+3<=limit && written+3<=short.length){
+          for(let k=0;k<3;k++){
+            const src=indices[cursor++];
+            let dst=local[src];
+            if(dst<0){
+              dst=local[src]=used++;
+              for(let n=0;n<13;n++)packed[dst*13+n]=vertices[src*13+n];
+            }
+            short[written++]=dst;
+          }
+        }
+        if(sections.length)bounds.push({...box,start,count:written-start});
+      }
+    }
+    if(written)end();
+    return {parts};
+  }
   function meshBuilder(sectioned=false,cellScale=1){
-    const cells=new Map(),data=[],vertices=[];
+    const cells=new Map(),data=[];
+    let portal;
+    function interior(openings){portal=openings;}
+    let vertices=new Float32Array((sectioned?16384:128)*13),used=0;
     let originX=0,originZ=0,co=1,si=0;
     function set(x=0,z=0,yaw=0){originX=x;originZ=z;co=Math.cos(yaw);si=Math.sin(yaw);}
     function corner(p,normal,tint,mat,emit,uv,shade=1){
@@ -1362,34 +1457,41 @@ function createSchoolRenderer(canvas) {
       const density=mat===BOARDS?.52:mat===TILE?2.06:mat===GLAZED_TILE?1/.79:mat===OCTAGON_TILE?1/.56:.75;
       const u=uv?uv[0]:(horizontal||Math.abs(nz)>Math.abs(nx)?px:pz)*density;
       const v=uv?uv[1]:(horizontal?pz:py)*density;
-      const id=vertices.length/13;
-      vertices.push(px,py,pz,nx,ny,nz,tint[0]*shade,tint[1]*shade,tint[2]*shade,u,v,mat,emit);
+      const id=used++,i=id*13;
+      if(i===vertices.length){
+        const grown=new Float32Array(vertices.length*2);
+        grown.set(vertices);vertices=grown;
+      }
+      vertices[i]=px;vertices[i+1]=py;vertices[i+2]=pz;
+      vertices[i+3]=nx;vertices[i+4]=ny;vertices[i+5]=nz;
+      vertices[i+6]=tint[0]*shade;vertices[i+7]=tint[1]*shade;vertices[i+8]=tint[2]*shade;
+      vertices[i+9]=u;vertices[i+10]=v;vertices[i+11]=mat;vertices[i+12]=emit;
       return id;
     }
     function submit(a,b,c,d){
       let out=data;
       if(sectioned){
-        const id=Math.floor((vertices[13*a]+vertices[13*c])/(12*cellScale))*32+
-                 Math.floor((vertices[13*a+2]+vertices[13*c+2])/(7.2*cellScale));
+        const x=vertices[13*a]+vertices[13*c],z=vertices[13*a+2]+vertices[13*c+2];
+        // Group furniture separately so a wall spanning the room does not
+        // inflate the bounds of all the desks beside it.
+        const id=portal?4096+portal.index*512+Math.floor(x/6)*16+Math.floor(z/2.5):
+          Math.floor(x/(12*cellScale))*32+Math.floor(z/(7.2*cellScale));
         out=cells.get(id);
-        if(!out){out=[];cells.set(id,out);}
+        if(!out){out=[];out.portal=portal;cells.set(id,out);}
       }
       out.push(a,b,c);
       if(d!==undefined)out.push(a,c,d);
     }
     function face(points,normal,color,mat=PLAIN,emit=0,customUV=null){
-      const tint=rgb(color),smooth=Array.isArray(normal[0]),base=vertices.length/13;
+      const tint=rgb(color),smooth=Array.isArray(normal[0]),base=used;
       for(let i=0;i<points.length;i++)corner(points[i],smooth?normal[i]:normal,tint,mat,emit,customUV?.[i]);
       submit(base,base+1,base+2,points.length===4?base+3:undefined);
     }
     function asset(name,scale=[1,1,1],offset=[0,0,0],overrides=null,pitch=0,shaftDown=false){
       const sp=Math.sin(pitch),cp=Math.cos(pitch);
       const [pos,tri,detail]=assetBuffersFor(name);
-      const cache=new Map(),tints=[];
+      const {sources,corners}=layoutFor(name,tri),tints=[],base=used;
       function vertex(id,swatch){
-        const key=id*256+swatch;
-        const cached=cache.get(key);
-        if(cached!==undefined)return cached;
         const [hex,mat]=SCHOOL_PROPS.palette[swatch];
         const tint=tints[swatch]??=rgb(overrides?.[hex]||hex);
         const i=6*id,j=4*id;
@@ -1416,9 +1518,7 @@ function createSchoolRenderer(canvas) {
         // bearing, winding key and brass case trim must stay on the table.
         const arm=name==='pendulum' && (hex==='#b7bcaf' ||
           mat===STEEL && p[0]>-.044 && p[0]<.01 && p[1]-offset[1]>.215 && p[1]-offset[1]<.262 && p[2]>.05);
-        const index=corner(p,normal,tint,mat,arm?-10:pilot?.78:0,null,.17+.83*ao);
-        cache.set(key,index);
-        return index;
+        corner(p,normal,tint,mat,arm?-10:pilot?.78:0,null,.17+.83*ao);
       }
       // Split the atlas seam per triangle and share the longitude at each pole.
       // The engraved brass ring and stand keep their ordinary Blender materials.
@@ -1439,10 +1539,10 @@ function createSchoolRenderer(canvas) {
         face(corners.map(q=>q.p),corners.map(q=>q.n),'#ffffff',-4,0,
           corners.map(q=>[l+(r-l)*q.u,t+(b-t)*q.v]));
       }
-      for(let i=0;i<tri.byteLength;i+=7){
-        const swatch=tri.getUint8(i+6);
-        if(name==='deskGlobe' && SCHOOL_PROPS.palette[swatch][0]==='#729fa8'){globeFace(i);continue;}
-        submit(vertex(tri.getUint16(i,true),swatch),vertex(tri.getUint16(i+2,true),swatch),vertex(tri.getUint16(i+4,true),swatch));
+      for(let i=0;i<sources.length;i++)vertex(sources[i]>>>8,sources[i]&255);
+      for(let j=0;j<corners.length;j+=3){
+        if(corners[j]===0xffffffff){globeFace(j/3*7);continue;}
+        submit(base+corners[j],base+corners[j+1],base+corners[j+2]);
       }
     }
     function box(x,y,z,w,h,d,c,m=PLAIN,e=0){
@@ -1530,36 +1630,25 @@ function createSchoolRenderer(canvas) {
       const blocks=sectioned?[...cells.keys()].sort((a,b)=>a-b).map(k=>cells.get(k)):[data];
       const count=blocks.reduce((n,b)=>n+b.length,0);
       const sections=[];
-      const indices=wideIndices?(sectioned?new Uint32Array(count):vertices.length/13<=65535?new Uint16Array(count):null):null;
-      const packed=indices?new Float32Array(vertices):new Float32Array(count*13);
+      const indices=used<=65535?new Uint16Array(count):new Uint32Array(count);
       let start=0;
       for(const block of blocks){
-        if(indices)indices.set(block,start);
+        indices.set(block,start);
         let x1=Infinity,y1=Infinity,z1=Infinity,x2=-Infinity,y2=-Infinity,z2=-Infinity;
-        for(let i=0;i<block.length;i++){
+        if(sectioned)for(let i=0;i<block.length;i++){
           const j=block[i]*13;
-          if(!indices){
-            const out=(start+i)*13;
-            for(let n=0;n<13;n++)packed[out+n]=vertices[j+n];
-          }
-          if(sectioned){
-            x1=Math.min(x1,vertices[j]);x2=Math.max(x2,vertices[j]);
-            y1=Math.min(y1,vertices[j+1]);y2=Math.max(y2,vertices[j+1]);
-            z1=Math.min(z1,vertices[j+2]);z2=Math.max(z2,vertices[j+2]);
-          }
+          const x=vertices[j],y=vertices[j+1],z=vertices[j+2];
+          if(x<x1)x1=x;if(x>x2)x2=x;
+          if(y<y1)y1=y;if(y>y2)y2=y;
+          if(z<z1)z1=z;if(z>z2)z2=z;
         }
-        if(sectioned)sections.push({start,count:block.length,x1,x2,y1,y2,z1,z2});
+        if(sectioned)sections.push({start,count:block.length,x1,x2,y1,y2,z1,z2,portal:block.portal});
         start+=block.length;
       }
-      const buffer=gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,packed,gl.STATIC_DRAW);
-      let elements=null;
-      if(indices){
-        elements=gl.createBuffer();
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elements);
-        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
-      }
-      return {buffer,elements,count,sections};
+      const mesh=!wideIndices && used>65535?shortGeometry(vertices,used,indices,sections):
+        geometry(vertices.subarray(0,used*13),indices,sections);
+      cells.clear();data.length=0;vertices=null;
+      return mesh;
     }
     // Labels follow the very same angular steps as the glass, so their
     // edges remain attached when seen from above or from the side.
@@ -1603,7 +1692,7 @@ function createSchoolRenderer(canvas) {
         }
       }
     }
-    return {set,face,asset,box,beam,round,label,print,top,front,shelf,bottle,finish};
+    return {set,face,asset,box,beam,round,label,print,top,front,shelf,bottle,interior,finish};
   }
   const enamel='#4c7368',trim='#3c514c', wall='#b6b7a3',iron='#394449',oak='#795e43',dark='#242d30',cream='#d2c8a5';
   // Turned profiles are built once, along local Y (or Z for dials).
@@ -2578,6 +2667,7 @@ function createSchoolRenderer(canvas) {
       B(x,y+.251,.209,.025,.023,.017,i%2?'#a3422a':'#36534a',STEEL);
     }
   }
+  const portals=[null,corridorOpenings(WORLD.floors[1]),corridorOpenings(WORLD.floors[2])];
   function buildFloor(plan,floor){
     // Smaller floor cells let the existing frustum tests skip the furniture
     // behind a wall without splitting every prop into its own draw call.
@@ -2858,6 +2948,7 @@ function createSchoolRenderer(canvas) {
     const movable=new Set(['mannequin','notebook','heart','cloth']);
     for(const p of plan.props){
       if(movable.has(p.type)||p.type==='stallDoor'&&p.number<=2)continue;
+      m.interior(portals[floor].get(p.room));
       S(p.x,p.z,p.yaw);furniture(m,p);
       if(p.type==='medical'){
         g.set(p.x,p.z,p.yaw);
@@ -3272,6 +3363,13 @@ function createSchoolRenderer(canvas) {
     }
   }
   const barrierMesh=barrier.finish();
+  const barrierBounds=secondary.flights.map((f,i)=>({
+    x1:f.x1-.16,x2:f.x2+.16,y1:i*rise,y2:i*rise+1.35,z1:secondary.z2-.3,z2:secondary.z2+.3,
+    portal:portals[i+1].get('east'+(i+1))
+  }));
+  const washBounds={x1:.01,x2:7.5,y1:0,y2:2.48,z1:.85,z2:5.4,portal:portals[1].get('restroom')};
+  const leafBounds={x1:2.5,x2:5.9,y1:0,y2:2.35,z1:7.08,z2:7.62};
+  const exitBounds={x1:gate.x-1.6,x2:gate.x+1.6,y1:0,y2:2.62,z1:gate.z-.7,z2:gate.z+.34};
   for(const plan of Object.values(WORLD.floors))for(const p of plan.props){
     if(!['notebook','heart','cloth'].includes(p.type))continue;
     const m=meshBuilder();furniture(m,{...p,y:0});pickups[p.type]={mesh:m.finish(),...p};
@@ -3389,6 +3487,7 @@ function createSchoolRenderer(canvas) {
   // The two mirror subimages stay on the left. The paper on the right
   // shares their sampler so eight texture units still suffice on WebGL 1.
   const inkSheet=artboard(1024,512);
+  layouts.clear(); // All repeated furnishings are uploaded. Later pickups are built on demand.
   if(typeof drawCabinetCard==='function'){
     const c=inkSheet.getContext('2d');
     c.save();c.translate(512,0);c.scale(512/600,512/600);drawCabinetCard(c);c.restore();
@@ -3490,7 +3589,7 @@ function createSchoolRenderer(canvas) {
     gl.uniform3f(uniforms.pianistLook,irisYaw,irisPitch,neckRoll);
     if(visible)bind(actors.shadow,ghost.x,rise,ghost.z,bodyYaw);
   }
-  let viewPlanes=[],viewRoom=null;
+  let viewPlanes=[],viewRoom=null,viewEye;
   // Solid partitions run from the outside wall to the corridor.
   // Keep every box straddling a wall or reaching a corridor opening.
   function behindPartition(x1,x2,z2){
@@ -3498,6 +3597,7 @@ function createSchoolRenderer(canvas) {
   }
   function inView(b,floorY=0){
     if(behindPartition(b.x1,b.x2,b.z2))return false;
+    if(b.portal && !throughCorridor(viewEye,b,b.portal))return false;
     for(const [i,j,k,d] of viewPlanes){
       if(i*(i>0?b.x2:b.x1)+j*(floorY+(j>0?b.y2:b.y1))+k*(k>0?b.z2:b.z1)<d-.04)return false;
     }
@@ -3507,8 +3607,7 @@ function createSchoolRenderer(canvas) {
     let first=0,count=0;
     if(mesh.elements)gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.elements);
     function flush(){
-      if(mesh.elements)gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_INT,first*4);
-      else gl.drawArrays(gl.TRIANGLES,first,count);
+      gl.drawElements(gl.TRIANGLES,count,mesh.bytes===4?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT,first*mesh.bytes);
       count=0;
     }
     for(const b of mesh.sections){
@@ -3520,6 +3619,10 @@ function createSchoolRenderer(canvas) {
     if(count)flush();
   }
   function bind(mesh,x=0,y=0,z=0,yaw=0,roll=0){
+    if(mesh.parts){
+      for(const part of mesh.parts)bind(part,x,y,z,yaw,roll);
+      return;
+    }
     if(mesh.buffer!==lastBuffer){
       gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);lastBuffer=mesh.buffer;
       let offset=0;
@@ -3533,12 +3636,13 @@ function createSchoolRenderer(canvas) {
     if(mesh.sections?.length)drawSections(mesh,y);
     else if(mesh.elements){
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.elements);
-      gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_SHORT,0);
+      gl.drawElements(gl.TRIANGLES,mesh.count,mesh.bytes===4?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT,0);
     }
     else gl.drawArrays(gl.TRIANGLES,0,mesh.count);
   }
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.clearColor(.055,.092,.113,1);
   function draw(camera,game,peers=[],quality,gameNow){
+    viewEye=camera;
     const {x,z,yaw,pitch=0,floor=1}=camera;
     const floorBase=(floor-1)*rise, feet=floorBase+WORLD.relativeHeight(floor,x,z),y=feet+(camera.eyeHeight||1.59);
     const cp=Math.cos(pitch),sp=Math.sin(pitch),sy=Math.sin(yaw),cy=Math.cos(yaw);
@@ -3590,7 +3694,7 @@ function createSchoolRenderer(canvas) {
           y1:0,y2:2.56,z1:door.z-.12,z2:door.z+.12},floorBase);
       }
     }
-    const viewWashroom=(floor===1||nearStairs)&&x<22;
+    const viewWashroom=(floor===1||nearStairs)&&inView(washBounds);
     const roll=game?.mystery?.roll,clock=gameNow??game?.tickAt??0;
     if(floor===2 && roll && !game.practice && x<15){
       const remaining=roll.retryAt-clock;
@@ -3606,16 +3710,17 @@ function createSchoolRenderer(canvas) {
       const angle=pendulumAngle(game?.music,clock);
       gl.uniform2f(uniforms.pendulumTurn,Math.sin(angle),1-Math.cos(angle));
     }
-    bind(yardMesh);
     if(nearStairs)bind(plans[other].opaque,0,(other-1)*rise);
     bind(plans[floor].opaque,0,floorBase);bind(stairsMesh);
     if(floor===1||nearStairs){
-      if(!(game?.science?.sealed&&game?.music?.sealed)&&x<18)
+      if(!(game?.science?.sealed&&game?.music?.sealed)&&inView(exitBounds))
         bind(lockMesh,gate.x,0,gate.z,gate.yaw);
-      const opening=entry.openness(game?.washroom,gameNow??game?.tickAt);
-      for(let i=0;i<entryLeaves.length;i++)bind(entryLeaves[i],entry.panelX(i,opening),0,entry.panels[i].z);
+      if(inView(leafBounds)){
+        const opening=entry.openness(game?.washroom,gameNow??game?.tickAt);
+        for(let i=0;i<entryLeaves.length;i++)bind(entryLeaves[i],entry.panelX(i,opening),0,entry.panels[i].z);
+      }
     }
-    if(!game?.eastOpen)bind(barrierMesh);
+    if(!game?.eastOpen && barrierBounds.some(b=>inView(b)))bind(barrierMesh);
     if(viewWashroom)drawBasinParts();
     if(floor===2||nearStairs){
       // Both figures fit inside a 1.15 m sphere centred a metre above their base.
@@ -3670,6 +3775,8 @@ function createSchoolRenderer(canvas) {
         bind(actors.lens,peer.x,ground,peer.z,peer.yaw||0);
       }
     }
+    // Let opaque indoor geometry reject distant trees and sky before shading.
+    bind(yardMesh);
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
     if(game?.bell?.paths?.[floor] && !viewRoom){
       const mark=RULES.dismissalTrail(game,floor,gameNow??game.tickAt);

@@ -52,18 +52,30 @@ test('co-op inspection cannot displace the partner holding the weight',()=>{
 });
 
 test('WebGL carries a single rigid arm through hush, playback, hold and release',()=>{
-  // Capture the real, unindexed floor triangles and the turn sent to the vertex shader.
+  // Each WebGL 1 element upload addresses only the immediately preceding vertices.
   const noop=()=>{},ctx=new Proxy({},{get:()=>noop});
-  let turn,rod=0,slider=0,ribs=0;
+  let turn,vertices,rod=0,slider=0,ribs=0;
   const gl=new Proxy({
-    ARRAY_BUFFER:'array',getUniformLocation:(_,key)=>key,
+    ARRAY_BUFFER:'array',ELEMENT_ARRAY_BUFFER:'elements',getExtension:()=>null,
+    createBuffer:()=>({}),getUniformLocation:(_,key)=>key,
     getShaderParameter:()=>true,getProgramParameter:()=>true,
     uniform2f(key,s,d){if(key==='pendulumTurn')turn=Math.atan2(s,1-d);},
-    bufferData(kind,data){
-      if(kind!=='array')return;
-      for(let i=0;i<data.length;i+=39){
-        if(data[i+12]!==-10 && data[i+25]!==-10 && data[i+38]!==-10)continue;
-        assert.ok(data[i+12]===-10 && data[i+25]===-10 && data[i+38]===-10,'split triangle');
+    bufferData(kind,upload){
+      if(kind==='array'){
+        assert.equal(vertices,undefined);
+        assert.equal(upload.constructor.name,'Float32Array');
+        assert.equal(upload.length%13,0);
+        vertices=upload;return;
+      }
+      assert.equal(kind,'elements');
+      assert.equal(upload.constructor.name,'Uint16Array');
+      assert.equal(upload.length%3,0);
+      const data=vertices;vertices=undefined;
+      assert.ok(data && upload.every(index=>index<data.length/13),'invalid local vertex index');
+      for(let n=0;n<upload.length;n+=3){
+        const i=upload[n]*13,j=upload[n+1]*13,k=upload[n+2]*13;
+        if(data[i+12]!==-10 && data[j+12]!==-10 && data[k+12]!==-10)continue;
+        assert.ok(data[i+12]===-10 && data[j+12]===-10 && data[k+12]===-10,'split triangle');
         const y=data[i+1]-.83;
         if(y<.1 || y>.35)rod++;
         else if(y>.23 && y<.244 && data[i]-WORLD.spots.metronome.targetX>.077)ribs++;
@@ -75,6 +87,7 @@ test('WebGL carries a single rigid arm through hush, playback, hold and release'
     .map(file=>fs.readFileSync(require.resolve('../'+file),'utf8')).join('\n');
   const renderer=vm.runInNewContext(source+'\ncreateSchoolRenderer({width:800,height:450,getContext:()=>gl})',
     {WORLD,ELISE_SCORE,gl,atob,performance,document:{createElement:()=>({getContext:()=>ctx})}});
+  assert.equal(vertices,undefined,'missing final element buffer');
   assert.ok(rod>0 && ribs>0 && slider>0);
   assert.equal(rod+slider+ribs,252,'rod, bevelled slider and three ribs only');
   const s=rules.createMusicPractice(1000);

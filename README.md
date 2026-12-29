@@ -129,7 +129,9 @@ blender -b school-props.blend --python-exit-code 1 -P make-school-props.py -- --
 node build.cjs
 ```
 
-소품의 둥근 부분은 Blender의 모서리별 법선과 주변 가림 값을 `school-props.js`의 `propAttributes`에 저장합니다. 평평해야 하는 면과 곡면의 경계는 Blender의 날카로운 모서리 설정으로 조절하세요. 게임은 WebGL에서 32비트 인덱스를 지원할 때 층별로 정점을 공유하고, 지원하지 않을 때는 같은 삼각형을 순서대로 그립니다. `node --test test/verify-curved-props.cjs`로 두 경로의 결과를 비교할 수 있습니다.
+소품의 둥근 부분은 Blender의 모서리별 법선과 주변 가림 값을 `school-props.js`의 `propAttributes`에 저장합니다. 평평해야 하는 면과 곡면의 경계는 Blender의 날카로운 모서리 설정으로 조절하세요.
+
+WebGL에서 큰 층 모델은 32비트 인덱스로 정점을 공유합니다. 16비트만 지원하는 환경에서는 한 묶음에 정점이 최대 65,535개 들어가도록 나눕니다. 두 경우 모두 복도의 문과 창문을 통해 볼 수 있는 가구를 선별합니다. 방이나 창문을 바꿀 때는 `node --test test/verify-curved-props.cjs test/verify-corridor-view.cjs`로 두 방식의 정점 순서와 시야, 초기 버퍼 크기를 확인하세요.
 
 베토벤의 피아노곡 WoO 59를 바탕으로 낡은 피아노 음색과 교실 잔향을 직접 합성했습니다. 사용한 공개 악보는 [Mutopia Project의 Stelios Samelis 판본](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=931)입니다.
 

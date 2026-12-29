@@ -56,7 +56,7 @@ test('Blender prop exports keep smooth shading, occlusion and deliberate hard ed
 // visible floors, for WebGL 1 with and without 32-bit element buffers.
 function frameDigest(wide){
   const buffers={},hash=createHash('sha256');
-  let wideCalls=0,counts=[];
+  let wideCalls=0,counts=[],bytes=0;
   const capture=(start,count,idx)=>{
     counts.push(count/3);
     const src=buffers.array.data;
@@ -81,7 +81,11 @@ function frameDigest(wide){
     getShaderParameter:()=>true,getProgramParameter:()=>true,createBuffer:()=>({}),
     bindBuffer(kind,b){buffers[kind]=b;},
     bufferData(kind,data){
-      if(kind==='array')assert.ok(data.every(Number.isFinite));
+      bytes+=data.byteLength;
+      if(kind==='array'){
+        assert.ok(data.every(Number.isFinite));
+        if(!wide)assert.ok(data.length/13<=65535,'a local vertex must fit in a 16-bit index');
+      }
       buffers[kind].data=data;
     },
     drawElements(mode,count,size,bytes){
@@ -98,6 +102,18 @@ function frameDigest(wide){
     {WORLD:require('../world.js'),atob,gl,performance:{now:()=>1500},
      document:{createElement:()=>({getContext:()=>ctx})}});
   const game=require('../rules.js').create('solo',1000);
+  // Previously the fallback expanded every triangle to three vertices
+  // and uploaded 136.7 MB. Allow headroom for future school props.
+  assert.ok(bytes<72*1024*1024,'initial geometry uploads: '+bytes+' bytes');
+  const initialBytes=bytes;
+  for(const [floor,x,z,yaw] of [[1,13,9.3,1.57],[1,2,9.4,1.57],[2,49,9.1,-1.57]]){
+    counts=[];
+    renderer.draw({floor,x,z,yaw,pitch:-.12,lamp:true},game,[],'normal',1500);
+    const triangles=counts.reduce((a,b)=>a+b,0);
+    assert.ok(triangles>20000 && triangles<245000,'unexpected hallway geometry: '+triangles);
+    assert.ok(counts.length<60,'small cells should be batched into contiguous ranges');
+  }
+  assert.equal(bytes,initialBytes,'corridor frames reuse uploaded scenery');
   for(const [floor,x,z,yaw] of [[1,22.94,2.40,1.9],[2,24.08,4.52,-2.6],[1,32.30,5.97,1.99],[1,17.18,8.78,-3.12]]){
     renderer.draw({floor,x,z,yaw,pitch:-.18,lamp:true},game,[],'normal',1500);
   }

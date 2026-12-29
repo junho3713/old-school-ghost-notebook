@@ -3,13 +3,27 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const W = require('../world.js');
-const vertexBuffers = [];
-let bound;
+const stride=13, chunks=[], vertexBuffers=[];
+let vertices;
 const canvas2d = new Proxy({}, {get:(_,k) => k==='width'?256:()=>{}});
 const no = ()=>{};
 const gl = new Proxy({
-  createBuffer(){const b={};vertexBuffers.push(b);return b;},
-  bindBuffer(_,b){bound=b;},bufferData(_,data){bound.data=data;},
+  ARRAY_BUFFER:'array',ELEMENT_ARRAY_BUFFER:'elements',getExtension:()=>null,
+  createBuffer:()=>({}),
+  bufferData(kind,data){
+    if(kind==='array'){
+      assert.equal(vertices,undefined,'missing elements for previous mesh');
+      assert.equal(data.constructor.name,'Float32Array');
+      assert.equal(data.length%stride,0);
+      vertices=data;return;
+    }
+    assert.equal(kind,'elements');
+    assert.ok(vertices,'missing vertex buffer');
+    assert.equal(data.constructor.name,'Uint16Array');
+    assert.equal(data.length%3,0);
+    assert.ok(data.every(index=>index<vertices.length/stride),'index outside the local vertex buffer');
+    chunks.push({data:vertices,indices:data});vertices=undefined;
+  },
   getShaderParameter(){return true;},getProgramParameter(){return true;},
 }, {get:(t,k)=>k in t?t[k]:typeof k==='string' && k===k.toUpperCase()?1:no});
 const context=vm.createContext({WORLD:W,atob,
@@ -19,14 +33,29 @@ vm.runInContext(fs.readFileSync(require.resolve('../school-props.js'),'utf8')+
   '\n'+fs.readFileSync(require.resolve('../render.js'),'utf8')+
   '\ncreateSchoolRenderer({getContext:()=>gl});',context);
 
-const stride=13;
-function triangles(buffer){
-  const {data}=buffer, out=[];
-  for(let i=0;i<data.length;i+=3*stride){
-    const abc=[0,1,2].map(n=>Array.from(data.subarray(i+n*stride,i+n*stride+3)));
+assert.equal(vertices,undefined,'missing final element buffer');
+// Preserve the opaque/glass pairs used by the stair tests. Each opaque floor
+// can span several meshes, each with its own zero-based element indices.
+const glassOnly=({data,indices})=>indices.length>0 && indices.every(i=>data[i*stride+11]===12);
+let next=0;
+for(const floor of [1,2]){
+  const start=next;
+  while(next<chunks.length && !glassOnly(chunks[next]))next++;
+  assert.ok(next>start && next<chunks.length,'missing opaque or glass geometry for floor '+floor);
+  vertexBuffers.push(chunks.slice(start,next),[chunks[next++]]);
+}
+for(;next<chunks.length;next++)vertexBuffers.push([chunks[next]]);
+function triangles(meshes){
+  const out=[];
+  for(const {data,indices} of meshes)for(let i=0;i<indices.length;i+=3){
+    const first=indices[i]*stride,second=indices[i+1]*stride;
+    const abc=[0,1,2].map(n=>{
+      const j=indices[i+n]*stride;
+      return [data[j],data[j+1],data[j+2]];
+    });
     const min=[0,1,2].map(axis=>Math.min(...abc.map(p=>p[axis])));
     const max=[0,1,2].map(axis=>Math.max(...abc.map(p=>p[axis])));
-    out.push({abc,min,max,mat:data[i+11],emit:data[i+12],u0:data[i+9],u1:data[i+stride+9]});
+    out.push({abc,min,max,mat:data[first+11],emit:data[first+12],u0:data[first+9],u1:data[second+9]});
   }
   return out;
 }
