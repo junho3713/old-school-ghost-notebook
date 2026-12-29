@@ -63,6 +63,29 @@ test('a reconnect learns its own last accepted sequence and a retried correction
   assert.equal(next.state.players.p1.lamp,false);
   assert.equal((await api('sync',{...a,seq:request.seq,pose:world.spawn})).state.players.p1.lamp,false);
 });
+test('two HTTP clients hear one knock on retry, share the lamp and reunite at the 2-B door',async()=>{
+  const [a,b]=await join();
+  await walk(a,'p1','mannequin',false);
+  let result=await api('sync',a);
+  for(let i=0;i<50 && !result.state.players.p1.trapped;i++)result=await api('sync',a);
+  const prisoner=result.state.players.p1;
+  assert(prisoner.trapped && !prisoner.lamp);
+  const signal={...a,seq:1,action:'knock',pose:{...prisoner,lamp:true}};
+  const first=await api('sync',signal);
+  await api('sync',signal);
+  const seen=(await api('sync',b)).state;
+  assert.equal(seen.lockup.knockAt,first.state.tickAt);
+  assert.equal(seen.players.p1.knocks,1);assert(seen.players.p1.lamp);
+  await walk(b,'p2','rescue');
+  const saved=await api('sync',{...b,seq:1,action:'use'});
+  assert.equal(saved.state.lockup.freedAt,saved.state.tickAt);
+  const back=await api('sync',{...signal,seq:2});
+  assert(back.teleport);assert(!back.state.players.p1.trapped);
+  assert.equal(back.state.players.p1.knocks,0);
+  const {p1,p2}=back.state.players;
+  assert(Math.hypot(p1.x-p2.x,p1.z-p2.z)>.68);
+  await api('leave',a);
+});
 test('the second player sees the ending even if the first one already went home',async()=>{
   const [a,b]=await join();
   for(const [who,id] of [[a,'p1'],[b,'p2']]){

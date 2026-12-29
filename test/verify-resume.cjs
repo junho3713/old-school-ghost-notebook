@@ -23,13 +23,32 @@ function tab(localStorage){
     location:{protocol:'file:',search:'?muted=1'},URLSearchParams,performance,devicePixelRatio:1,innerWidth:960,innerHeight:600,
     window:{addEventListener:(k,f)=>listeners.set(k,f)},matchMedia:()=>({matches:false}),
     createSchoolRenderer:()=>({draw:noop}),requestAnimationFrame:noop,setTimeout:noop,clearTimeout:noop});
-  const harness='globalThis.peek=()=>({game,soloClock,panel});globalThis.coop=()=>{game=RULES.create("coop");session={};};globalThis.studyView=closeUp;';
+  const harness='globalThis.peek=()=>({game,soloClock,panel});globalThis.coop=()=>{game=RULES.create("coop");session={};};globalThis.studyView=closeUp;globalThis.captiveView=lockupCamera;globalThis.turn=look;';
   vm.runInContext(client.replace("  window.addEventListener('resize',sceneSize);",harness+"  window.addEventListener('resize',sceneSize);"),sandbox);
   return {el,click:id=>el(id).onclick(),hide:()=>listeners.get('pagehide')(),peek:sandbox.peek,coop:sandbox.coop,
-    view:sandbox.studyView,
+    view:sandbox.studyView,captiveView:sandbox.captiveView,turn:sandbox.turn,
     examine:item=>listeners.get('dialog-click')({target:{closest:()=>({dataset:{item}})}}),
     choose:action=>listeners.get('dialog-click')({target:{closest:()=>({dataset:{do:action}})}})};
 }
+test('a legacy lockup resumes inside, remembers signals and never saves a pose inside solid geometry',()=>{
+  const s=RULES.create('solo',100),p=s.players.p1;
+  Object.assign(p,{x:14,z:9.6});s.mystery.keyTaken=true;
+  s.book=p.id;s.bookDrop=null;s.mystery.bookFound=true;
+  RULES.tick(s,200);RULES.tick(s,s.bell.ringAt);
+  RULES.step(s,p.id,{...p,x:14.3},'',s.tickAt+100);
+  assert(p.trapped);delete s.lockup;
+  const disk=storage(s),b=tab(disk);b.click('continueSolo');
+  const v=b.captiveView();
+  assert.equal(v.eyeHeight,WORLD.lockup.eye);assert.equal(v.yaw,0);assert(v.z<WORLD.lockup.z);
+  b.turn(0,-.09,1);assert(b.captiveView().eyeHeight>v.eyeHeight);
+  b.turn(93,500,1);assert(Math.abs(b.captiveView().yaw)<1 && b.captiveView().pitch>=-1.1);
+  assert(b.captiveView().eyeHeight<v.eyeHeight);
+  b.click('lightBtn');b.click('use');b.hide();
+  const saved=disk.read().players.p1;
+  assert(!saved.lamp);assert.equal(saved.knocks,1);assert(WORLD.canStand(saved.floor,saved.x,saved.z));
+  const a=tab(disk);a.click('continueSolo');a.click('use');a.click('use');
+  assert(!a.peek().game.players.p1.trapped);assert.match(a.el('toast').textContent,/수첩/);
+});
 test('only collected tools can be turned, reset and read without moving the player',()=>{
   const s=RULES.create('solo',500);
   s.book='p1';s.mystery.bookFound=true;s.mystery.keyTaken=true;

@@ -335,6 +335,9 @@ const WORLD = (() => {
   prop(2,'janitor',37.99,.65,.83,.69,.24);
   const rescue=prop(2,'rescue',46.7,.62,1.72,.71,0);
   spot('rescue','잠긴 사물함',2,46.7,1.78,rescue);
+  // The captive's eye is behind the centre door, while the authoritative
+  // movement anchor remains on a walkable tile for collisions and saves.
+  const lockup={x:rescue.x,z:rescue.z+rescue.d/2,floor:spots.rescue.floor,eye:1.484,depth:.235,hinge:-.264};
   wallBoard(2,51.11,3.57,-HALF_PI,3.61);
   prop(2,'desk',49.4,2.3,1.13,.62,-HALF_PI);
   prop(2,'chair',50.04,2.3,.5,.52,-HALF_PI);
@@ -451,7 +454,7 @@ const WORLD = (() => {
   };
   const spawn={floor:1,x:6.08,z:14.1,yaw:-2.43,pitch:-.17,lamp:true};
   const title={floor:2,x:4.36,z:8.78,yaw:1.46,pitch:.015,lamp:true};
-  return {width,depth,floorHeight,stairs,routes,floors,spots,lightSwitches,spawn,title,washroom,washEntry,stallPose,stallSweep,propBounds,basinVolume,canStand,move,roomAt,stairAt,relativeHeight};
+  return {width,depth,floorHeight,stairs,routes,floors,spots,lightSwitches,spawn,title,washroom,washEntry,stallPose,stallSweep,propBounds,basinVolume,canStand,move,roomAt,stairAt,relativeHeight,lockup};
 })();
 if(typeof globalThis!=='undefined') globalThis.WORLD=WORLD;
 if(typeof module!=='undefined' && module.exports) module.exports=WORLD;

@@ -279,6 +279,7 @@ function createSchoolRenderer(canvas) {
     uniform mediump vec3 eye, direction;
     uniform mediump vec3 study; // cosine, sine, object type (0 during play)
     uniform mediump vec2 traceTime;
+    uniform mediump vec4 lockerLight; // inside, captive beam, knock, outside beam
     uniform float lamp;
     uniform vec4 power[${powerSlots}];
     uniform mediump vec4 basinShape,washMotion,stallPlanes[3];
@@ -756,8 +757,31 @@ function createSchoolRenderer(canvas) {
         }
       }
       illumination+=vec3(1.,.925,.776)*lamp*cone*(.39+.61*max(0.,dot(n,-toSurface)))*2.18/(1.+dist2*.075);
-      float emission=abs(style.y)*fixture.w;
+      float emission=(m>9.5 && m<10.5 && style.y>2.5)?1.75:abs(style.y)*fixture.w;
       vec3 color=base*(illumination+vec3(emission));
+      if(storey>.5 && abs(world.x-46.7)<.31 && world.z<1.20 && h<1.84){
+        // Soft slatted light on the back wall can be seen through the real
+        // openings by a rescuer. Both the torch and the rattle travel over
+        // the network. No second camera or additional screen pass is needed.
+        float u=world.x-46.7;
+        float reach=smoothstep(.18,.29,world.z)*(1.-smoothstep(.56,.94,world.z));
+        float glow=max(0.,1.-abs(h-1.49)*2.2-abs(u)*1.38);
+        if(lockerLight.x<.5){
+          color+=vec3(.92,.72,.43)*reach*glow*(1.24*lockerLight.y+.96*lockerLight.z);
+        }else{
+          float edge=1.-smoothstep(.006,.025,abs(mod(h-1.494+.025,.05)-.025));
+          float vents=1.-smoothstep(.11,.16,abs(h-1.494));
+          float spill=lockerLight.w*(.35+.65*edge*vents);
+          color+=base*(vec3(.088,.16,.19)*(.7+.45*vents+lockerLight.z)+vec3(.94,.84,.60)*spill);
+        }
+        if(m>2.5 && m<3.5 && world.z>.91){
+          vec2 uv=vec2(u+.07*world.z,h);
+          vec3 fleck=texture2D(tex,(vec2(1.018,3.018)+fract(uv*3.7)*.964)/4.).rgb;
+          float rust=smoothstep(.62,.81,fleck.g*.58+fleck.b*.42);
+          color*=.78+.42*fleck.r;
+          color=mix(color,color*vec3(1.45,.72,.39),rust*.81);
+        }
+      }
       // Slightly cool the ceiling, keep the room perimeter in penumbra.
       if(h>=0. && h<3.26 && world.z>0. && world.z<7.19){
         float edge=clamp(min(world.z,7.2-world.z)*1.35,0.,1.);
@@ -863,6 +887,7 @@ function createSchoolRenderer(canvas) {
   uniforms.pendulumTurn=gl.getUniformLocation(program,'pendulumTurn');
   uniforms.study=gl.getUniformLocation(program,'study');
   uniforms.traceTime=gl.getUniformLocation(program,'traceTime');
+  uniforms.lockerLight=gl.getUniformLocation(program,'lockerLight');
   for(const key of ['eye','offset','basis','scale','spin','tex','labels','lamp','direction','power[0]','basinShape','washMotion','stallPlanes[0]','mirrorInk','mirrorState','attendance','pianistPose','pianistLook','eyeCentres[0]']) uniforms[key]=gl.getUniformLocation(program,key);
   if(SCHOOL_PROPS.eyeCentres?.length===6)gl.uniform3fv(uniforms['eyeCentres[0]'],SCHOOL_PROPS.eyeCentres);
   const attributes=['pos','norm','col','uv','surface'].map(name=>gl.getAttribLocation(program,name));
@@ -1101,6 +1126,18 @@ function createSchoolRenderer(canvas) {
     lc.font='bold '+(text.length>9?24:text.length>6?29:38)+'px Malgun Gothic, sans-serif';
     lc.fillText(text,x+128,y+42,224);
     for(const side of [12,244]){lc.beginPath();lc.arc(x+side,y+40,2.2,0,Math.PI*2);lc.fill();}
+    if(type==='scratched'){
+      lc.fillStyle='#c3b291';lc.fillRect(x,y,256,80);
+      lc.save();lc.translate(x+126,y+40);lc.rotate(-.028);
+      lc.font='bold 32px Batang, serif';lc.fillStyle='#462017';lc.fillText(text,0,0,210);
+      lc.strokeStyle='#743327';lc.lineWidth=1.4;
+      lc.beginPath();lc.moveTo(-91,22);lc.lineTo(94,20);lc.stroke();
+      lc.restore();
+      for(let i=0;i<263;i++){
+        lc.fillStyle=i%2?'#3e311421':'#fff8d13b';
+        lc.fillRect(x+(i*47.23)%253,y+(i*i*16.2)%78,1+(i%3),1.5);
+      }
+    }
     if(type==='chalkMark'){
       lc.clearRect(x,y,256,80);
       lc.save();lc.translate(x+128,y+43);lc.scale(text.length===1?1.76:1,1);lc.rotate(-.035);
@@ -1707,12 +1744,22 @@ function createSchoolRenderer(canvas) {
     const cabinet=(height,c,lockers=false)=>{
       const count=Math.max(1,Math.round(w/(lockers?.50:.69))),step=w/count;
       const f=d/2+.029,panelH=lockers?height-.112:.902;
-      const openBay=p.type==='locker' && p.room==='entrance'?3:-1;
+      const openBay=p.type==='rescue'?1:p.type==='locker' && p.room==='entrance'?3:-1;
       if(openBay>=0){
         const left=openBay*step,right=w-left-step;
         B(-half+left/2,height/2,0,left,height,d,c,STEEL);
         B(half-right/2,height/2,0,right,height,d,c,STEEL);
-        coatBay(-half+left+step/2,step,f);
+        if(p.type==='rescue'){
+          // Hollow centre bay. The moving panel and its folded vents are
+          // separate from the two fixed side doors and from the back wall.
+          B(0,.915,-d/2+.015,step,1.83,.03,'#30413c',STEEL);
+          B(0,.115,0,step,.03,d,'#354945',STEEL);
+          B(0,1.788,0,step,.02,d,'#465758',STEEL);
+          for(const side of [-1,1]){
+            B(side*(step/2-.007),.917,d/2-.01,.013,1.78,.034,'#798879',STEEL);
+            B(side*(step/2-.01),.93,-d/2+.046,.019,1.70,.034,'#414c45',STEEL);
+          }
+        }else coatBay(-half+left+step/2,step,f);
       }else if(lockers)B(0,height*.5,0,w,height,d,c,STEEL);
       else{
         B(0,.52,0,w,1.04,d,c,STEEL);
@@ -2093,9 +2140,7 @@ function createSchoolRenderer(canvas) {
         m.asset('chair',[w/.50,1,d/.52]);
         break;
       case 'cabinet':if(p.room!=='infirmary')cabinet(1.64,'#677465');break;
-      case 'locker':case 'rescue':
-        cabinet(1.83,'#455e58',true);
-        if(p.type==='rescue')L(0,1.323,d/2+.05,Math.min(w*.55,.44),.135,'분실물');break;
+      case 'locker':case 'rescue':cabinet(1.83,'#455e58',true);break;
       case 'shelf':
         for(const x of [-half,half])B(x,.87,0,.09,1.74,d,'#6d634a',WOOD);
         for(const h of [.10,.62,1.14,1.68])B(0,h,0,w,.07,d,'#75694e',WOOD);
@@ -2996,7 +3041,7 @@ function createSchoolRenderer(canvas) {
   function actor(kind){
     if(kind==='model')return figureMesh('mannequin');
     if(kind==='shadow')return figureMesh('pianist');
-    const m=meshBuilder(), {box:B,round:R}=m;
+    const m=meshBuilder();
     if(kind==='heart'){
       m.asset('heart',[1,1,1],[.022,1.145,.159]);
       return m.finish();
@@ -3005,18 +3050,11 @@ function createSchoolRenderer(canvas) {
       m.asset('shroud');
       return m.finish();
     }
-    const shirt='#697b88',head='#c6aa93',pants='#37464f';
-    for(const s of [-1,1]){
-      R(s*.118,.19,.038,.09,.13,.14,'#303435');
-      R(s*.108,.52,0,.09,.31,.10,pants); R(s*.106,.84,0,.106,.21,.127,pants);
-      R(s*.265,1.26,0,.083,.21,.093,shirt);R(s*.274,.99,.022,.065,.15,.074,head);
-      R(s*.271,.848,.024,.065,.081,.055,head);
+    if(kind==='lens'){
+      m.round(.158,1.368,.376,.033,.033,.003,'#ffedbd',PLAIN,3);
+    }else{
+      m.asset('rescuer',[1,1,1],[0,0,0],{'#c7b78d':'#d2a78b','#916744':'#ae795b'});
     }
-    R(0,1.19,0,.22,.32,.15,shirt);R(0,1.48,0,.079,.082,.08,head);
-    R(0,1.646,0,.135,.18,.122,head);
-    R(0,1.76,-.014,.14,.086,.128,'#333434');
-    B(0,1.19,-.139,.32,.36,.14,'#545640',FABRIC);
-    B(.27,.94,.12,.09,.09,.20,'#5e6e70',STEEL);B(.27,.94,.221,.074,.073,.012,'#eee9ce',PLAIN,.8);
     return m.finish();
   }
   const plans={1:buildFloor(WORLD.floors[1],1),2:buildFloor(WORLD.floors[2],2)};
@@ -3040,7 +3078,50 @@ function createSchoolRenderer(canvas) {
     return m.finish();
   });
   const stairsMesh=buildStairs(), yardMesh=buildYard();
-  const actors={model:actor('model'),sheet:actor('sheet'),peer:actor('peer'),shadow:actor('shadow'),heart:actor('heart')}, pickups={};
+  const cell=WORLD.lockup;
+  const doorBuilder=meshBuilder();
+  doorBuilder.asset('lockupDoor');
+  doorBuilder.label(0,1.21,.0366,.28,.084,'분 실 물','paper',0);
+  const cellDoor=doorBuilder.finish();
+  const cellNotes=['세 번 두드려','빛을 깜빡여'].map(text=>{
+    const m=meshBuilder();m.set(0,0,Math.PI);
+    m.label(0,1.285,.0086,.22,.085,text,'scratched',0);
+    return m.finish();
+  });
+  const cellBounds={x1:cell.x-.31,x2:cell.x+.31,z1:cell.z-.06,z2:cell.z+.58,y1:.07,y2:1.8};
+  function prepareLockup(camera,game,clock){
+    const event=game?.lockup;
+    const captive=game?.players && (game.players.p1?.trapped ? game.players.p1 :
+      game.players.p2?.trapped ? game.players.p2 : null);
+    const dt=event?.knockAt!=null?clock-event.knockAt:Infinity;
+    const hit=dt>=0 && dt<550 ? Math.exp(-dt/136) : 0;
+    let beam=0;
+    if(camera.locked && game.players){
+      for(const id of ['p1','p2']){
+        const a=game.players[id];if(!a || a.trapped || !a.lamp || a.floor!==cell.floor)continue;
+        const dx=cell.x-a.x,dz=cell.z-a.z,d=Math.hypot(dx,dz);
+        if(d>6.3 || dz>=0 || WORLD.roomAt(a.floor,a.x,a.z)?.id!=='empty2')continue;
+        const dot=(Math.sin(a.yaw)*dx+Math.cos(a.yaw)*dz)*Math.cos(a.pitch)/Math.max(.1,d);
+        beam=Math.max(0,Math.min(1,(dot-.65)*3.5))/(1+d*d*.085);
+      }
+    }
+    gl.uniform4f(uniforms.lockerLight,camera.locked?1:0,captive?.lamp?1:0,hit,beam);
+    if(camera.floor!==cell.floor || Math.abs(camera.x-cell.x)>16 || !inView(cellBounds,rise))return;
+    let yaw=hit ? -.078*hit*Math.sin(dt*.046) : 0;
+    if(event?.freedAt!=null){
+      const t=Math.max(0,(clock-event.freedAt)/2200);
+      if(t<1){
+        const clearance=Math.max(0,Math.min(1,(camera.z-cell.z-.14)/.52));
+        const lift=Math.min(1,t/.15,(1-t)/.4);
+        yaw=-1.12*clearance*lift*lift*(3-2*lift);
+      }
+    }
+    const x=cell.x+cell.hinge*(1-Math.cos(yaw))-.034*Math.sin(yaw);
+    const z=cell.z+cell.hinge*Math.sin(yaw)+.034*(1-Math.cos(yaw));
+    bind(cellDoor,x,rise,z,yaw);
+    if(camera.locked)bind(cellNotes[game.mode==='solo'?0:1],x,rise,z,yaw);
+  }
+  const actors={model:actor('model'),sheet:actor('sheet'),shadow:actor('shadow'),heart:actor('heart')}, pickups={};
   const piano=WORLD.floors[2].props.find(p=>p.type==='piano');
   const exitBinding=meshBuilder(),gate=WORLD.floors[1].props.find(p=>p.type==='gate');
   exitBinding.asset('gateLock',[1,1,1],[0,.981,.341]);
@@ -3353,7 +3434,8 @@ function createSchoolRenderer(canvas) {
     gl.viewport(0,canvas.height-height,width,height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.uniform2f(uniforms.scale,1.48*height/width,1.48);
     gl.uniform3f(uniforms.eye,x,y,z);gl.uniform4f(uniforms.basis,sy,cy,cp,sp);
-    gl.uniform3f(uniforms.direction,sy*cp,sp,cy*cp);gl.uniform1f(uniforms.lamp,camera.lamp?1:0);
+    gl.uniform3f(uniforms.direction,sy*cp,sp,cy*cp);
+    gl.uniform1f(uniforms.lamp,camera.lamp?(camera.locked?.26:1):0);
     if(camera.study){
       const kind=({stallKey:1,chestPin:2,stubDriver:3,sealPair:5,rollShoes:6})[camera.study]||4;
       gl.uniform3f(uniforms.study,Math.cos(camera.turn),Math.sin(camera.turn),kind);
@@ -3378,6 +3460,7 @@ function createSchoolRenderer(canvas) {
       lightsUploaded=true;
     }
     viewRoom=WORLD.floors[floor].rooms.find(r=>r.z1===0 && x>r.x1 && x<r.x2 && z<r.z2-.06);
+    prepareLockup(camera,game,gameNow??game?.tickAt??0);
     const nearby=WORLD.stairAt(x,z,4.0),other=floor===1?2:1;
     // The only opening between stories is the stairwell. Stay conservative
     // while the eye crosses the floor slab on the upper run.
@@ -3446,7 +3529,16 @@ function createSchoolRenderer(canvas) {
           if(floor===WORLD.spots.book.floor)bind(p.mesh,p.x,floorBase+p.y,p.z,p.yaw);
         }else if(drop.floor===floor)bind(p.mesh,drop.x,floorBase+.03+WORLD.relativeHeight(floor,drop.x,drop.z),drop.z,p.yaw);
     }
-    for(const peer of peers||[])if(peer&&(peer.floor===floor||nearStairs))bind(actors.peer,peer.x,(peer.floor-1)*rise+WORLD.relativeHeight(peer.floor,peer.x,peer.z),peer.z,peer.yaw||0);
+    for(const peer of peers||[])if(peer&&!peer.trapped&&(peer.floor===floor||nearStairs)){
+      const ground=(peer.floor-1)*rise+WORLD.relativeHeight(peer.floor,peer.x,peer.z);
+      // Solo games never have to upload a second investigator.
+      actors.peer??=actor('peer');
+      bind(actors.peer,peer.x,ground,peer.z,peer.yaw||0);
+      if(peer.lamp){
+        actors.lens??=actor('lens');
+        bind(actors.lens,peer.x,ground,peer.z,peer.yaw||0);
+      }
+    }
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
     if(game?.bell?.paths?.[floor] && !viewRoom){
       const mark=RULES.dismissalTrail(game,floor,gameNow??game.tickAt);

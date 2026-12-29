@@ -111,6 +111,40 @@ assert.equal(steps.length,3);assert(steps.at(-1)>.7);
 ui.bell(start+740*8+500,true);assert.equal(steps.length,3,'stale footstep replayed');
 ui.bell(start+740*9,false);assert.equal(steps.length,3);
 ui.bell(damp.bell.endAt,false);assert.match(element('bellCall').textContent,/마지막 발자국/);
+// Inspect the locker source -> panner -> gain chain without opening an audio device.
+const shots=[],lockerAudio={...stereo,
+  createStereoPanner:()=>({pan:{},disconnect:noop,connect(node){this.out=node;}}),
+  createBufferSource:()=>({playbackRate:{},disconnect:noop,stop:noop,connect(node){this.out=node;},
+    start(){
+      shots.push({rate:this.playbackRate.value,pan:this.out.pan.value,gain:this.out.out.gain.value});
+      this.onended();
+    }})};
+const pair=rules.create('coop',0);rules.addPlayer(pair,0);
+const near={floor:2,x:world.lockup.x-2,z:world.lockup.z+1,yaw:0};
+const latch=pair.lockup={id:'p2',caughtAt:100,knockAt:null,freedAt:null};
+pair.players.p2.trapped=true;
+ui.enter(pair,{...near,floor:1},lockerAudio);ui.bell(100,true);
+ui.enter(pair,near,lockerAudio);ui.bell(150,true);
+assert.equal(shots.length,0,'a floor-blocked cue must not replay upstairs');
+latch.caughtAt=300;ui.bell(300,true);ui.bell(350,true);
+latch.knockAt=900;ui.bell(900,true);ui.bell(950,true);
+assert.equal(shots.length,2,'one close and one knock');
+ui.enter(pair,{...near,x:world.lockup.x-9,yaw:Math.PI},lockerAudio);
+latch.knockAt=1500;ui.bell(1500,true);
+assert.ok(shots[1].pan<-.7 && shots[2].pan>.7);
+assert.ok(shots[1].gain>shots[2].gain && shots[2].gain>0);
+pair.players.p2.trapped=false;latch.freedAt=1700;ui.bell(1700,true);ui.bell(1740,true);
+assert.deepEqual(shots.map(s=>s.rate),[.72,1,1,1.57],'opening takes precedence over the last knock');
+ui.enter(pair,{...near,x:world.lockup.x-19},lockerAudio);
+pair.lockup={id:'p1',caughtAt:2000};ui.bell(2000,true);
+assert.equal(shots.length,4,'out of earshot');
+pair.players.p1.trapped=true;
+ui.enter(pair,{...world.spots.rescue,yaw:Math.PI/2},lockerAudio);
+pair.lockup.knockAt=2600;ui.bell(2600,true);
+assert.equal(shots[4].pan,0,'the captive hears the latch in the centre');
+pair.lockup.knockAt=3200;ui.bell(3700,true);
+pair.lockup.knockAt=3900;ui.bell(3900,false);ui.bell(4600,true);
+assert.equal(shots.length,5,'old and muted events must stay silent');
 const read=rules.create('solo',10);read.book='p1';read.mystery.bookFound=true;
 ui.enter(read,read.players.p1);
 for(const id of ['deskMemo','broadcastLog','rollBook','rollTag','rollTape']){

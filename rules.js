@@ -41,6 +41,7 @@
   function startMusicDay(s,now) {
     s.day=2;
     s.bell=null;
+    s.lockup=null;
     s.lights=darkRooms();
     s.washroom=freshWashroom(now);
     s.washKnockAt=null;
@@ -138,6 +139,7 @@
   }
   function targetScore(s,p,key,spot) {
     if(!spot || spot.floor!==p.floor)return -Infinity;
+    if(key==='rescue' && (room(p)!==spot.room || p.z<=world().lockup.z))return -Infinity;
     const lightSwitch=key.startsWith('lightSwitch:');
     const fixture=/^(tap|plug|stall):/.test(key);
     if((lightSwitch || fixture || key==='metronome') && room(p)!==spot.room)return -Infinity;
@@ -171,7 +173,7 @@
     const alignment=(forward*Math.cos(p.pitch)+dy*Math.sin(p.pitch))/Math.max(.001,distance);
     const isClue=['hallClock','wetTrace','deskMemo','broadcastLog','chalkCode','stallKey','heartCabinet'].includes(key)
       || key.startsWith('rag') || key.startsWith('roll') || Boolean(mystery().finds[key]);
-    const angle=key.startsWith('plug:') ? .977 : (fixture || lightSwitch || isClue) ? .93 : .77;
+    const angle=key.startsWith('plug:') ? .977 : (fixture || lightSwitch || isClue || key==='rescue') ? .93 : .77;
     if(alignment<angle || blockedReach(w.floors[p.floor],p,{x,y,z},eyeY,key,s.washroom,s.tickAt))return -Infinity;
     // Prefer the subject nearest the reticle when the player can reach two objects.
     return alignment-(fixture?.014:.065)*distance;
@@ -254,9 +256,10 @@
       s.bookDrop={floor:p.floor,x:p.x,z:p.z,room:room(p)};
     }
     p.trapped=true; p.knocks=0; p.caughtByBell=byBell;
+    s.lockup={id:p.id,caughtAt:now,knockAt:null,freedAt:null};
     if(s.music.steadyBy===p.id) s.music.steadyBy=null;
     warpTo(p,S('rescue'),now);
-    addLog(s,byBell?'종 사이로 발소리가 들렸다. 2-B 폐교실 문이 잠겼다.':'2-B 폐교실 안에서 잠금쇠 소리가 났다.');
+    addLog(s,byBell?'발소리를 들켰다. 2-B 폐교실의 사물함이 닫혔다.':'2-B 폐교실에서 철제 사물함이 닫히는 소리가 났다.');
     if(s.mode==='coop' && actors(s).every(a=>a.trapped)) {
       s.phase='lost';
       addLog(s,'모두 2-B 폐교실에 갇혔다.');
@@ -264,7 +267,16 @@
   }
   function release(s,p,now) {
     p.trapped=false; p.knocks=0; p.caughtByBell=false;
-    warpTo(p,S('rescue'),now);
+    s.lockup={...s.lockup,id:p.id,freedAt:now};
+    const front=S('rescue'),rescuer=actors(s).find(q=>q!==p);
+    const landing={...front};
+    if(rescuer && dist(front,rescuer)<.68){
+      const side={x:front.x+.82,z:front.z},back={x:front.x,z:front.z+.82};
+      const clear=[side,back].filter(q=>world().canStand(2,q.x,q.z,.31))
+        .sort((a,b)=>dist(b,rescuer)-dist(a,rescuer));
+      if(clear.length)Object.assign(landing,clear[0]);
+    }
+    warpTo(p,landing,now);
     addLog(s,'2-B 폐교실의 잠금쇠가 풀렸다.');
   }
   // One school-wide warning. Only footsteps in the two corridors count.
@@ -386,7 +398,7 @@
     if(!original || s.phase!=='active') return {target:null,kind:'',label:''};
     const p=pose ? {...original,...pose} : original;
     const result=(target,label,kind='use')=>({target,label,kind});
-    if(original.trapped) return result('knock',s.mode==='solo' ? '문 두드리기 ('+original.knocks+'/3)' : '동료에게 노크 신호 보내기');
+    if(original.trapped) return result('knock',s.mode==='solo' ? '철문 두드리기 ('+original.knocks+'/3)' : '동료에게 노크 신호 보내기');
     const other=actors(s).find(q=>q.id!==id);
     let key=null,best=-Infinity;
     for(const candidate of dayTargets[s.day]){
@@ -428,7 +440,7 @@
     if(!key)return result(null,'','');
     const handleLabel=s.music.sealed?'음악실 문 살피기':s.music.startedAt?'음악실 문틈 살피기':'음악실 문고리 잡기';
     const labels={musicDoor:handleLabel,musicRearDoor:handleLabel,east2:'비상계단 빗장 풀기',washKnock:'문 두드리기',
-      rescue:'동료 구출하기',
+      rescue:'가운데 철문을 열어 동료 구출하기',
       exit:(s.science.sealed && s.music.sealed)?'현관문 열고 탈출하기':'현관 봉인 확인',
       mannequin:s.science.sealed?'봉인된 모형 살펴보기':s.mode==='solo' && !s.science.stand?'손전등 받침대 설치':!s.science.installed?(s.items.heart && s.mystery.chestPin && s.mystery.stubDriver?'심장 모형 끼워 고정하기':'빈 가슴 살피기'):(s.items.cloth?'하얀 천 덮어 봉인하기':'인체모형 살피기'),
       piano:s.music.sealed?'봉인된 피아노 살펴보기':s.music.progress===3?(mystery().missingSeal(s)?'뚜껑의 도장 자국 살피기':'피아노 뚜껑에 부적 붙이기'):'피아노 건반 살펴보기'};
@@ -438,8 +450,8 @@
     if(s.phase==='waiting')return '동료가 접속하기를 기다리고 있습니다.';
     if(s.phase==='won')return '구교사에서 탈출했습니다.';
     if(s.phase==='lost')return '탐사가 끝났습니다.';
-    if(s.players[id]?.trapped)return s.mode==='solo'?'갇혔습니다. 문을 두드려 빗장을 흔드세요.':'갇혔습니다. 문을 두드려 동료에게 신호를 보내세요.';
-    if(actors(s).some(p=>p.trapped))return '동료가 갇혔습니다. 노크 소리에 귀 기울이세요.';
+    if(s.players[id]?.trapped)return s.mode==='solo'?'2-B 사물함 안이다. 세 번 두드리면 빗장이 풀린다.':'2-B 사물함 안이다. 노크와 손전등으로 신호를 보내자.';
+    if(actors(s).some(p=>p.trapped))return '동료가 2-B 폐교실에 갇혔다. 창가에서 철문이 울린다.';
     if(s.science.sealed && s.music.sealed)return s.mode==='solo'?'봉인이 끝났습니다. 밖으로 나가세요.':'봉인이 끝났습니다. 동료와 함께 밖으로 나가세요.';
     return '단서를 찾아 괴담의 규칙을 파악하세요.';
   }
@@ -530,8 +542,27 @@
     if(s.book)return '수첩은 동료가 들고 있다. 곁에서 건네받을 수 있다.';
     const drop=s.bookDrop;
     if(!drop || drop.id)return '현관 벤치에 낡은 수첩이 놓여 있었다.';
-    const name=world().roomAt(drop.floor,drop.x,drop.z)?.name;
-    return (name||drop.floor+'층')+' 바닥에 수첩을 떨어뜨렸다.';
+    const w=world(),room=w.roomAt(drop.floor,drop.x,drop.z);
+    const line=(room?.name||drop.floor+'층')+' 바닥에 수첩을 떨어뜨렸다.';
+    if(room?.id!=='corridor'+drop.floor)return line;
+    const plan=w.floors[drop.floor];
+    let door,best=Infinity;
+    for(const d of plan.doors){
+      const distance=Math.hypot(d.x-drop.x,d.z-drop.z);
+      if(distance<best){best=distance;door=d;}
+    }
+    if(!door)return line;
+    const landmark=door.name+(door.role==='front'?' 앞문':door.role==='back'?' 뒷문':' 입구');
+    // Facing the doorway from the hall, right reverses at the south entrance.
+    const side=(drop.x-door.x)*door.normalZ,depth=Math.abs(drop.z-door.z);
+    const byWindow=plan.windows.some(p=>p.kind==='yard' && Math.abs(p.x-drop.x)<=p.width/2);
+    if(Math.abs(side)<=door.width/2){
+      const place=depth<1.25?' 바로 앞 바닥을':depth<2.5?'에서 복도 한가운데를':byWindow?' 맞은편 창가를':' 맞은편 바닥을';
+      return line+'\n'+landmark+place+' 비춰 보자.';
+    }
+    const facing=landmark+(door.role==='only'?'를':'을')+' 마주 보면 '+(side>0?'오른쪽':'왼쪽')+'이다.';
+    const lane=depth<1.25?'문 쪽':depth<2.5?'복도 가운데':byWindow?'창가':'복도 건너편';
+    return line+'\n복도에서 '+facing+' '+lane+' 바닥을 비춰 보자.';
   }
   function journalPages(s,id){
     if(s.book!==id)return {current:bookLocation(s),archive:''};
@@ -603,9 +634,13 @@
     const other=actors(s).find(q=>q.id!==id);
     if(p.trapped) {
       if(action!=='use' && action!=='knock') return '2-B 폐교실에 갇혔다.';
+      const door=s.lockup??={id:p.id,caughtAt:null,freedAt:null};
+      if(s.mode==='coop' && door.knockAt!=null && now-door.knockAt<460)return '';
+      door.knockAt=now;
       p.knocks++;
       if(s.mode==='solo' && p.knocks>=3) {release(s,p,now); return '잠금쇠가 열렸다.';}
-      addLog(s,'2-B 폐교실에서 노크가 들린다.'); return '똑, 똑.';
+      if(s.mode==='solo')return p.knocks===1?'철문이 흔들렸다.':'잠금쇠가 들렸다. 한 번만 더.';
+      addLog(s,'2-B 폐교실 창가, 분실물 사물함에서 노크가 들린다.'); return '철문을 두드렸다.';
     }
     if(action==='read') return s.book===id?'수첩을 펼쳤다.':'수첩이 필요하다.';
     if(action==='give' || (action==='use' && key==='give')) {
@@ -720,8 +755,12 @@
     }
   }
   function applyPose(s,p,pose,now) {
-    if(!pose || s.phase!=='active' || p.trapped) return true;
+    if(!pose || s.phase!=='active') return true;
     if((pose.warp ?? 0)!==p.warp) return false;
+    if(p.trapped){
+      if(typeof pose.lamp==='boolean')p.lamp=pose.lamp;
+      return true;
+    }
     if(!Number.isFinite(pose.x)||!Number.isFinite(pose.z)) return false;
     const distance=dist(p,pose);
     if(distance===0) {

@@ -213,6 +213,39 @@
     const pan=(dz*Math.sin(camera.yaw)-dx*Math.cos(camera.yaw))/Math.max(1,range);
     connectShot(source,gain,.87*pan);source.start();
   }
+  let lastLockerCue='', latchClip;
+  function lockerSound(clock){
+    const event=game.lockup;
+    if(!event){lastLockerCue='';return;}
+    const opening=event.freedAt!=null,knock=!opening && event.knockAt!=null;
+    const at=event.freedAt??event.knockAt??event.caughtAt;
+    if(at==null || !audioCtx?.createBufferSource || audioCtx.state!=='running')return;
+    const cue=event.id+':'+at+':'+(opening?'open':knock?'knock':'close');
+    if(lastLockerCue===cue || clock<at)return;
+    lastLockerCue=cue;
+    const dx=WORLD.lockup.x-camera.x,dz=WORLD.lockup.z-camera.z;
+    const range=Math.hypot(dx,dz),inside=own().trapped;
+    if(clock-at>450 || camera.floor!==WORLD.lockup.floor || range>17)return;
+    if(!latchClip){
+      const rate=audioCtx.sampleRate;
+      latchClip=audioCtx.createBuffer(1,Math.ceil(.38*rate),rate);
+      const samples=latchClip.getChannelData(0);
+      let soft=0;
+      for(let i=0;i<samples.length;i++){
+        const t=i/rate,noise=Math.random()*2-1;
+        soft+=.15*(noise-soft);
+        const thump=soft*2.6*Math.exp(-49*t);
+        const tin=(Math.sin(947*t)+.32*Math.sin(2439*t)+.21*Math.sin(3905*t))*Math.exp(-17*t);
+        const bolt=t>.052?noise*.42*Math.exp(-79*(t-.052)):0;
+        samples[i]=(thump+.38*tin+bolt)*Math.min(1,t*1200);
+      }
+    }
+    const source=audioCtx.createBufferSource(),gain=audioCtx.createGain();
+    source.buffer=latchClip;source.playbackRate.value=opening?1.57:knock?1:.72;
+    gain.gain.value=(knock?.53:.63)/(1+range*.24);
+    const pan=(dz*Math.sin(camera.yaw)-dx*Math.cos(camera.yaw))/Math.max(1,range);
+    connectShot(source,gain,inside?0:.89*pan);source.start();
+  }
   function bellSound(phase,clock){
     const b=game.bell;
     const strike=Math.floor((clock-b.ringAt)/2500);
@@ -238,6 +271,7 @@
     const dx=WORLD.spots.piano.targetX-camera.x,dz=WORLD.spots.piano.targetZ-camera.z;
     const distance=Math.hypot(dx,dz);
     const clock=session?game.tickAt:soloClock,phase=RULES.bellPhase(game,clock);
+    lockerSound(clock);
     if(phase==='warning'||phase==='ring'){
       themeTrack?.silence();bellSound(phase,clock);
       if(phase==='ring')wetFootstep(clock);
@@ -359,7 +393,15 @@
   }
   function copyPose(p) {
     for(const k of ['x','z','yaw','pitch','floor','lamp','warp']) if(p[k]!==undefined) camera[k]=p[k];
-    camera.pitch ??= 0;camera.lamp ??= true;
+    camera.pitch ??= 0;camera.lamp ??= true;camera.eyeHeight=1.59;
+    if(p.trapped){camera.yaw=0;camera.pitch=.035;}
+  }
+  function lockupCamera(){
+    // Only the view enters the cabinet. The authoritative pose stays on walkable ground.
+    const cell=WORLD.lockup;
+    // Let a slight upward glance clear a louvre instead of permanently hiding the other face.
+    const peek=Math.max(-.028,Math.min(.036,(camera.pitch-.035)*.34));
+    return {...camera,locked:true,x:cell.x,z:cell.z-cell.depth,floor:cell.floor,eyeHeight:cell.eye+peek};
   }
   function showDay(){
     clearTimeout(dayTimer);
@@ -457,7 +499,7 @@
         lightNotice=roomSwitchChange(room,previous.lights?.[room?.id]);
       }
       if(previous.phase==='waiting' && game.phase==='active'){setPanel('');showDay();toast('동료가 도착했습니다. 화면을 클릭해 탐사를 시작하세요.');}
-      if(wasTrapped!==own().trapped){setPanel('');toast(own().trapped?captureHint():'동료가 문을 열었습니다.');}
+      if(wasTrapped!==own().trapped){setPanel('');toast(own().trapped?captureHint():releaseHint());}
       else if(result.examined && !panel)inspect(result);
       else if(result.notice)toast(result.notice);
       else if(game.lastEvent!==previous.lastEvent && game.log[0])toast(game.log[0]);
@@ -479,7 +521,11 @@
   }
   function pose(){return {x:camera.x,z:camera.z,floor:camera.floor,yaw:camera.yaw,pitch:camera.pitch,lamp:camera.lamp,warp:camera.warp||0};}
   function captureHint(){
-    return (own().caughtByBell?'발소리를 들켰다. ':'')+'2-B 폐교실에 갇혔다. '+(session?'문을 두드려 동료에게 신호를 보내자.':'문을 세 번 두드리자.');
+    return (own().caughtByBell?'발소리를 들켰다. ':'')+'2-B 폐교실 분실물 사물함에 갇혔다. '+(session?'문을 두드리거나 손전등을 깜빡여 보자.':'문을 세 번 두드리자.');
+  }
+  function releaseHint(){
+    return (session?'동료가 문을 열었다.':'잠금쇠가 열렸다.')+
+      (!game.book && game.bookDrop && !game.bookDrop.id?' 수첩을 떨어뜨렸다. N으로 위치를 확인하자.':'');
   }
   function command(action='') {
     if(!game || game.phase!=='active')return;
@@ -492,6 +538,7 @@
     if(switchRoom && !result?.teleport && game.phase==='active')roomSwitchChange(switchRoom,previousLight);
     if(result?.teleport||own().floor!==camera.floor||own().warp!==camera.warp)copyPose(own());
     if(before!==own().trapped && own().trapped){setPanel('');toast([result.notice,captureHint()].filter(Boolean).join(' '));}
+    else if(before && !own().trapped)toast(releaseHint());
     else if(result.examined && !panel)inspect(result);
     else if(result?.notice)toast(result.notice);
     if(game.phase==='won'||game.phase==='lost')ending();hud(true);
@@ -744,6 +791,7 @@
     if(!game||!own())return;
     const t=performance.now();if(!force && t<hudAt)return;hudAt=t+140;
     setText($('chapter'),game.practice?'음악실 봉인 연습':game.day+'일차');
+    setText($('motionLabel'),own().trapped?'시선':'이동');
     if(game.book!==seat)lastPage='';
     $('bookBtn').classList.toggle('newPage',game.book===seat && lastPage!==RULES.notes(game,seat));
     const a=game.science.sealed,b=game.music.sealed;
@@ -759,7 +807,12 @@
     }
     pianoStatus();
     const other=Object.entries(game.players).find(([key])=>key!==seat)?.[1];
-    setText($('partner'),other&&peerAway?'동료 연결을 기다리는 중':'');
+    const knockAge=clock-(game.lockup?.knockAt??-Infinity);
+    const helper=own().trapped && other && !other.trapped && other.floor===WORLD.lockup.floor &&
+      Math.hypot(other.x-WORLD.lockup.x,other.z-WORLD.lockup.z)<2.2;
+    setText($('partner'),other&&peerAway?'동료 연결이 끊겼다. 괴담은 계속된다.':
+      other?.trapped && knockAge>=0 && knockAge<1450?'똑, 똑. 2-B 분실물 사물함이 울린다.':
+      helper?'철문 바로 앞에 동료가 있다.':'');
     const ctx=RULES.context(game,seat,pose());
     const door=ctx?.target==='washKnock' && game.day===1 && game.mystery.knockBy===seat;
     $('use').hidden=!ctx?.label || game.phase!=='active'||Boolean(door&&game.mystery.responseAt);
@@ -818,7 +871,7 @@
     const body=controls+'<div class="maplayout">'+drawing+inspector+'</div><p class="maplegend">'+(game?'연두색 점은 내 위치 · ':'')+'밝은 파란 선은 운동장 창문입니다.</p>';
     modal('map','교사 배치도',body,'mapDialog');
   }
-  function lamp(){if(!game||own().trapped)return;camera.lamp=!camera.lamp;tone(camera.lamp?200:140,.025,.06);hud(true);}
+  function lamp(){if(!game)return;camera.lamp=!camera.lamp;tone(camera.lamp?200:140,.025,.06);hud(true);}
   function newSolo(){
     replaceTarget=readSlot()?.raw;
     if(!replaceTarget){startSolo();return;}
@@ -888,7 +941,13 @@
       case 'routes':routes=!routes;openMap(false);break;
     }
   });
-  function look(dx,dy,scale){camera.yaw-=dx*scale;camera.pitch=Math.max(-1.25,Math.min(1.25,camera.pitch-dy*scale));}
+  function look(dx,dy,scale){
+    camera.yaw-=dx*scale;camera.pitch=Math.max(-1.25,Math.min(1.25,camera.pitch-dy*scale));
+    if(own()?.trapped){
+      camera.yaw=Math.max(-.78,Math.min(.78,camera.yaw));
+      camera.pitch=Math.max(-1.1,Math.min(.59,camera.pitch));
+    }
+  }
   document.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas&&isPlaying())look(e.movementX,e.movementY,.0023);});
   $('overlay').onpointerdown=e=>{
     if(!study||panel!=='inspect'||drag||e.target!==$('overlay')||e.button!==0)return;
@@ -962,7 +1021,12 @@
     return false;
   }
   function walk(dt,t) {
-    if(!isPlaying()||own().trapped)return;
+    if(!isPlaying())return;
+    if(own().trapped){
+      look(Number(held('KeyD')||keys.has('ArrowRight'))-Number(held('KeyA')||keys.has('ArrowLeft')),
+        Number(held('KeyS')||keys.has('ArrowDown'))-Number(held('KeyW')||keys.has('ArrowUp')),dt*1.5);
+      return;
+    }
     camera.yaw+=((keys.has('ArrowLeft')?1:0)-(keys.has('ArrowRight')?1:0))*dt*1.85;
     const f=Number(held('KeyW')||keys.has('ArrowUp'))-Number(held('KeyS')||keys.has('ArrowDown'));
     const side=Number(held('KeyD'))-Number(held('KeyA'));
@@ -987,9 +1051,10 @@
     const arr=[];
     for(const [id,p] of Object.entries(game.players)){
       if(id===seat)continue;
+      if(p.trapped){delete lastPeers[id];continue;}
       let v=lastPeers[id];
       if(!v||v.warp!==p.warp)v=lastPeers[id]={...p};
-      v.floor=p.floor;
+      v.floor=p.floor;v.lamp=p.lamp;
       const k=1-Math.exp(-dt*13);
       v.x+=(p.x-v.x)*k;v.z+=(p.z-v.z)*k;
       v.yaw+=Math.atan2(Math.sin(p.yaw-v.yaw),Math.cos(p.yaw-v.yaw))*k;
@@ -1007,7 +1072,8 @@
     const frameRate=game&&!panel?(quality==='low'?30:60):(game?20:12);
     if(t<frameAt)return;frameAt=t+1000/frameRate-1;
     if(!game){camera.yaw=WORLD.title.yaw+Math.sin(t*.00014)*.028;camera.pitch=WORLD.title.pitch+Math.sin(t*.0002)*.004;}
-    renderer.draw(panel==='inspect'?closeUp():camera,game,panel==='inspect'?[]:peers(1/frameRate),quality,game?gameTime(t):undefined);
+    const view=panel==='inspect'?closeUp():own()?.trapped?lockupCamera():camera;
+    renderer.draw(view,game,panel==='inspect'?[]:peers(1/frameRate),quality,game?gameTime(t):undefined);
   }
   function graphicError(message){$('hardError').hidden=false;$('hardError').textContent=message;$('solo').disabled=true;$('party').disabled=true;}
   async function resumeRoom(){
