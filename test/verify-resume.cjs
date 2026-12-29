@@ -1,0 +1,88 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const WORLD=require('../world.js'),RULES=require('../rules.js'),MYSTERY=require('../mystery.js');
+const slot='old-school-solo-v1';
+const client=fs.readFileSync(path.join(__dirname,'../client.js'),'utf8');
+function storage(state){
+  const data=new Map();
+  if(state)data.set(slot,JSON.stringify(state));
+  return {getItem:key=>data.get(key)??null,setItem:(key,val)=>data.set(key,val),removeItem:key=>data.delete(key),
+    read:()=>JSON.parse(data.get(slot)??'null')};
+}
+// Each VM represents a fresh browser tab with the same persistent storage.
+function tab(localStorage){
+  const nodes=new Map(),listeners=new Map(),noop=()=>{};
+  function el(id){
+    if(!nodes.has(id))nodes.set(id,{textContent:'',focus:noop,setAttribute:noop,classList:{toggle:noop},
+      addEventListener:(k,f)=>listeners.set(id+'-'+k,f),querySelector:()=>el(id+'Child'),querySelectorAll:()=>[]});
+    return nodes.get(id);
+  }
+  const document={getElementById:el,hidden:false,addEventListener:noop,querySelectorAll:()=>[]};
+  const sandbox=vm.createContext({WORLD,RULES,MYSTERY,localStorage,sessionStorage:storage(),document,
+    location:{protocol:'file:',search:'?muted=1'},URLSearchParams,performance,devicePixelRatio:1,innerWidth:960,innerHeight:600,
+    window:{addEventListener:(k,f)=>listeners.set(k,f)},matchMedia:()=>({matches:false}),
+    createSchoolRenderer:()=>({draw:noop}),requestAnimationFrame:noop,setTimeout:noop,clearTimeout:noop});
+  const harness='globalThis.peek=()=>({game,soloClock,panel});globalThis.coop=()=>{game=RULES.create("coop");session={};};';
+  vm.runInContext(client.replace("  window.addEventListener('resize',sceneSize);",harness+"  window.addEventListener('resize',sceneSize);"),sandbox);
+  return {el,click:id=>el(id).onclick(),hide:()=>listeners.get('pagehide')(),peek:sandbox.peek,coop:sandbox.coop,
+    choose:action=>listeners.get('dialog-click')({target:{closest:()=>({dataset:{do:action}})}})};
+}
+test('pause and unloading flush the lamp and preserve the saved clock after reloading',()=>{
+  const disk=storage(),a=tab(disk);
+  assert(a.el('continueSolo').hidden);
+  a.click('solo');a.click('lightBtn');a.click('pause');
+  const saved=disk.read();
+  assert.equal(saved.players.p1.lamp,false);
+  const b=tab(disk);
+  assert.match(b.el('savePlace').textContent,/1일차.*현관/);
+  b.click('continueSolo');assert.equal(b.peek().soloClock,saved.tickAt);
+  assert.equal(b.peek().game.players.p1.lamp,false);
+  b.click('lightBtn');b.hide();assert.equal(disk.read().players.p1.lamp,true);
+});
+test('a saved bell and a piano performance keep their exact game deadlines offline',()=>{
+  const hall=RULES.create('solo',100),p=hall.players.p1;
+  Object.assign(p,{x:14,z:9.6});hall.mystery.keyTaken=true;
+  RULES.tick(hall,500);RULES.tick(hall,4500);
+  const a=tab(storage(hall));a.click('continueSolo');
+  assert.equal(RULES.bellPhase(a.peek().game,a.peek().soloClock),'ring');
+  assert.equal(a.peek().soloClock,4500);
+  const music=RULES.createMusicPractice(100);
+  music.practice=false;RULES.step(music,'p1',null,'use',800);RULES.tick(music,15500);
+  const b=tab(storage(music));b.click('continueSolo');
+  assert.equal(b.peek().soloClock,15500);assert.deepEqual([...b.peek().game.music.pattern],music.music.pattern);
+  assert.equal(b.peek().game.music.due,music.music.due);assert(music.music.due>15500);
+});
+test('stale tabs cannot overwrite a newer saved game, even after opening the replacement dialog',()=>{
+  const disk=storage(RULES.create('solo',250)),a=tab(disk),b=tab(disk),c=tab(disk);
+  a.click('continueSolo');b.click('continueSolo');c.click('solo');
+  assert.equal(c.peek().panel,'newGame');
+  a.click('lightBtn');a.hide();const expected=disk.getItem(slot);
+  b.click('pause');assert.match(b.el('dialog').innerHTML,/다른 탭/);
+  c.choose('replaceSolo');assert.equal(c.peek().panel,'home');
+  assert.equal(disk.getItem(slot),expected);
+  c.click('solo');c.choose('replaceSolo');assert(disk.read().players.p1.lamp);
+});
+test('practice and co-op never touch the solo slot, escaping clears it',()=>{
+  const s=RULES.createMusicPractice(100),q=WORLD.spots.exit;
+  s.practice=false;s.music.sealed=true;
+  Object.assign(s.players.p1,{x:q.x,z:q.z,yaw:q.yaw,pitch:-.21,floor:1});
+  const disk=storage(s),saved=disk.getItem(slot),a=tab(disk),b=tab(disk);
+  a.choose('musicPractice');a.click('pause');a.hide();
+  b.coop();b.hide();assert.equal(disk.getItem(slot),saved);
+  const resumed=tab(disk);resumed.click('continueSolo');resumed.click('use');
+  assert.equal(resumed.peek().game.phase,'won');assert.equal(disk.read(),null);
+});
+test('closed storage and incomplete snapshots do not break a fresh session',()=>{
+  const blocked=tab(new Proxy({},{get(){throw Error('disabled');}}));
+  blocked.click('solo');blocked.click('pause');assert.match(blocked.el('dialog').innerHTML,/저장할 수 없습니다/);
+  const disk=storage();
+  for(const data of ['{', '{}','null']){
+    disk.setItem(slot,data);assert(tab(disk).el('continueSolo').hidden);
+  }
+  for(const invalidate of [s=>delete s.science,s=>delete s.washroom.volumes,s=>s.players.p1.x=0,
+    s=>s.bell={},s=>s.music.startedAt=1,s=>s.mystery.roll.letters=['?','',''],s=>s.mode='coop']){
+    const s=RULES.create('solo',100);invalidate(s);
+    assert(tab(storage(s)).el('continueSolo').hidden,String(invalidate));
+  }
+});

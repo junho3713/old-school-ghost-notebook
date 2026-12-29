@@ -20,6 +20,7 @@ const harness=`globalThis.ui={
   hear(ms){soloClock=ms;washroomSound(ms);},hud,map:openMap,journal:()=>journal(false),refresh:journalText,
   inspectPiano(){panel='piano';pianoStatus();},
   showReflection,pose,readingSolo,
+  inspect,closeUp,
   bell(ms,enabled){soloClock=ms;sound=enabled;ambient(ms);hud(true);},
   turn(ms){const before=soloClock;drawFrame(ms);return soloClock-before;}
 };`;
@@ -89,4 +90,17 @@ for(let i=0;i<4;i++){
 assert.equal(notes.filter(n=>n===428).length,4);
 ui.bell(13700,false);assert.match(element('bellCall').textContent,/멎었다/);
 ui.bell(16000,false);assert(element('bellCue').hidden);
+const read=rules.create('solo',10);read.book='p1';read.mystery.bookFound=true;
+ui.enter(read,read.players.p1);
+for(const id of ['deskMemo','broadcastLog','rollBook','rollTag','rollTape']){
+  const original=ui.pose();
+  ui.inspect({examined:id,notice:'<test>'});
+  assert(ui.readingSolo());assert.deepEqual(ui.pose(),original);
+  const view=ui.closeUp(),s=world.spots[id];
+  assert.equal(view.floor,s.floor);assert(view.eyeHeight>s.targetY);
+  assert(view.cropX<1 && view.cropY===1);
+  assert.match(element('dialog').innerHTML,/&lt;test&gt;/);
+}
+context.innerWidth=420;context.innerHeight=860;
+assert(ui.closeUp().cropX===1 && ui.closeUp().cropY<1);
 console.log('Minimal campaign HUD/map, acquired fragments, notebook holder, three-score reveal, knock/answer/failure gating, duplicate and idle-drip suppression passed.');

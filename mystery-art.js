@@ -2,26 +2,11 @@
 function makeInvestigationProps(world,meshBuilder,signTexture,mat){
   const {paper,metal,wood,paint,glass}=mat;
   function build(model){const m=meshBuilder();model(m);return m.finish();}
-  function printOnPage(m,text,y,w,d){
-    m.top(text,0,y,0,w,d,'#f8f3e5');
-  }
   const memo=build(m=>{
-    // A folded school note with a slightly raised corner and a bent wire clip.
-    m.box(0,.004,0,.322,.008,.232,'#9a8466',paper);
-    printOnPage(m,'memo',.009,.319,.229);
-    const wire=[[-.116,-.092],[-.116,-.127],[-.094,-.127],[-.094,-.065],[-.110,-.065],[-.110,-.102]];
-    for(let i=1;i<wire.length;i++){
-      const [x,z]=wire[i-1],[u,v]=wire[i];
-      m.beam([x,.011,z],[u,.011,v],.0018,'#914034',metal,6);
-    }
-    m.face([[-.161,.009,-.116],[-.095,.009,-.116],[-.159,.039,-.059]],[0,.89,.46],'#ac9a76',paper);
+    m.asset('dutySlip');m.top('memo',0,.0083,0,.317,.226,'#f8f3e5');
   });
   const log=build(m=>{
-    m.box(0,.006,0,.32,.022,.24,'#4a5950',wood);
-    m.box(0,.019,0,.30,.016,.224,'#c7bda4',paper);
-    printOnPage(m,'log',.028,.297,.22);
-    for(let i=0;i<8;i++)m.box(-.151,.028,-.094+i*.027,.027,.009,.005,'#b09e7b',metal);
-    m.box(.087,.018,.117,.019,.003,.054,'#78352b',paint);
+    m.asset('nightLog');m.top('log',.018,.0297,0,.282,.233,'#f8f3e5');
   });
   const key=build(m=>{
     const bronze='#9c8051';
@@ -174,19 +159,37 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
     chalk[note]=build(m=>m.label(0,0,0,.30,.18,note,'chalkMark',.035));
   }
   const S=world.spots;
-  function draw(camera,game,bind,now,heart,cloth){
+  // Printed details on the evaluated label pads of the three Blender models.
+  const belongings=[
+    ['rollBook',-.13,build(m=>{
+      m.asset('rollBook');m.top('attendance',.015,.0397,0,.198,.131,'#fff9ec',.04);
+    })],
+    ['rollTape',Math.PI+.09,build(m=>{
+      m.asset('rollTape');m.top('tapePlate',-.084,.0653,.060,.08,.017,'#f7e5c2',.06);
+      m.top('tapePlate',.057,.0741,-.046,.095,.014,'#ede6d2',.04);
+    })],
+    ['rollTag',-.24,build(m=>{
+      m.asset('rollTag');m.top('schoolTag',0,.080,.033,.12,.065,'#f2e4c7',.04);
+    })]
+  ];
+  const documentModels=[['deskMemo',-.17,memo],['broadcastLog',.19,log],...belongings].map(([id,yaw,model])=>{
+    const {floor,targetX:x,targetZ:z}=S[id];
+    return {id,floor,x,z,yaw,model,bounds:{x1:x-.29,x2:x+.29,z1:z-.29,z2:z+.29,y1:.81,y2:.94}};
+  });
+  function draw(camera,game,bind,now,heart,cloth,inView){
     const floor=camera.floor;
     const mystery=game?.mystery,rise=(floor-1)*world.floorHeight;
+    if(game&&!game.practice)for(const item of documentModels){
+      if(item.floor!==floor || (game.day===2&&!item.id.startsWith('roll')))continue;
+      if(Math.abs(camera.x-item.x)<12 && (!inView||inView(item.bounds,rise)))
+        bind(item.model,item.x,rise+.832,item.z,item.yaw);
+    }
     for(const find of finds){
       const spot=S[find.id];
       if(mystery && game.day===find.day && spot.floor===floor && !mystery[find.id])
         bind(find.mesh,spot.targetX,rise+find.y,spot.targetZ,find.yaw);
     }
     if(floor===1){
-      if(game?.day!==2){
-        bind(memo,S.deskMemo.targetX,.834,S.deskMemo.targetZ,-.17);
-        bind(log,S.broadcastLog.targetX,.832,S.broadcastLog.targetZ,.19);
-      }
       bind(cab,cabinet.x,0,cabinet.z,cabinet.yaw);
       // Its hinge stays at the left edge of the centre compartment.
       bind(lockerDoor,cabinet.x-cabinet.d/2-.022,0,cabinet.z-.35,cabinet.yaw-(mystery?.cabinetOpen?1.62:0));
@@ -757,6 +760,19 @@ function makeSchoolPrints(c,cast){
   }
   for(let i=0;i<8;i++)tile('number'+i,256*i,1932,256,116,'#d6cead',()=>{
     text('0'+(i+1),128,58,77,'#303d39',168,'Georgia, serif');frame(7,7,242,102,'#5a6152',4);
+  });
+  // Reserved gaps in the existing school print sheet.
+  tile('attendance',1360,1720,165,96,'#e2d4b0',()=>{
+    frame(6,5,153,86,brown,2);text('출 석 부',83,30,28,ink);
+    line(14,50,151,50,ink,1);text('1학년 B반',60,69,16,ink);
+    circle(130,68,17,'#963f2c',2);text('13',130,68,19,'#983829');
+  });
+  tile('schoolTag',1525,1720,139,96,'#e6d6b5',()=>{
+    frame(4,5,131,86,'#36585d',2);text('분 실 물',69,30,21,'#294c50');
+    line(9,50,130,50,ink,1);text('2-A　13번',69,69,19,ink);
+  });
+  tile('tapePlate',1664,1760,240,56,'#393d37',()=>{
+    frame(4,4,232,48,cream,2);text('방송반   1-C   /   13',119,28,21,cream);
   });
   return name=>{
     if(!tiles.has(name))throw Error('Unknown school print '+name);

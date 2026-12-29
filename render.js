@@ -258,6 +258,7 @@ function createSchoolRenderer(canvas) {
     uniform vec4 power[${powerSlots}];
     uniform mediump vec4 basinShape,washMotion,stallPlanes[3];
     uniform vec2 mirrorState;
+    uniform vec3 attendance;
     vec4 roomLamp(vec3 p){
       if(p.y<${WORLD.floorHeight.toFixed(3)}){${lightingLayout(WORLD.floors[1],1)}}
       else{${lightingLayout(WORLD.floors[2],2)}}
@@ -551,6 +552,39 @@ function createSchoolRenderer(canvas) {
           }
         }
         silver=mix(silver,vec3(.16,.185,.18),smoothstep(13.,49.,t)*.82);
+        // A presence behind the viewer, visible only in upstairs silver.
+        // Project into the same reflected space as the floor and windows.
+        if(fy>1. && attendance.y>.001 && r.x>.01){
+          float ts=(attendance.x-world.x)/r.x;
+          vec2 q=(world+r*ts).zy-vec2(9.075,fy);
+          float x=q.x, h=q.y, hand=attendance.z;
+          if(ts>0. && ts<t && abs(x)<.49 && h>0. && h<1.98){
+            vec2 head=vec2((x+.046)/.131,(h-1.538)/.174);
+            float braid=.022*sin(h*30.)+.012*sin(h*94.);
+            bool hair=dot(head,head)<1. || (h>1.13+braid && h<1.55 && abs(x+.045)<.121+.05*(1.55-h));
+            float hem=.151+.041*smoothstep(.78,1.24,h)-.111*smoothstep(1.31,1.42,h);
+            bool coat=h>.62 && h<1.45 && abs(x)<hem;
+            bool legs=h<.65 && abs(abs(x)-.076)<.044;
+            vec2 arm=q-vec2(.15,1.29),tip=mix(vec2(.078,-.474),vec2(.18,.476),hand);
+            float along=clamp(dot(arm,tip)/dot(tip,tip),0.,1.);
+            bool sleeve=length(arm-tip*along)<.047;
+            bool other=h>.82 && h<1.31 && abs(x+.203-.068*(h-1.1))<.044;
+            vec3 shade=vec3(.025,.032,.034);
+            if(coat && abs(x)<.032+.47*(h-1.19) && h>1.19)shade=vec3(.33,.34,.30);
+            if(sleeve && along>.92)shade=vec3(.44,.423,.38);
+            if(hair){
+              shade=vec3(.017,.019,.021);
+              vec2 mask=(head+vec2(-.09,.18))*vec2(1.46,1.33);
+              if(dot(mask,mask)<1. && head.y<.26*sin(head.x*4.)+.09*sin(head.x*19.)){
+                float mouth=length(vec2(mask.x*3.3,(mask.y+.49)*8.));
+                shade=vec3(.56,.554,.465)*(.75-.42*mask.x);
+                if(mouth<1. || length(vec2((abs(mask.x)-.405)*4.,mask.y*7.))<1.)shade*=.04;
+              }
+            }
+            if(coat||hair||legs||other||sleeve)
+              silver=mix(silver,shade,attendance.y*(1.-.95*torchOnGlass())*smoothstep(0.,.13,h));
+          }
+        }
         float patina=texture2D(tex,(vec2(0.,0.)+.015+fract(coords*3.7)*.965)/4.).r;
         float edge=min(min(coords.x,1.-coords.x),min(coords.y,1.-coords.y)*2.);
         silver=mix(vec3(.22,.203,.163)*patina,silver,smoothstep(.003,.029+(1.-patina)*.028,edge));
@@ -732,7 +766,7 @@ function createSchoolRenderer(canvas) {
   if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
   gl.useProgram(program);
   const uniforms={};
-  for(const key of ['eye','offset','basis','scale','spin','tex','labels','lamp','direction','power[0]','basinShape','washMotion','stallPlanes[0]','mirrorInk','mirrorState','pianistPose','pianistLook','eyeCentres[0]']) uniforms[key]=gl.getUniformLocation(program,key);
+  for(const key of ['eye','offset','basis','scale','spin','tex','labels','lamp','direction','power[0]','basinShape','washMotion','stallPlanes[0]','mirrorInk','mirrorState','attendance','pianistPose','pianistLook','eyeCentres[0]']) uniforms[key]=gl.getUniformLocation(program,key);
   if(SCHOOL_PROPS.eyeCentres?.length===6)gl.uniform3fv(uniforms['eyeCentres[0]'],SCHOOL_PROPS.eyeCentres);
   const attributes=['pos','norm','col','uv','surface'].map(name=>gl.getAttribLocation(program,name));
   attributes.forEach(index=>gl.enableVertexAttribArray(index));
@@ -1884,7 +1918,10 @@ function createSchoolRenderer(canvas) {
           const k=Math.round(p.x*19+p.z*21);
           m.asset('pupilDesk',[1,1,1],[0,0,0],{'#a07349':['#a78158','#93704c','#aa8155','#8e6848'][k%4]});
           m.top(k%2?'maple0':'maple1',0,.831,0,.756,.483,k%3?'#d9d3c4':'#eadcc9',0,-2);
-          if(Math.abs(WORLD.spots.deskMemo.targetX-p.x)>.28 || Math.abs(WORLD.spots.deskMemo.targetZ-p.z)>.4){
+          if(!['deskMemo','rollBook','rollTape','rollTag'].some(key=>{
+            const spot=WORLD.spots[key];
+            return Math.abs(spot.targetX-p.x)<.28 && Math.abs(spot.targetZ-p.z)<.4;
+          })){
             if(k%5===0)journal(.019,.007,'#514335','exercise',.302,.24);
             if(k%3===0)pencil(-.235,.014,1.26,'#b97534');
           }
@@ -3207,14 +3244,14 @@ function createSchoolRenderer(canvas) {
     const {x,z,yaw,pitch=0,floor=1}=camera;
     const floorBase=(floor-1)*rise, feet=floorBase+WORLD.relativeHeight(floor,x,z),y=feet+(camera.eyeHeight||1.59);
     const cp=Math.cos(pitch),sp=Math.sin(pitch),sy=Math.sin(yaw),cy=Math.cos(yaw);
-    const width=canvas.width,height=canvas.height;
+    const width=Math.round(canvas.width*(camera.cropX||1)),height=Math.round(canvas.height*(camera.cropY||1));
     if(!width||!height||!plans[floor])return;
     const sx=1.48*height/width;
     viewPlanes=[[-cy*sx,0,sy*sx],[cy*sx,0,-sy*sx],[-sy*sp*1.48,cp*1.48,-cy*sp*1.48],
       [sy*sp*1.48,-cp*1.48,cy*sp*1.48]].map(([i,j,k])=>{
         i+=sy*cp;j+=sp;k+=cy*cp;return [i,j,k,i*x+j*y+k*z];
       });
-    gl.viewport(0,0,width,height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    gl.viewport(0,canvas.height-height,width,height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.uniform2f(uniforms.scale,1.48*height/width,1.48);
     gl.uniform3f(uniforms.eye,x,y,z);gl.uniform4f(uniforms.basis,sy,cy,cp,sp);
     gl.uniform3f(uniforms.direction,sy*cp,sp,cy*cp);gl.uniform1f(uniforms.lamp,camera.lamp?1:0);
@@ -3240,6 +3277,15 @@ function createSchoolRenderer(canvas) {
       }
     }
     const viewWashroom=(floor===1||nearStairs)&&x<22;
+    const roll=game?.mystery?.roll,clock=gameNow??game?.tickAt??0;
+    if(floor===2 && roll && !game.practice && x<15){
+      const remaining=roll.retryAt-clock;
+      const age=roll.released?Math.max(0,clock-(roll.releasedAt||0)):0;
+      const lift=Math.min(1,age/680),fade=Math.max(0,Math.min(1,(2450-age)/1100));
+      const approach=remaining>0?Math.min(1,(3800-remaining)/470,remaining/660):0;
+      const distance=roll.letters.every(Boolean)?3.45:6.5;
+      gl.uniform3f(uniforms.attendance,distance+(Math.max(1.05,x+.24)-distance)*approach,fade,lift);
+    }else gl.uniform3f(uniforms.attendance,0,0,0);
     const now=performance.now()*.001;
     if(viewWashroom){updateWashroom(game,now,gameNow);prepareMirror(game,camera);}
     bind(yardMesh);
@@ -3275,7 +3321,7 @@ function createSchoolRenderer(canvas) {
       if(ghost)drawAccompanist(game,camera,gameNow??game.tickAt,figureVisible(ghost.x,ghost.z));
       if(game?.music?.sealed)bind(sealMesh,piano.x,rise,piano.z,piano.yaw);
     }
-    investigation.draw(camera,game,bind,gameNow??game?.tickAt??0,pickups.heart.mesh,pickups.cloth.mesh);
+    investigation.draw(camera,game,bind,gameNow??game?.tickAt??0,pickups.heart.mesh,pickups.cloth.mesh,inView);
     if(!game?.book){
         const p=pickups.notebook;
         const drop=game?.bookDrop;

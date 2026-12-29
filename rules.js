@@ -170,7 +170,7 @@
     if(horizontal>.22 && forward<0)return -Infinity;
     const alignment=(forward*Math.cos(p.pitch)+dy*Math.sin(p.pitch))/Math.max(.001,distance);
     const isClue=['hallClock','deskMemo','broadcastLog','chalkCode','stallKey','heartCabinet'].includes(key)
-      || key.startsWith('rag') || Boolean(mystery().finds[key]);
+      || key.startsWith('rag') || key.startsWith('roll') || Boolean(mystery().finds[key]);
     const angle=key.startsWith('plug:') ? .977 : (fixture || lightSwitch || isClue) ? .93 : .77;
     if(alignment<angle || blockedReach(w.floors[p.floor],p,{x,y,z},eyeY,key,s.washroom,s.tickAt))return -Infinity;
     // Prefer the subject nearest the reticle when the player can reach two objects.
@@ -379,7 +379,7 @@
     const wash=washTarget(s,p);
     if(wash && wash.score>best)return result(wash.target,wash.label);
     const clueLabel=mystery().label(s,key,p);
-    if(clueLabel)return result(key,clueLabel);
+    if(clueLabel)return result(key,clueLabel,key==='rollMirror' && mystery().rollReady(s,p)?'roll':'use');
     if(key==='washEntry')return result(key,s.washroom?.entryOpen===false?'미닫이문 열기':'미닫이문 닫기');
     if(key==='book')return result(key,'괴담 수첩 줍기');
     if(key==='give')return result(key,'동료에게 수첩 건네기');
@@ -404,9 +404,9 @@
   }
   // Describe evidence already in hand. A separate, optional question ties it to the scene.
   const clothTraces={
-    ragRack:'대걸레를 세우다 흰 천을 떨어뜨렸다. 자루는 제자리에 꽂아 뒀다.',
-    ragStall1:'세면대에서 제일 가까운 칸을 닦았다. 흰 천을 놓고 나온 것 같다.',
-    ragStall2:'양옆 칸은 말랐는데 가운데만 물이 고였다. 흰 천으로 닦고 그냥 나왔다.'
+    ragRack:'화장실 맨 끝에 대걸레를 세우다 흰 천을 떨어뜨렸다. 자루 아래로 밀려 들어갔다.',
+    ragStall1:'화장실 청소 중 세면대에서 제일 가까운 칸을 닦았다. 흰 천을 안쪽 바닥에 놓고 나왔다.',
+    ragStall2:'화장실 세 칸 중 가운데만 물이 고였다. 안쪽 바닥에 흰 천을 깔아 뒀다.'
   };
   function firstNight(s,c,filed){
     const entries=['첫째 밤'];
@@ -415,20 +415,23 @@
       c.chestPin&&!s.science.installed&&'황동 핀'].filter(Boolean);
     if(held.length)entries.push('소지품　'+held.join(' · '));
     if(s.science.installed)entries.push('가슴을 닫자 모형의 어깨에 걸린 흰 실밥이 떨렸다.');
-    else if(s.items.heart)entries.push('심장 뒷면　「표본용 황동 핀」 옆에 일자 홈이 패여 있다. 홈 가장자리에 파란 물감이 말라붙었다.');
+    else if(s.items.heart){
+      entries.push('심장 뒷면　「표본용 황동 핀」 옆에 일자 홈이 패여 있다. 홈 가장자리에 파란 물감이 말라붙었다.');
+      if(!c.broadcastRead && (!c.chestPin || !c.stubDriver))entries.push('약품장 대출표　「고정 공구는 숙직 일지 뒷장에 기입할 것.」');
+    }
     else if(c.cabinetOpen)entries.push('열린 약품장　안쪽 받침에 심장 모형이 놓여 있다.');
     else if(c.keyTaken)entries.push('열쇠 꼬리표　약병 그림 아래 「숙직 일지 참조」');
-    else if(c.keyRevealed)entries.push('답이 두 번 들렸다. 문 밑에서 금속이 타일을 긁었다.');
+    else if(c.keyRevealed)entries.push('답이 두 번 들렸다. 문 바로 아래 타일에 무언가 떨어졌다.');
     if(!c.deskRead)entries.push('','1-A 청소 당번 · 김서윤',
-      '「칠판을 지우면 내 책상부터 하얘진다. 오늘은 복도 창에 누가 바짝 붙어 서 있었다. 쪽지를 반으로 접어 글씨를 가렸다.」');
+      '「칠판 바로 앞, 복도 쪽 맨 끝이 내 자리다. 창에 누가 얼굴을 붙이고 있어서 쪽지를 반으로 접어 책상 위에 놓았다.」');
     const door=c.keyTaken?filed:entries;
     if(c.deskRead){
       door.push('','1-A 당번 쪽지 · 김서윤',
-        '「숙직실에 돌려줄 열쇠를 잃어버렸다. 거울에 남은 번호는 수도를 잠그자 사라졌다. 형광등 빛엔 안 보였는데 손전등엔 또렷했다.」',
-        '「문틈에 빛 한 줄 남지 않았을 때였다. 내가 문을 세 번 두드리자 안에선 한 번 모자라게 답했다. 발도 못 떼고 서 있는데 쇠붙이가 타일을 긁었다.」');
+        '「숙직실에 돌려줄 열쇠를 화장실에서 잃어버렸다. 수도를 틀어 두니 거울에 김이 서렸다. 형광등을 끄고 손전등만 비췄더니 칸 번호가 보였다.」',
+        '「그 칸 앞에서 손전등도 껐다. 숨을 한 번씩 고르며 세 번 두드렸다. 안에서 두 번 답하고 쇠붙이가 타일을 긁을 때까지 꼼짝도 하지 않았다.」');
       if(!s.items.cloth)entries.push('','청소 일지　'+clothTraces[c.ragSpot]);
     }
-    if(c.mirrorRead)door.push('','거울에 맺힌 글씨　「03번 칸 · 문 아래」');
+    if(c.mirrorRead)door.push('','거울에 맺힌 글씨　「03번 칸 · 문 아래」'+(c.deskRead?'':'　〈1-A 청소 당번〉'));
     if(c.clockRead || c.keyTaken){
       const past=s.bell && s.tickAt>=s.bell.endAt;
       (past?filed:entries).push('','하교 방송 · 오후 4시 44분',
@@ -436,11 +439,15 @@
           '열쇠 꼬리표 뒷면　「복도에서 하교 종을 들은 아이들은 모두 그 자리에 멈춰 섰다. 한 명만 빼고.」');
     }
     if(c.broadcastRead){
-      (s.items.heart?filed:entries).push('','숙직 일지에 눌린 글씨','「심장 모형은 흰 커튼 안쪽 약품장에 보관. 열쇠는 1-A 당번에게 인계.」');
-      (c.chestPin && c.stubDriver?filed:entries).push('','공구 대출 기록','「표본용 핀 하나가 실험대에 남았다. 짧은 일자드라이버는 이젤 수리로 대출 중.」');
+      (s.items.heart?filed:entries).push('','숙직 일지에 눌린 글씨','「흰 커튼을 친 침대 두 개. 맞은편 약품장의 ‘교구 보관’ 칸에 심장 모형을 넣었다. 열쇠는 1-A 당번에게 인계.」');
+      (c.chestPin && c.stubDriver?filed:entries).push('','공구 대출 기록',
+        '「황동 핀은 해골 표본이 있는 방, 복도 쪽 실험대 끝에 두었다.」',
+        '「짧은 일자드라이버는 이젤 수리로 대출. 창가 작업대 위에 파란 물감이 묻은 채로 방치됨.」');
     }
-    if(s.items.heart || c.broadcastRead || s.science.stand)entries.push('','모형 그림 옆의 경고',
-      '「눈을 떼면 한 걸음씩 다가온다. 빛이 닿는 동안엔 얌전했다. 심장을 돌려줘도 흰 천을 덮기 전까진 계속 눈을 깜박였다.」');
+    if(s.items.heart || c.broadcastRead || s.science.stand || c.chestPin)entries.push('','모형 그림 옆의 경고',
+      '「해골 옆의 빈 가슴. 손전등을 비추며 눈을 맞추자 발소리가 멎었다.」',
+      s.mode==='solo'?'「두 손이 필요해서 모형 앞에 예비 손전등을 고정했다.」':'「내가 손전등으로 얼굴을 비추는 동안 짝이 가슴을 열었다.」',
+      '「심장을 돌려줘도 흰 천을 덮기 전까진 계속 눈을 깜박였다.」');
     return entries.join('\n');
   }
   function scoreLine(s,id){
@@ -457,18 +464,19 @@
       entries.push('네 번째 연주가 끝나기 전에 봉인을 마쳐야 한다.');
       if(supportsPianist(m,id))entries.push('건반의 떨림이 잦아들었다.');
       else if(m.steadyBy===id)entries.push('추를 잡고 있는 동안은 동료 쪽 건반이 흔들리지 않는다.');
-      else entries.push('추가 흔들릴 때마다 건반이 손끝을 밀어낸다.');
+      else entries.push(s.mode==='solo'?'피아노 옆 창가에서 추가 흔들릴 때마다 건반이 손끝을 밀어낸다.':'한 사람이 창가의 추를 잡거나 문틈의 그림자에 빛을 비춰야 다른 한 사람이 건반을 칠 수 있다.');
     }
     if(s.practice)entries.push('','연습용 덧글','문고리를 잡고 메트로놈의 추를 고정한다. 세 음을 순서대로 누른 뒤 뚜껑에 부적을 붙인다. 숫자 1~7로도 칠 수 있다.');
     else{
       entries.push('','악보에 남은 흔적',
-        chalk.length?'칠판에 적혀 있던 두 음　'+chalk.join(' · '):'앞의 두 칸에서 분필 가루가 묻어난다. 모서리에 검은 건반이 그려져 있다.',
-        last?'거울에 맺힌 셋째 음　'+last+(chalk.length?'':'　그 옆에 칠판 그림이 있다.'):'마지막 칸에만 물이 번졌다. 「어제 번호를 써 둔 자리에 오늘은 음 하나를 남겼다.」');
+        chalk.length?'칠판에 적혀 있던 두 음　'+chalk.join(' · '):'앞의 두 칸에서 분필 가루가 묻어난다. 「피아노 뒤 칠판, 창문에 가까운 쪽은 아직 안 지웠어.」',
+        last?'거울에 맺힌 셋째 음　'+last+(chalk.length?'':'　그 옆에 칠판 그림이 있다.'):'물에 번진 마지막 칸　「어제 화장실 거울에 번호를 써 둔 자리에 오늘은 음 하나를 남겼다.」');
       if(c.sealRight && c.sealLeft)entries.push('','두 조각을 맞대자 붉은 인장이 이어졌다. 종이 뒷면에는 건반과 뚜껑이 그려져 있다.');
-      else if(c.sealRight)entries.push('','오른쪽 조각　방송 날짜 밑에 「2-B」. 찢긴 가장자리에 나뭇가루가 묻어 있다.');
-      else if(c.sealLeft)entries.push('','왼쪽 조각　나뭇가루를 털어 내니 「마지막 교내 방송」 다음에서 종이가 끊긴다.');
-      else entries.push('','악보 뒷면　「마지막 교내 방송」 날짜 위로 반쪽짜리 붉은 도장이 비쳐 보인다.');
-      if(!m.startedAt)entries.push('','문고리 그림 옆의 경고','「손잡이를 돌리자 첫 곡이 시작됐다. 네 번째 곡이 끝나던 순간, 난 아직 도장을 맞추고 있었다.」');
+      else if(c.sealRight)entries.push('','오른쪽 조각　방송 날짜 밑에 「2-B · 칠판 앞에 남겨 둔 책상」. 접힌 틈에 나뭇가루가 끼었다.');
+      else if(c.sealLeft)entries.push('','왼쪽 조각　「마지막 교내 방송」 다음에서 종이가 끊긴다. 뒷면에 숙직 선생님의 서명이 있다.');
+      else entries.push('','악보 뒷면　「숙직 선생님께. 마지막 교내 방송 원고는 음량을 맞추는 기계 오른쪽에 뒀어요.」 날짜 위에 붉은 도장이 반만 찍혔다.');
+      if(!m.startedAt)entries.push('','문고리 그림 옆의 경고','「손잡이를 돌리자 첫 곡이 시작됐다. 네 번째 곡이 끝나던 순간, 난 아직 도장을 맞추고 있었다.」',
+        '여백의 메모　「손잡이를 잡지 않고도 열린 문으로 들어갈 수 있어. 먼저 악보와 도장을 맞춰.」');
       if(c.deskRead || c.broadcastRead){
         filed.push('첫째 밤의 기록');
         if(c.deskRead)filed.push('당번 쪽지에 따르면 물이 흐를 때만 거울에 숫자가 보였다. 형광등은 꺼져 있었고 손전등만 켜져 있었다.');
@@ -488,46 +496,61 @@
     if(s.book!==id)return {current:bookLocation(s),archive:''};
     const filed=[];
     const current=s.day===1?firstNight(s,s.mystery,filed):secondNight(s,s.mystery,id,filed);
-    return {current,archive:filed.join('\n').trim()};
+    let optional=mystery().rollNotes(s);
+    if(optional && s.mystery.roll.released){filed.push('',optional);optional='';}
+    return {current,optional,archive:filed.join('\n').trim()};
   }
   function notes(s,id){
-    const {current,archive}=journalPages(s,id);
-    return archive?current+'\n\n'+archive:current;
+    const {current,optional,archive}=journalPages(s,id);
+    return [current,optional,archive].filter(Boolean).join('\n\n');
   }
   function reflection(s,id){
     if(s.book!==id || s.practice || s.phase!=='active')return '';
-    const c=s.mystery, m=s.music, p=s.players[id];
+    const c=s.mystery, m=s.music, p=s.players[id],here=room(p);
+    if(p.trapped)return s.mode==='solo'?'세 번 두드리면 이 빗장도 열릴까?':'동료가 들을 수 있게 문을 두드려 볼까?';
+    const mirrorQuestion=()=>{
+      if(!s.washroom.taps.some(Boolean))return '화장실 수도를 잠그자 글씨가 사라졌다. 물을 흘려 둔 채 고개를 들면 어떨까?';
+      if(s.lights.restroom)return '벽 스위치로 형광등을 끄면 거울의 눈부심이 사라질까?';
+      return p.lamp?'김 서린 거울에 맺힌 붉은 획을 정면에서 짚어 볼까?':'형광등은 꺼뒀다. 손전등만 거울에 비추면 뭐가 보일까?';
+    };
     if(s.day===1){
       if(['warning','ring'].includes(bellPhase(s)))return '종이 멎을 때까지 복도에 있던 아이들은 왜 발을 떼지 않았을까?';
-      if(!c.deskRead)return '분필 가루가 가장 많이 날리는 줄에서 복도가 바로 보이는 자리는 어디일까?';
+      if(!c.deskRead)return '1-A에서 칠판을 바라보면 오른쪽이 복도다. 맨 앞줄 끝에 접힌 종이가 있을까?';
       if(!c.keyRevealed){
-        if(c.responseAt)return '서윤이가 발을 떼기 전에 맨 마지막으로 들은 건 무슨 소리였지?';
+        if(c.responseAt)return '문 안쪽 두 번째 대답 뒤에 쇠붙이 소리가 날 때까지 가만히 있어야 하지 않을까?';
+        if(c.knockBy && c.knockBy!==id)return '동료가 두드리기 시작했다. 같은 사람이 끝까지 두드리도록 기다릴까?';
+        if(c.knocks)return '벌써 '+c.knocks+'번 두드렸다. 서윤이처럼 한 박자씩 쉬고 남은 횟수만 채워 볼까?';
         if(!c.mirrorRead){
-          if(room(p)==='class1a' && !c.broadcastRead)return '열쇠를 빌려 준 사람이 옆방에 기록을 남기지는 않았을까?';
-          if(s.washroom.taps.some(Boolean))return s.lights.restroom?'하얗게 비친 형광등 때문에 거울에 남은 획이 묻힌 걸까?':'거울에 맺힌 물방울을 손전등으로 비추면 어떤 자국이 드러날까?';
-          return '수도를 잠그자 글씨가 사라졌다. 다시 물이 흐르면 거울도 달라질까?';
+          if((here==='class1a' || here==='broadcast') && !c.broadcastRead)return '서윤이는 열쇠를 숙직실에 돌려준다고 했다. 방송 기계 왼쪽에 펼쳐진 일지에 무슨 기록이 남았을까?';
+          return mirrorQuestion();
         }
-        if(c.knocks)return '쪽지에서 내 쪽과 문 안쪽, 어느 쪽이 한 번 더 두드렸지?';
-        return '거울 속 번호가 그 문이라면, 지금 문 아래로 내 불빛이 새고 있지는 않을까?';
+        if(s.lights.restroom || p.lamp)return '03번 칸 앞에서 형광등과 손전등을 둘 다 꺼야 문틈까지 어두워지지 않을까?';
+        return '03번 문을 세 번 두드린 뒤 발을 떼지 않으면 안에서 몇 번 대답할까?';
       }
-      if(!c.keyTaken)return '문틈에서 타일 긁는 소리가 났다. 어두워서 놓친 게 있을까?';
-      if(!s.items.cloth && (room(p)==='restroom' || s.items.heart))return '청소 일지에 흰 천 얘기가 있었다. 젖은 천이라면 바닥에 붙어 있지 않을까?';
+      if(!c.keyTaken)return '타일을 긁는 소리가 멎었다. 손전등을 다시 켜고 문 바로 아래를 내려다볼까?';
+      if(!s.items.cloth && (here==='restroom' || s.items.heart))return '청소 일지에 적힌 곳을 손전등으로 비춰 봤나? '+clothTraces[c.ragSpot];
       if(!s.items.heart){
         if(c.cabinetOpen)return '자물쇠는 풀렸다. 안쪽에 든 물건을 꺼냈던가?';
-        return c.broadcastRead?'일지에 나온 흰 커튼과 열쇠의 약병 그림이 함께 어울리는 방은 어디일까?':'당직 선생님은 약병이 그려진 열쇠를 어느 방 열쇠라고 적어 두셨을까?';
+        if(here==='infirmary')return '약병 그림과 같은 표시가 붙은 장이 침대 건너편에 있을까?';
+        return c.broadcastRead?'흰 커튼과 열쇠의 약병 그림. 아픈 아이들이 눕던 방은 어디였지?':'약병 그림 아래 적힌 숙직 일지, 방송 기계 왼쪽에 펼쳐진 공책 아닐까?';
       }
-      if(!c.stubDriver)return c.broadcastRead?'일지에 이젤을 고쳤다고 했다. 물감 묻은 손으로 공구를 어디에 내려놨을까?':'좁은 홈에 파란 물감이 묻었다. 공구를 쓰던 사람은 어느 방에서 왔을까?';
-      if(!c.chestPin)return '표본을 정리하다가 핀을 빠뜨렸다면 어느 실험대에 남아 있을까?';
+      if(!c.chestPin && (here==='science'||c.stubDriver))return '해골에서 먼 쪽, 복도 가까운 실험대 끝에 불빛을 비추면 황동이 반짝이지 않을까?';
+      if(!c.stubDriver)return '이젤 너머 창가에 긴 작업대가 있다. 손전등을 비추면 파란 물감 묻은 공구가 보일까?';
       if(s.science.installed)return '가슴을 닫아도 눈이 움직인다. 어깨에 걸린 실밥은 어떤 천에서 풀렸을까?';
       if(s.mode==='solo')return s.science.stand?'빛이 고정됐다. 모형의 가슴에 꼭 맞는 물건이 있었지?':'두 손을 쓰면서도 모형에 빛을 붙들어 둘 방법이 있을까?';
       return '한 사람이 가슴을 여는 동안, 다른 사람의 눈과 손전등은 어디를 향해야 할까?';
     }
     if(m.sealed)return '아래층에서 들린 소리, 처음에 열리지 않던 문에서 난 걸까?';
-    if(!c.mirrorNote && s.washroom.taps.some(Boolean) && room(p)==='restroom')return '어젯밤 거울에 비친 불빛 중 어느 쪽이 글씨를 가렸지?';
-    if(!c.mirrorNote)return c.chalkNotes.length?'분필로 쓴 두 음과 달리 마지막 음은 물이 흘러야 보이는 글씨가 아닐까?':'어젯밤 물소리가 그치자 번호가 사라졌던 유리에는 지금 뭐가 보일까?';
-    if(!c.sealRight)return '마지막 방송을 마친 사람이 마이크를 내려놓은 자리엔 무엇이 남았을까?';
-    if(!c.sealLeft)return '나뭇가루가 창을 막은 판자에서 떨어졌다면, 그 아래 어느 책상에 쌓였을까?';
-    if(!c.chalkNotes.length)return '분필 가루 옆 건반 그림은 어느 방 칠판을 가리키는 걸까?';
+    const right='숙직실에서 마지막 방송을 마친 사람은 기계 오른쪽에 어떤 종이를 내려놨을까?';
+    const left='2-B에서 판자로 막은 창과 칠판 사이, 의자가 하나 남은 책상 위를 비춰 볼까?';
+    const board='피아노 옆 창가로 돌아가 칠판 끝을 손전등으로 비추면 분필 자국이 보일까?';
+    if(here==='broadcast'&&!c.sealRight)return right;
+    if(here==='empty2'&&!c.sealLeft)return left;
+    if(here==='music'&&!c.chalkNotes.length)return board;
+    if(!c.mirrorNote)return mirrorQuestion();
+    if(!c.sealRight)return right;
+    if(!c.sealLeft)return left;
+    if(!c.chalkNotes.length)return board;
     if(m.progress===3)return '악보는 끝났는데 시계가 멎지 않는다. 두 조각을 맞댄 자국은 어디에 포개질까?';
     if(!m.startedAt)return '악보와 도장이 모두 이어졌다. 경고 옆에 그려진 건 어떤 문 손잡이였을까?';
     if(m.steadyBy===id)return '내 손이 추를 잡고 있다면 건반을 누를 수 있는 사람은 누구일까?';
@@ -567,6 +590,12 @@
         return '시계는 아직 간다. '+(mystery().missingSeal(s) || '뚜껑에 붉은 자국이 떠올랐다.');
       }
       return note+' … ('+m.progress+'/3)';
+    }
+    if(action.startsWith('call:') && key==='rollMirror'){
+      const wasReleased=s.mystery.roll.released;
+      const notice=mystery().callName(s,p,action.slice(5),now);
+      if(!wasReleased && s.mystery.roll.released)addLog(s,'2층 서쪽 끝에서 마지막 출석을 부르는 소리가 들렸다.');
+      return notice;
     }
     if(action!=='use') return '';
     const clue=mystery(),wasKnown=clue.recorded(s,key);
@@ -689,6 +718,10 @@
     if(s.phase!=='active' || !action || typeof action!=='string') return {notice:'',teleport:false};
     const key=context(s,id).target;
     const notice=interact(s,id,key,action,now);
+    if(action==='use' && ['deskMemo','broadcastLog','rollBook','rollTag','rollTape'].includes(key)
+      && mystery().recorded(s,key) && (p.lamp||s.lights[room(p)])){
+      return {notice,examined:key,teleport:false};
+    }
     return {notice,teleport:p.warp!==warp};
   }
   function canInspect(s,p,key){

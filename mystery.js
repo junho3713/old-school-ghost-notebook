@@ -7,7 +7,7 @@
   const finds={
     chestPin:{day:1,room:'science',name:'황동 조각',notice:'표본 번호가 새겨진 황동 고정핀을 챙겼다.'},
     stubDriver:{day:1,room:'art',name:'물감 묻은 공구',notice:'물감이 묻은 짧은 일자드라이버를 챙겼다.'},
-    sealLeft:{day:2,room:'empty2',name:'접힌 붉은 종이',notice:'접힌 종이를 폈다. 붉은 도장의 왼쪽 절반이 남아 있다.'},
+    sealLeft:{day:2,room:'empty2',name:'접힌 붉은 종이',notice:'왼쪽 도장 아래에 숙직 선생님의 서명과 「마지막 교내 방송」이 보인다.'},
     sealRight:{day:2,room:'broadcast',name:'찢긴 방송 기록',notice:'방송 조정대에서 오른쪽 부적 조각을 찾았다. 날짜 밑에 「2-B」라고 적혀 있다.'}
   };
   function findVisible(s,p,key,room){
@@ -19,13 +19,76 @@
     const {sealLeft,sealRight}=s.mystery;
     if(sealLeft && sealRight)return '';
     if(!sealLeft && !sealRight)return '뚜껑에 붉은 도장 자국이 있다. 한가운데가 찢긴 종이처럼 끊겼다.';
-    return (sealLeft?'오른쪽':'왼쪽')+' 절반이 비어 있다. 도장 자국이 반쪽에서 끊겼다.';
+    return sealLeft?'오른쪽 절반이 비어 있다. 「마지막 교내 방송」 원고의 나머지는 어디 있을까?':
+      '왼쪽 절반이 비어 있다. 종이에 「2-B」라고 적혀 있다.';
+  }
+  const roster=['한유진','임수아','문지우','강서연','이현주','백채원'];
+  const records={class1b:'rollBook',class1c:'rollTape',class2a:'rollTag'};
+  const fragments=['rollBook','rollTag','rollTape'];
+  function newRoll(){
+    return {pupil:roster[Math.floor(Math.random()*roster.length)],letters:['','',''],seen:false,released:false,retryAt:0};
+  }
+  function rollReady(s,p){
+    const r=s.mystery.roll;
+    return s.day===2 && !s.practice && s.music.sealed && !r.released && r.letters.every(Boolean)
+      && !p.lamp && s.book===p.id && s.tickAt>=r.retryAt;
+  }
+  function register(s,p,key,now){
+    const r=s.mystery.roll;
+    if(!s.mystery.bookFound)return '세 글자 중 하나만 남았다. 현관의 수첩에 옮겨 적을 수 있겠다.';
+    if(key==='rollMirror'){
+      r.seen=true;
+      if(r.released)return '거울에 비친 복도에는 이제 아무도 없다.';
+      if(now<r.retryAt)return '거울 속 입술이 아직 움직이고 있다.';
+      if(!r.letters.every(Boolean))return '「13번, 이름을 돌려줘.」 유리 아래에 1-B, 1-C, 2-A가 긁혀 있다.';
+      if(!s.music.sealed)return '거울 속 아이가 귀를 막고 있다. 「피아노가 멎으면 불러 줘.」';
+      if(s.book!==p.id)return '세 글자가 적힌 수첩을 들고 와야겠다.';
+      return '내 불빛이 아이의 얼굴을 지운다. 손전등을 꺼 보자.';
+    }
+    if(!p.lamp && !s.lights[w().spots[key].room])return '너무 어두워 글자를 알아볼 수 없다.';
+    const i=fragments.indexOf(key);
+    r.letters[i]=r.pupil[i];
+    const letter='「'+r.letters[i]+'」';
+    return ['13번의 성은 '+letter+'. 그 뒤로 두 글자를 칼로 긁어 냈다. 옆에 1-C 방송반의 대출 도장이 찍혀 있다.',
+      '명찰에는 가운데 글자 '+letter+'만 남았다. 뒷면에 거울을 등진 아이가 그려져 있다.',
+      '「13번, …'+r.letters[i]+'!」 이름의 끝 글자만 들린다. 테이프가 끊기는 순간 누군가 책상을 두 번 친다.'][i];
+  }
+  function callName(s,p,answer,now){
+    if(!rollReady(s,p))return '거울 속 아이가 입을 다물었다.';
+    const r=s.mystery.roll;
+    r.seen=true;
+    if(answer!==r.letters.slice().reverse().join('')){
+      r.retryAt=now+3800;
+      return '입김이 목덜미에 닿았다. 「거울 속에서는 끝부터 읽어.」';
+    }
+    r.released=true;r.releasedAt=now;
+    return '「네.」 거울 속 아이가 손을 들었다. 현관에서 신발 한 켤레가 사라졌다.';
+  }
+  function rollLead(r){
+    const [first,middle,last]=r.letters;
+    if(!first)return '13번의 성은 1-B 출석부에 남아 있다. 바깥 창에서 가운데 책상을 찾아봐.';
+    if(!last)return '녹음기 반납 장소　1-C 교실. 칠판과 가장 가까운 줄, 복도 쪽 책상에 둘 것.';
+    if(!middle)return '분실물 인계표에 적힌 곳은 2-A. 칠판을 보고 앉으면 맨 앞줄, 바깥 창에서 두 번째 자리다.';
+    return r.released?'13번은 출석했다.':'피아노가 멎은 뒤, 수첩을 들고 2층 음악실 앞 복도 서쪽 끝 전신거울에 불빛을 끄고 서자. 명찰의 화살표는 오른쪽에서 왼쪽을 향한다.';
+  }
+  function rollNotes(s){
+    const r=s.mystery.roll;
+    if(s.practice||!r)return '';
+    if(!r.seen && !r.letters.some(Boolean) && !s.mystery.clockRead && !s.mystery.deskRead && !s.music.sealed)return '';
+    const [a,b,c]=r.letters;
+    if(r.released)return '마지막 출석 · 13번 '+r.letters.join('')+'　출석\n종이 멎고 한참 뒤에야, 작은 대답이 들렸다.';
+    const lines=['여백에 번진 글씨 · 13번　'+r.letters.map(v=>v||'□').join(' ')];
+    if(a)lines.push('1-B 출석부　두 글자가 긁혀 나가고 성만 남았다.');
+    if(c)lines.push('1-C 방송반 테이프　13번을 부르는 목소리, 끝 글자 하나.');
+    if(b)lines.push('2-A 실내화 주머니　가운데 글자 뒤에 거울 그림이 있다.');
+    lines.push('「'+rollLead(r)+'」');
+    return lines.join('\n');
   }
   function create(){
     return {bookFound:false,clockRead:false,deskRead:false,broadcastRead:false,knocks:0,knockBy:null,responseAt:0,
       knockX:0,knockZ:0,scareAt:0,answerAt:0,keyRevealed:false,keyTaken:false,cabinetOpen:false,
       ragSpot:ragSpots[Math.floor(Math.random()*ragSpots.length)],chalkNotes:[],mirrorNote:'',mirrorRead:false,
-      chestPin:false,stubDriver:false,sealLeft:false,sealRight:false};
+      chestPin:false,stubDriver:false,sealLeft:false,sealRight:false,roll:newRoll()};
   }
   function mirrorVisible(s,p){
     return Boolean(s && p?.lamp && !s.lights.restroom && s.washroom?.taps.some(Boolean) && canRead(s,p,'mirrorCode'));
@@ -46,6 +109,8 @@
   }
   function targets(s,p){
     const m=s.mystery,room=w().roomAt(p.floor,p.x,p.z)?.id;
+    if(!s.practice && records[room])return [records[room]];
+    if(!s.practice && room==='corridor2')return ['rollMirror'];
     switch(room){
       case 'entrance':return s.day===1?['hallClock']:[];
       case 'class1a':return s.day===1?['deskMemo']:[];
@@ -69,6 +134,8 @@
   function label(s,key,p){
     const m=s.mystery;
     if(finds[key])return finds[key].name+' 줍기';
+    if(fragments.includes(key))return ({rollBook:'13번 출석부 펼치기',rollTape:'낡은 녹음기 재생하기',rollTag:'주머니의 명찰 뒤집기'})[key];
+    if(key==='rollMirror')return rollReady(s,p)?'13번의 이름 부르기':'전신거울 살피기';
     if(key==='hallClock')return m.clockRead?'시계 밑의 경고 다시 읽기':'멈춘 괘종시계 살피기';
     if(key===m.ragSpot)return '흰 천 집어 들기';
     const labels={deskMemo:m.deskRead?'당번 쪽지 다시 읽기':'접힌 쪽지 펼치기',broadcastLog:m.broadcastRead?'숙직 일지 다시 읽기':'먹지 자국 살피기',
@@ -104,11 +171,14 @@
       disturb(m,now);
       return s.lights.restroom?'형광등 빛이 문 아래로 새자 발소리가 멀어졌다.':'손전등 불빛이 닿자 문틈의 그림자가 움츠러들었다.';
     }
-    if(m.responseAt)return disturb(m,now);
+    if(m.responseAt){
+      disturb(m,now);
+      return '한 번 더 두드리자 대답이 끊겼다. 처음부터 세 번만, 그 뒤엔 듣기만 해야겠다.';
+    }
     m.knocks++;m.knockBy=p.id;m.knockX=p.x;m.knockZ=p.z;
     if(m.knocks<3)return m.knocks===1?'똑.':'똑, 똑.';
     m.responseAt=now+2500;
-    return '똑, 똑, 똑. 문 너머에서 숨소리가 들린다.';
+    return '똑, 똑, 똑. 문 너머에서 숨소리가 들린다. 불을 켜지 말고 가만히 듣자.';
   }
   function tick(s,now){
     const m=s.mystery;
@@ -132,6 +202,7 @@
     const m=s.mystery;
     if(key==='washKnock')return knock(s,p,now);
     if(!label(s,key,p))return;
+    if(key==='rollMirror'||fragments.includes(key))return register(s,p,key,now);
     if(key==='hallClock'){
       if(m.bookFound)m.clockRead=true;
       return '4시 44분. 「종이 울리면 복도에서 한 발짝도 떼지 마.」';
@@ -145,7 +216,7 @@
         m.mirrorRead=true;
         if(m.keyTaken)return '03번 칸에서 주운 열쇠에 약병 모양이 새겨져 있다.';
         if(m.keyRevealed)return '03번 칸 문 아래에서 금속이 반짝인다.';
-        return m.deskRead?'03번 칸 · 문 아래. 번호 밑에 작은 주먹 자국이 있다.':'03번 칸 · 문 아래. 그 밑에 「1-A 청소 당번」이라고 적혀 있다.';
+        return m.deskRead?'03번 칸 · 문 아래. 작은 주먹 자국이 셋. 쪽지에선 문틈까지 어두웠다.':'03번 칸 · 문 아래. 그 밑에 「1-A 청소 당번」이라고 적혀 있다.';
       }
     }
     if(!m.bookFound)return '현관 벤치에서 본 수첩이 있으면 이 흔적을 옮길 수 있겠다.';
@@ -153,17 +224,20 @@
       const room=w().roomAt(p.floor,p.x,p.z)?.id;
       if(!findVisible(s,p,key,room) || !canRead(s,p,key))return '';
       m[key]=true;
+      if((key==='sealLeft'||key==='sealRight') && m.sealLeft && m.sealRight)
+        return '두 조각의 도장이 맞물렸다. 뒷면에는 피아노 뚜껑 위로 부적을 붙이는 그림이 있다.';
       return finds[key].notice;
     }
     switch(key){
       case 'deskMemo':
         if(!p.lamp && !s.lights.class1a)return '반으로 접힌 자리에 눌린 글씨가 어둠에 묻혀 있다.';
-        m.deskRead=true;return '「수도를 잠그면 거울에 쓴 번호도 사라진다.」 젖은 쪽지를 수첩에 끼웠다.';
+        m.deskRead=true;return m.mirrorRead?'거울에 적힌 그 칸이다. 불을 모두 끄고 세 번 두드린 뒤 가만히 있으라고 적혀 있다.':
+          '「화장실 수도를 틀고 형광등을 끄니 손전등 빛에 거울의 번호가 드러났다.」 젖은 쪽지를 수첩에 끼웠다.';
       case 'broadcastLog':
         if(!p.lamp && !s.lights.broadcast)return '먹지에 눌린 글씨가 어둠에 묻혀 있다.';
-        m.broadcastRead=true;return m.keyTaken?'열쇠에 새긴 것과 같은 약병 그림이다. 옆에 흰 커튼 이야기가 적혀 있다.':'「심장 모형은 약품장에. 열쇠는 1-A 청소 당번에게.」 뒷장에 공구 대출 기록이 남아 있다.';
+        m.broadcastRead=true;return m.keyTaken?'열쇠의 약병 그림 옆에 「침대 맞은편」. 뒷장의 공구 대출 기록도 수첩에 옮겼다.':'「심장 모형은 약품장에. 열쇠는 1-A 청소 당번에게.」 뒷장에 공구 대출 기록이 남아 있다.';
       case 'stallKey':
-        if(m.keyRevealed && !m.keyTaken){m.keyTaken=true;return '03번 열쇠를 주웠다. 꼬리표에 약병 그림과 「숙직 일지 참조」가 보인다.';}
+        if(m.keyRevealed && !m.keyTaken){m.keyTaken=true;return m.broadcastRead?'03번 열쇠다. 약병 그림이 숙직 일지의 침대 맞은편 약품장 표시와 같다.':'03번 열쇠를 주웠다. 꼬리표에 약병 그림과 「숙직 일지 참조」가 보인다.';}
         return '';
       case 'heartCabinet':
         if(!m.keyTaken)return '약품장에 붙은 대출표에 「03 · 1-A 청소 당번」이 적혀 있다.';
@@ -173,7 +247,7 @@
       case 'chalkCode':
         if(!chalkVisible(s,p))return '';
         m.chalkNotes=s.music.pattern.slice(0,2);
-        return m.mirrorNote?'거울에서 읽은 음 앞에 두 음이 딱 들어맞는다.':'두 음 아래 누가 적어 뒀다. 「마지막 하나는 물소리가 그치면 지워져.」';
+        return m.mirrorNote?'거울에서 읽은 음 앞에 두 음이 딱 들어맞는다.':'두 음 아래 누가 적어 뒀다. 「셋째 음은 어제 그 거울에. 물소리가 그치면 지워져.」';
       case 'mirrorCode':
         if(!mirrorVisible(s,p))return '';
         m.mirrorNote=s.music.pattern[2];
@@ -186,6 +260,8 @@
   // Notify the partner on a new entry only, without quoting the private notebook.
   function recorded(s,key){
     const c=s.mystery;
+    if(fragments.includes(key))return Boolean(c.roll.letters[fragments.indexOf(key)]);
+    if(key==='rollMirror')return c.roll.seen;
     switch(key){
       case 'hallClock':return c.clockRead;
       case 'deskMemo':return c.deskRead;
@@ -204,9 +280,12 @@
     const visibleChalk=chalkVisible(s,p)?s.music.pattern.slice(0,2):[];
     const visibleMirror=s.day===2 && mirrorVisible(s,p)?s.music.pattern[2]:'';
     const complete=m.chalkNotes.length===2 && Boolean(m.mirrorNote);
-    return {...s,mystery:{...m,visibleChalk,visibleMirror},
+    const {pupil,letters,...rest}=m.roll;
+    const revealed=s.book===id?letters:letters.map(v=>v?'■':'');
+    return {...s,mystery:{...m,roll:{...rest,letters:revealed},visibleChalk,visibleMirror},
       music:{...s.music,pattern:complete && s.book===id?s.music.pattern:[]}};
   }
-  root.MYSTERY={create,recorded,targets,label,use,tick,view,mirrorVisible,mirrorText,chalkVisible,chalkText,finds,missingSeal};
+  root.MYSTERY={create,recorded,targets,label,use,tick,view,mirrorVisible,mirrorText,chalkVisible,chalkText,finds,missingSeal,
+    newRoll,rollNotes,rollLead,rollReady,callName};
   if(typeof module!=='undefined' && module.exports)module.exports=root.MYSTERY;
 })(globalThis);

@@ -12,6 +12,47 @@
 .keyboardDialog .pianoKeys small{font:11px/1.4 monospace;color:#575b51}
 .keyboardDialog .pianoKeys button:not(:nth-child(3)):not(:last-child)::after{position:absolute;content:"";top:0;right:-29%;height:58%;width:51%;background:linear-gradient(90deg,#111612,#30352c 70%,#111711);border:1px solid #080c0a;border-bottom:4px solid #41463b;box-shadow:1px 2px 2px #0006;z-index:1;pointer-events:none}
 #musicCue{color:#edc9a3;font-variant-numeric:tabular-nums}
+#extraCase{margin:1rem 0 .7rem;border:1px solid #8a6f4d60;padding:.48rem .68rem;background:#e2d8b8}
+#extraCase summary{font:600 .98rem/1.8 var(--serif);color:#713a2b;cursor:pointer}
+#extraText{white-space:pre-line}
+body:has(#overlay:not([hidden]) .evidence) :is(header,#hud,.vignette){visibility:hidden}
+#overlay:has(.evidence){display:flex;justify-content:flex-end;background:none;padding:0;backdrop-filter:none}
+#dialog.evidence{width:39%;height:100%;max-height:none;border:0;border-left:4px double #867a5b;box-shadow:-10px 0 45px #100b06aa;
+  color:#2e2e22;background:radial-gradient(ellipse at 38% 48%,#e8e0c6,#c9bd9d);
+  padding:clamp(1.3rem,4vw,5rem);display:flex;flex-direction:column;font-family:var(--serif)}
+.evidence .dialogHead{margin-top:auto;border-bottom:1px solid #52482d55;padding-bottom:.7rem}
+.evidence .dialogBody{margin-bottom:auto}
+.evidence .evidenceLine{font:600 .84rem var(--sans);color:#793d30;letter-spacing:.08em}
+.registerSlip{display:inline-flex;align-items:stretch;margin-top:1.35rem;transform:rotate(-1.5deg);color:#574b36;border:1px solid #7764458a}
+.registerSlip span,.registerSlip b{display:grid;place-items:center}
+.registerSlip span{padding:0 .7em;font:600 .9rem var(--serif)}
+.registerSlip b{width:2.36em;height:2.05em;font-size:1.2em;border-left:1px solid #7764458a}
+.registerSlip .fresh{color:#8d3928;background:#af594512}
+.registerSlip .fresh::after{content:"";position:absolute;width:1.63em;height:1.47em;border:2px solid #8d3928ad;border-radius:54% 46%;transform:rotate(-16deg)}
+@media(max-height:600px),(max-width:680px){.registerSlip{margin-top:.5rem;font-size:.87rem}.evidence .row{margin-top:.72rem}}
+.evidence .dialogBody p{color:#2b2e23;font-size:clamp(1rem,1.4vw,1.28rem);word-break:keep-all;line-height:1.85}
+.evidence .dialogBody .evidenceBack{font-size:.95rem;color:#504635;padding-left:1em;border-left:2px solid #88463196}
+.evidence .row{flex-wrap:wrap;margin-top:1.6rem}
+.evidence .row button{background:#323e35;color:#ede7cf;font:500 .88rem var(--sans);padding:.63rem .9rem}
+@media(max-width:680px){
+  #overlay:has(.evidence){align-items:flex-end}
+  #dialog.evidence{width:100%;height:46%;border:0;border-top:4px double #867a5b;padding:1rem 1.25rem}
+  .evidence .dialogHead{padding-bottom:.4rem;margin-bottom:.45rem}
+  .evidence .dialogBody p{margin:.6rem 0;line-height:1.5}
+  .evidence .row{margin-top:.75rem}
+}
+#dialog.rollDialog{max-width:31rem;background:linear-gradient(154deg,#18201f,#101614);border-top:2px solid #94594a}
+.rollDialog .rollPaper{padding:.6rem .9rem;background:#c5bc9e;color:#292b23;font:600 1.1rem var(--serif)}
+.rollDialog #spoken{display:block;text-align:center;font:600 1.65rem var(--serif);color:#f2a890}
+.rollKeys{display:flex;justify-content:center;gap:.8rem;margin:1rem 0 1.5rem}
+.rollKeys button{font:600 1.5rem var(--serif);width:3.5rem;height:3.5rem;border:1px solid #a5b3aa70}
+.rollDialog button:disabled{opacity:.35}
+#continueSolo{display:flex;align-items:center;justify-content:space-between;gap:1.1em;background:#dce5b9;color:#182015;
+  border:1px solid #ecf1d1;border-left:4px solid #924135;margin-bottom:.72rem;padding:.8rem 1.3rem;font-weight:700}
+#continueSolo:hover{background:#faf6df}
+#savePlace{font-weight:500;font-size:.8em;color:#3a493b}
+#continueSolo:not([hidden])+.entry #solo{background:#101914c9;color:var(--ink);border-color:#b0bca582}
+@media(max-height:560px){.homeInner:has(#continueSolo:not([hidden])) .intro{display:none}#continueSolo{margin-top:.8rem}}
 #bellCue {
   --signal:#ffd095; position:fixed; left:50%; top:clamp(106px,22vh,235px);
   transform:translateX(-50%); width:min(100%,29rem); padding:.6rem 0 .85rem;

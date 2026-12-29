@@ -26,12 +26,13 @@ from make_wall_fan import wall_fan
 from make_curtain import curtain
 from make_hydrant import hydrant
 from make_globe import globe
+from make_evidence import EVIDENCE, evidence
 
 ASSETS = ("grand", "mannequin", "heart", "shroud", "notebook", "washbasin", "toilet", "stallDoor", "tapHandle", "basinPlug", "pianist")
 ASSETS += ("pendulum", "firstAid", "paConsole", "microscope", "plasterStudy") + KIT + FOYER + ROOMS + WING
 ASSETS += ENTRANCE
 CAMPUS = ("wallFan", "schoolCurtain", "fireCabinet", "deskGlobe")
-ASSETS += CAMPUS
+ASSETS += CAMPUS + EVIDENCE
 MATERIALS = {
     "Ebonised pearwood": ("302d2c", 2), "Polished lid": ("423c37", 2),
     "Walnut edge": ("705443", 2), "Burr walnut": ("866148", 2),
@@ -643,7 +644,14 @@ def export():
     (OUT/'school-props.js').write_text('/* Blender export; positions are signed tenths of a millimetre. */\nconst SCHOOL_PROPS='+payload+';\n',encoding='utf-8',newline='\n')
 
 
-if "--export-only" not in sys.argv:
+if "--append-evidence" in sys.argv:
+    if any(name in bpy.data.collections for name in EVIDENCE):
+        raise ValueError("This file already contains the attendance props")
+    evidence(globals())
+    finish(EVIDENCE)
+    bpy.context.preferences.filepaths.save_version=0
+    bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'school-props.blend'),compress=True)
+elif "--export-only" not in sys.argv:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.preferences.filepaths.save_version=0
     bpy.context.scene.unit_settings.system='METRIC'
@@ -662,6 +670,7 @@ if "--export-only" not in sys.argv:
     wing(globals())
     entrance(globals())
     campus(globals())
+    evidence(globals())
     finish(name for name in ASSETS if name not in ("pianist", "mannequin"))
     for area in bpy.context.screen.areas:
         if area.type=='VIEW_3D':

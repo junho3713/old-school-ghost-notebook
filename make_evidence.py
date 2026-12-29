@@ -1,0 +1,178 @@
+"""School attendance belongings. All dimensions in metres (X, height, forward).
+Prints are separate atlas patches so the paper can be localized in the browser.
+"""
+from math import sin, cos, pi, tau
+
+EVIDENCE = ("rollBook", "rollTape", "rollTag", "nightLog", "dutySlip")
+
+
+def evidence(t):
+    asset, box, loft, tube, profiles = (t[k] for k in ("asset", "box", "loft", "tube", "profiles"))
+    t["MATERIALS"].update({
+        "Ledger | oxblood": ("763e32", 9), "Ledger | cloth tape": ("482d29", 9),
+        "Ledger | cut edges": ("b7a27a", 7), "Ledger | warm ivory": ("e3d4b0", 7),
+        "Recorder | enamel": ("7c8879", 4), "Recorder | abs": ("363c3d", 10),
+        "Recorder | graphite": ("1e2325", 10), "Recorder | brushed nickel": ("b1aa90", 3),
+        "Recorder | record": ("be4e37", 4), "Bag | twill": ("476562", 9),
+        "Bag | facing": ("2c4646", 9), "Bag | cord": ("c7b78d", 9),
+    })
+    cream, cut, leather, tape = "Ledger | warm ivory", "Ledger | cut edges", "Ledger | oxblood", "Ledger | cloth tape"
+    green, grey, black, metal, red = ("Recorder | "+k for k in ("enamel","abs","graphite","brushed nickel","record"))
+    cloth, facing, cord = "Bag | twill", "Bag | facing", "Bag | cord"
+
+    def rounded(name, x, y, z, w, d, r, steps, mat, n=4):
+        # Horizontal profiles with independent edge radii, incl. the top lip.
+        rows=[]
+        for dy,inset in steps:
+            row=[]
+            for j,(sx,sz) in enumerate(((1,1),(-1,1),(-1,-1),(1,-1))):
+                for k in range(n+1):
+                    a=(j+k/n)*pi/2
+                    row.append((x+sx*(w/2-r)+(r-inset)*cos(a), y+dy,
+                                z+sz*(d/2-r)+(r-inset)*sin(a)))
+            rows.append(row)
+        return loft(name,rows,mat)
+
+    asset("rollBook",44)
+    rounded("Oxblood attendance binder",0,0,0,.337,.253,.012,
+            [(0,.003),(.001,0),(.008,0),(.010,.002)],leather)
+    rounded("Top board",0,.027,0,.337,.252,.012,
+            [(0,.002),(.002,0),(.007,0),(.009,.003)],leather)
+    box("Deckled page edges",.004,.018,0,.313,.020,.236,cut,.0012)
+    for i in range(3):
+        box("Compressed signatures",.005,.0125+i*.0055,.0002,.313,.0015,.237,cream)
+    box("Cloth hinge",-.157,.018,0,.036,.035,.248,tape,.005)
+    box("Brass spine line",-.136,.036,0,.003,.0017,.240,"Aged brass")
+    for z in (-.087,0,.087):
+        profiles("Stud",[(-.155,h,z,r,r) for h,r in ((.034,.006),(.037,.006),(.039,.0045),(.0396,.002))],"High brass",12)
+    for i in range(3):
+        box("Index divider",.164,.015+i*.0055,-.085+i*.045,.033,.0016,.033,[green,red,cream][i])
+    box("Register title mount",.015,.036,0,.212,.002,.146,tape)
+    box("Printed cover label",.015,.0372,0,.202,.0016,.136,cream)
+    # The evidence strip projects from the book over the desk.
+    box("Thirteenth red ribbon",.067,.019,.14,.024,.0018,.089,red)
+    for i in (-1,1):
+        box("Worn gilt corners",.154,.035,i*.115,.023,.003,.013,"Aged brass",.001)
+
+    asset("rollTape",44.55)
+    rounded("Rubber bottom",0,0,0,.294,.167,.016,
+            [(0,.006),(.002,.002),(.006,0),(.024,0),(.031,.004)],grey)
+    rounded("Case split",0,.026,0,.293,.166,.016,[(0,.001),(.008,.001)],black)
+    rounded("Cast aluminium shell",0,.032,0,.298,.173,.017,
+            [(0,.003),(.002,0),(.022,0),(.026,.0015),(.029,.005),(.030,.009)],green)
+    # Perforated loudspeaker and a narrow metal bezel.
+    rounded("Speaker bezel",-.082,.061,-.012,.108,.112,.010,[(0,0),(.003,.001)],metal,3)
+    rounded("Speaker recess",-.082,.0635,-.012,.103,.107,.008,[(0,0),(.0015,0)],black,2)
+    for i in range(15):
+        l=.084 if i in (0,14) else .095
+        box("Louvre",-.082,.066,-.059+i*.0067,l,.0034,.0036,grey)
+    box("Maker badge",-.084,.063,.060,.083,.0036,.019,black,.001)
+    rounded("Cartridge bezel",.057,.060,-.021,.131,.098,.009,[(0,0),(.006,0),(.009,.003)],grey)
+    box("Tape compartment",.057,.070,-.021,.116,.004,.082,black,.001)
+    box("Cream cassette",.057,.072,-.020,.107,.003,.069,cream,.001)
+    for i,x in enumerate((.032,.082)):
+        radius=(.021,.014)[i]
+        profiles("Coil",[(x,h,-.016,r,r) for h,r in ((.073,radius),(.075,radius),(.076,radius-.001))],tape,20)
+        profiles("Reel hub",[(x,h,-.016,r,r) for h,r in ((.075,.009),(.077,.009),(.078,.008))],metal,16)
+        profiles("Reel spindle",[(x,h,-.016,.0044,.0044) for h in (.077,.079)],black,10)
+        for k in range(6):
+            a=k*tau/6
+            box("Reel tooth",x+.0064*cos(a),.078,-.016+.0064*sin(a),.002,.0018,.002,black)
+    box("Tape window",.060,.074,-.016,.011,.002,.009,grey)
+    box("Mechanical key well",.057,.062,.055,.136,.0048,.042,black,.0014)
+    for i in range(6):
+        h=.011 if i==1 else .017
+        x=.002+i*.022
+        box("Transport key",x,.063+h/2,.056,.0195,h,.035,red if i==0 else cream if i==1 else grey,.002)
+        box("Key mark",x,.063+h,.064,.010,.0016,.002,black if i==1 else metal)
+    for sign in (-1,1):
+        x=.150*sign
+        tube("Handle pin",[(x*.93,.029,-.011),(x*1.072,.029,-.011)],.010,metal,12)
+        box("Strap arm",sign*.158,.029,.048,.008,.018,.127,grey,.002)
+    box("Carry grip",0,.029,.109,.323,.023,.017,grey,.0035)
+    box("Leather grip sleeve",0,.029,.109,.204,.0265,.022,black,.004)
+    profiles("Pilot bezel",[(-.019,h,.062,.005,.005) for h in (.061,.064)],metal,12)
+    profiles("Red jewel",[(-.019,h,.062,r,r) for h,r in ((.063,.0038),(.065,.0038),(.067,.002))],red,10)
+
+    asset("rollTag",45.1)
+    # Flattened drawstring sack. The changing cross-sections form two uneven
+    # toe bulges, a pinched throat and folds that fan out from the cord.
+    rows=[]
+    for j,(z,w,h,amp) in enumerate([
+        (-.171,.058,.031,.006),(-.157,.069,.039,.007),(-.139,.056,.035,.005),
+        (-.126,.064,.039,.005),(-.099,.097,.053,.008),(-.064,.117,.065,.006),
+        (-.013,.125,.073,.002),(.041,.128,.086,.003),(.087,.136,.093,.006),
+        (.126,.134,.083,.007),(.151,.123,.062,.003),(.166,.103,.038,.002),(.172,.085,.021,.001)]):
+        ring=[]
+        for i in range(36):
+            a=tau*i/36
+            u=cos(a)
+            v=sin(a)
+            pleat=amp*sin(7*a+.32*j)*min(1,abs(v)*3)
+            x=w*u+.004*sin(.36*j)+pleat*.36
+            y=h*(.5+.5*v)+max(0,v)*(pleat-.014*cos(u*pi*1.8)*max(0,(j-5)/6))
+            if j in (5,6,7,8) and v>.1:
+                y=min(y,.076)
+            ring.append((x,y,z+.0035*cos(a*3+j*.27)))
+        rows.append(ring)
+    loft("Gathered cotton and shoe tips",rows,cloth)
+    # Cord, knot and returning loops laid over the gathered neck.
+    for sign in (-1,1):
+        pts=[(sign*(.051+.051*sin(a)),.018+.007*cos(a),-.14-.073*sin(a/2)) for a in [k*pi/14 for k in range(15)]]
+        tube("Braided cotton loop",pts,.0035,cord,8)
+        tube("Return cord",[pts[-1],(sign*.034,.027,-.20),(sign*.018,.033,-.181),(sign*.014,.034,-.147)],.0034,cord,8)
+        tube("Side gusset",[row[0 if sign>0 else 18] for row in rows[2:]],.0032,facing,6)
+        tube("Woven piping",[row[3 if sign>0 else 15] for row in rows[4:-1]],.0023,cord,6)
+    tube("Drawstring",[(-.053,.027,-.137),(-.033,.036,-.137),(0,.043,-.137),(.032,.036,-.137),(.052,.026,-.137)],.0041,cord,8)
+    t["oval"]("Knot",.001,.041,-.139,.010,.008,.010,cream,10)
+    box("Name pocket",0,.075,.033,.16,.006,.081,facing,.0025)
+    box("Stitched canvas label",0,.078,.033,.151,.0028,.072,cream,.001)
+    for x in (-.064,.064):
+        for i in range(4):
+            box("Frayed stitches",x,.0795,.009+i*.016,.0015,.0019,.008,cut)
+
+    asset("nightLog",45.65)
+    # Left-handed helical wire, worn book cloth and an exposed stack of
+    # carbon copies. Keep a clear centre for the dated loan table.
+    rounded("Patrol log cloth",0,0,0,.34,.269,.012,
+            [(0,.002),(.002,0),(.009,0),(.011,.003)],facing)
+    rounded("Night shift page block",.004,.009,0,.319,.245,.007,
+            [(0,.001),(.017,0),(.018,.001)],cut)
+    for i in range(3):
+        box("Copy edges",.004,.012+i*.005,0,.321,.0016,.246,cream)
+    box("Carbon paper",.004,.025,0,.321,.003,.248,grey)
+    box("Carbon copy sheet",.004,.0275,0,.32,.003,.245,cream,.0011)
+    box("Book marker",.086,.020,.139,.022,.002,.079,red)
+    for sign in (-1,1):
+        box("Corner plate",.155,.011,.128*sign,.025,.004,.009,"Aged brass",.0014)
+    for i in range(9):
+        z=-.103+.025*i
+        profiles("Reinforced ring",[(-.137,h,z,r,r) for h,r in
+                 ((.028,.006),(.030,.006),(.031,.004))],"Aged brass",12)
+        pts=[]
+        for j in range(17):
+            a=-.65+4.36*j/16
+            pts.append((-.159+.024*cos(a),.023+.019*sin(a),z+.003*j/16))
+        tube("Brass C ring",pts,.0021,metal,6)
+    # Two exposed index flags just outside the printed sheet.
+    for i in (0,1):
+        box("Catalog flag",.16,.015+i*.005,-.072+.041*i,.041,.002,.03,(green,red)[i])
+
+    asset("dutySlip",46.22)
+    # A paper bundle folded once. The turned corner and the clip cross the
+    # print margins; nothing is suspended above the desktop.
+    box("Backing sheet",0,.0016,0,.327,.0032,.235,cut)
+    box("Ink stained fold",.002,.0036,-.002,.322,.002,.235,tape)
+    box("Folded slip",-.001,.0058,0,.324,.0038,.233,cream,.0012)
+    for sign in (-1,1):
+        # angular fold with genuine paper thickness
+        pts=[(-.164,.006,-.116),(-.108,.007,-.116),(-.164,.007,-.067)]
+        if sign>0:
+            pts=[(.161,.007,.116),(.161,.007,.081),(.117,.007,.116)]
+        pts[0]=(pts[0][0]-.006*sign,.022,pts[0][2]-.009*sign)
+        loft("Raised corners",[pts,[(x,y+.001,z) for x,y,z in pts]],cut if sign>0 else cream)
+    # A continuous clip returning to the underside of the folded slip.
+    wire=[(-.081,.0065,-.097),(-.081,.011,-.114),(-.084,.012,-.121),(-.09,.012,-.124),
+          (-.096,.012,-.121),(-.099,.011,-.114),(-.099,.010,-.06),(-.097,.010,-.055),
+          (-.091,.010,-.052),(-.086,.010,-.054),(-.0845,.010,-.060),(-.0845,.010,-.098)]
+    tube("Oxidised paper clip",wire,.00175,"Aged brass",8)
