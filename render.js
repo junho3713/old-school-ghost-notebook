@@ -285,6 +285,7 @@ function createSchoolRenderer(canvas) {
     uniform vec4 power[${powerSlots}];
     uniform mediump vec4 basinShape,washMotion,stallPlanes[3];
     uniform vec2 mirrorState;
+    uniform vec4 mirrorTouch; // shared five-bit mask, print age, local fingertip UV
     uniform vec3 attendance;
     vec4 roomLamp(vec3 p){
       if(p.y<${WORLD.floorHeight.toFixed(3)}){${lightingLayout(WORLD.floors[1],1)}}
@@ -571,9 +572,45 @@ function createSchoolRenderer(canvas) {
         float mist=1.-smoothstep(.17,.58,length((at-vec2(.50,.52))*vec2(1.27,1.0))+.08*(grain-.5));
         reflected=mix(reflected,vec3(.34,.405,.38),mist*mirrorState.y*(.10+.32*torchOnGlass()));
         bool inkPane=abs(mirrorState.x-(1.+step(.5,coords.x)))<.5;
+        float exposed=1.;
+        vec2 wet=vec2(.5);
+        if(inkPane){
+          wet=texture2D(mirrorInk,vec2(.003,.314)+at*vec2(.494,.62)).gb;
+          reflected+=vec3(.7,.9,.86)*(wet.x-.485)*(.12+.23*mist);
+        }
+        if(inkPane && mirrorTouch.x>=0.){
+          float rough=(wet.y-.5)*.11+(grain-.5)*.027;
+          float path=at.y-.5-.027*cos(8.*at.x)+.019*sin(15.*at.x);
+          exposed=0.;
+          for(int j=0;j<5;j++){
+            float i=float(j);
+            float bit=mod(floor(mirrorTouch.x/exp2(i)),2.);
+            float x=max(0.,abs(at.x-.18-.16*i+path*.17)-.052);
+            float r=length(vec2(1.58*x,path))+rough;
+            exposed=max(exposed,bit*(1.-smoothstep(.108,.201,r)));
+          }
+          vec2 tip=(at-mirrorTouch.zw)*vec2(1.56,1.);
+          exposed=max(exposed,1.-smoothstep(.045,.11,length(tip)+rough));
+          float haze=(1.-exposed)*(.33+.24*grain+.45*wet.x);
+          reflected=mix(reflected,vec3(.46,.56,.54),mist*haze);
+          reflected+=vec3(.075,.10,.09)*exposed*(1.-exposed)*2.5;
+        }
         if(inkPane && at.x>.09 && at.x<.91 && at.y>.32 && at.y<.68){
-          float stroke=texture2D(mirrorInk,(at-vec2(.09,.32))/vec2(.82,.36)).a;
-          reflected=mix(reflected,vec3(.73,.155,.104)*(.70+.30*torchOnGlass()),stroke);
+          vec2 uv=(at-vec2(.09,.32))/vec2(.82,1.44);
+          uv.y+=.008*(wet.y-.5);
+          float stroke=texture2D(mirrorInk,uv).a;
+          vec3 rust=vec3(.81,.161,.105)*(.76+.29*torchOnGlass());
+          reflected=mix(reflected,rust,stroke*(.17+.83*exposed)*clamp(1.29-.72*wet.x,.37,1.));
+        }
+        if(inkPane && mirrorTouch.y>=0.){
+          float age=mirrorTouch.y;
+          vec2 mark=(at-vec2(.586,.053+.042*smoothstep(.4,4.,age)))/vec2(.174,.339);
+          mark.x+=.18*(.5-mark.y);
+          if(mark.x>0.&&mark.x<1.&&mark.y>0.&&mark.y<1.){
+            float touch=texture2D(mirrorInk,vec2(.5,.625)*mark+vec2(0.,.3125)).r;
+            float fade=smoothstep(.04,.19,age)*(1.-smoothstep(3.,6.,age));
+            reflected=mix(reflected,vec3(.652,.74,.674),min(1.,touch*1.13)*fade);
+          }
         }
         gl_FragColor=vec4(reflected,1.);return;
       }
@@ -911,6 +948,7 @@ function createSchoolRenderer(canvas) {
   uniforms.study=gl.getUniformLocation(program,'study');
   uniforms.traceTime=gl.getUniformLocation(program,'traceTime');
   uniforms.lockerLight=gl.getUniformLocation(program,'lockerLight');
+  uniforms.mirrorTouch=gl.getUniformLocation(program,'mirrorTouch');
   uniforms.spareTorch=gl.getUniformLocation(program,'spareTorch');
   for(const key of ['eye','offset','basis','scale','spin','tex','labels','lamp','direction','power[0]','basinShape','washMotion','stallPlanes[0]','mirrorInk','mirrorState','attendance','pianistPose','pianistLook','eyeCentres[0]']) uniforms[key]=gl.getUniformLocation(program,key);
   if(SCHOOL_PROPS.eyeCentres?.length===6)gl.uniform3fv(uniforms['eyeCentres[0]'],SCHOOL_PROPS.eyeCentres);
@@ -3342,13 +3380,14 @@ function createSchoolRenderer(canvas) {
   const rubbingMesh=rubbing.finish();
   upload(labelCanvas,1,true);
   const inkCanvas=artboard(512,128),ink=inkCanvas.getContext('2d');
-  const inkTexture=upload(inkCanvas,2,false);
+  // The inscription and wet hand share one sampler on WebGL 1 hardware.
+  const inkTexture=upload(artboard(512,512),2,false);
   gl.uniform1i(uniforms.mirrorInk,2);
-  let lastInscription='';
-  function prepareMirror(game,camera){
+  let lastInscription='',printed=false;
+  function prepareMirror(game,camera,clock){
     const taps=game?.washroom?.taps;
     const wet=Boolean(taps?.[0]||taps?.[1]);
-    const visible=wet&&typeof MYSTERY!=='undefined'&&MYSTERY.mirrorVisible(game,camera);
+    const visible=wet&&typeof MYSTERY!=='undefined'&&MYSTERY.mirrorVisible(game,camera.glassPose||camera);
     const writing=visible?MYSTERY.mirrorText(game):'';
     if(writing&&writing!==lastInscription){
       ink.clearRect(0,0,512,128);
@@ -3376,6 +3415,16 @@ function createSchoolRenderer(canvas) {
       pane=hitZ>glass.z?1:2;
     }
     gl.uniform2f(uniforms.mirrorState,pane,wet?1:0);
+    const mask=visible&&game.day===2&&!game.mystery.mirrorNote?(game.washroom.cleared||0):-1;
+    const age=visible&&game.washroom.printAt!=null?(clock-game.washroom.printAt)*.001:-1;
+    if(visible && !printed){
+      const print=artboard(256,320);
+      drawCondensationPrint(print.getContext('2d'));
+      gl.activeTexture(gl.TEXTURE0+2);gl.bindTexture(gl.TEXTURE_2D,inkTexture);
+      gl.texSubImage2D(gl.TEXTURE_2D,0,0,160,gl.RGBA,gl.UNSIGNED_BYTE,print);
+      printed=true;
+    }
+    gl.uniform4f(uniforms.mirrorTouch,mask,age<6?age:-1,camera.swipeX??-2,camera.swipeY??-2);
   }
   const roomPower=new Float32Array(powerSlots*4);
   let lastBuffer=null,lightsUploaded=false;
@@ -3539,7 +3588,7 @@ function createSchoolRenderer(canvas) {
       gl.uniform3f(uniforms.attendance,distance+(Math.max(1.05,x+.24)-distance)*approach,fade,lift);
     }else gl.uniform3f(uniforms.attendance,0,0,0);
     const now=performance.now()*.001;
-    if(viewWashroom){updateWashroom(game,now,gameNow);prepareMirror(game,camera);}
+    if(viewWashroom){updateWashroom(game,now,gameNow);prepareMirror(game,camera,clock);}
     if(floor===2 || nearStairs){
       const angle=pendulumAngle(game?.music,clock);
       gl.uniform2f(uniforms.pendulumTurn,Math.sin(angle),1-Math.cos(angle));

@@ -69,7 +69,13 @@ function collectEvidence(s,id,goTo,useAt,press,advance){
 }
 function collectSecondNightEvidence(s,id,useAt){
   useAt(s,id,'chalkCode');useAt(s,id,'tap:1');useAt(s,id,'mirrorCode');
+  assert.equal(r.context(s,id).kind,'wipe');
+  for(let zone=0;zone<5;zone++){
+    assert.equal(s.mystery.mirrorNote,'');
+    r.step(s,id,null,'wipe:'+zone,s.tickAt+1);
+  }
   assert.deepEqual([...s.mystery.chalkNotes,s.mystery.mirrorNote],s.music.pattern);
+  assert.ok(r.scoreLine(s,s.book).endsWith(s.music.pattern[2]));
   useAt(s,id,'sealLeft');useAt(s,id,'sealRight');
   assert(s.mystery.sealLeft && s.mystery.sealRight);
 }

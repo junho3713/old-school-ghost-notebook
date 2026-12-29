@@ -24,17 +24,47 @@ function tab(localStorage){
     window:{addEventListener:(k,f)=>listeners.set(k,f)},matchMedia:()=>({matches:false}),
     createSchoolRenderer:()=>({draw:noop}),requestAnimationFrame:noop,setTimeout:noop,clearTimeout:noop});
   const harness='globalThis.peek=()=>({game,soloClock,panel});globalThis.coop=()=>{game=RULES.create("coop");session={};};globalThis.studyView=closeUp;globalThis.captiveView=lockupCamera;globalThis.turn=look;';
-  vm.runInContext(client.replace("  window.addEventListener('resize',sceneSize);",harness+"  window.addEventListener('resize',sceneSize);"),sandbox);
+  const glass='globalThis.glassView=glassCamera;globalThis.finishSweep=()=>advanceSweep(performance.now()+1500);';
+  vm.runInContext(client.replace("  window.addEventListener('resize',sceneSize);",harness+glass+"  window.addEventListener('resize',sceneSize);"),sandbox);
   return {el,click:id=>el(id).onclick(),hide:()=>listeners.get('pagehide')(),peek:sandbox.peek,coop:sandbox.coop,
     view:sandbox.studyView,captiveView:sandbox.captiveView,turn:sandbox.turn,
     key:code=>listeners.get('doc-keydown')({code,key:code,target:{tagName:'BODY',dataset:{}},preventDefault:noop}),
-    drag:dx=>{
-      const down={pointerId:1,button:0,buttons:1,target:el('overlay'),clientX:30,clientY:31,preventDefault:noop};
-      el('overlay').onpointerdown(down);listeners.get('pointermove')({...down,clientX:30+dx});listeners.get('pointerup')(down);
+    glass:sandbox.glassView,finishSweep:sandbox.finishSweep,
+    drag:(dx,x=30,y=31)=>{
+      const down={pointerId:1,button:0,buttons:1,target:el('overlay'),clientX:x,clientY:y,preventDefault:noop};
+      el('overlay').onpointerdown(down);listeners.get('pointermove')({...down,clientX:x+dx});listeners.get('pointerup')(down);
     },
     examine:item=>listeners.get('dialog-click')({target:{closest:()=>({dataset:{item}})}}),
     choose:action=>listeners.get('dialog-click')({target:{closest:()=>({dataset:{do:action}})}})};
 }
+test('fast swipes and the keyboard sleeve finish the same mirror without moving the player',()=>{
+  for(const input of ['key','drag','button']){
+    const s=RULES.create('solo',1000);
+    const z=input==='key'?4.62:3.1;
+    Object.assign(s.players.p1,{floor:1,x:1.23,z,yaw:-Math.PI/2,pitch:.06,lamp:true});
+    s.day=2;s.science.sealed=true;s.music.pattern=['도','미','라'];s.book='p1';s.bookDrop=null;
+    s.mystery.bookFound=true;s.washroom.taps[0]=true;
+    const disk=storage(s),b=tab(disk);
+    b.click('continueSolo');b.click('use');assert.equal(b.peek().panel,'glass');
+    assert.equal(b.glass().z>3.76,z>3.76);assert.equal(b.glass().glassPose.z,z);
+    b.drag(690);assert.equal(b.peek().game.washroom.cleared,0);
+    b.drag(345,135,260);assert.equal(b.peek().game.washroom.cleared,7);
+    assert.equal(b.peek().game.mystery.mirrorNote,'');
+    b.key('Escape');b.hide();
+    const a=tab(disk);a.click('continueSolo');a.click('use');
+    assert.equal(a.peek().game.washroom.cleared,7);
+    if(input==='drag')a.drag(-690,825,260);
+    else {
+      if(input==='key')a.key('KeyE');else a.choose('sweepGlass');
+      assert.equal(a.peek().game.mystery.mirrorNote,'');a.finishSweep();
+    }
+    assert.equal(a.peek().game.mystery.mirrorNote,'라');
+    assert.match(a.el('modalTitle').textContent,/라/);
+    a.key('KeyE');assert.equal(a.peek().panel,'');
+    assert.equal(a.peek().game.players.p1.z,z);
+    a.click('use');assert.equal(a.peek().panel,'');assert.match(a.el('toast').textContent,/라/);
+  }
+});
 test('the notebook heart and the interactive pin share a mark, including after a save and reload',()=>{
   const s=RULES.create('solo',1000);
   Object.assign(s.players.p1,{floor:2,x:19.5,z:3.74,yaw:Math.PI,pitch:-.28});

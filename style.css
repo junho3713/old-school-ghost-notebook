@@ -113,6 +113,25 @@ body:has(#overlay:not([hidden]) .evidence) :is(header,#hud,.vignette){visibility
 #collected button:is(:hover,:focus-visible) {background:#583525;color:#f7edcf}
 #overlay:has(.specimen) {cursor:grab;touch-action:none}
 #overlay:has(.specimen):active {cursor:grabbing}
+body:has(#overlay:not([hidden]) .glassVisit) :is(header,#hud){visibility:hidden}
+#overlay:has(.glassVisit){display:flex;align-items:flex-end;justify-content:center;padding:3vh 4vw;cursor:grab;touch-action:none;backdrop-filter:none;background:linear-gradient(transparent 62%,#040d0e88)}
+#overlay:has(.glassVisit):active{cursor:grabbing}
+#dialog.glassVisit{width:min(100%,532px);padding:14px 20px 17px;background:#0e1818ed;border-color:#92a39765;box-shadow:0 10px 40px #0006;cursor:auto}
+.glassVisit .dialogHead{margin-bottom:7px}
+#dialog.glassVisit:focus{outline:none}
+.glassVisit .dialogHead h2{font-size:1.2rem;letter-spacing:.025em}
+.glassVisit .close{border:0;font-size:1.4rem}
+.glassVisit .dialogBody{display:flex;align-items:center;gap:12px;justify-content:space-between}
+#glassLine{color:#c8d6cc;font-size:.91rem;line-height:1.58;word-break:keep-all}
+#sweepGlass{flex:none;padding:.68rem .9rem;font-size:.88rem}
+@media(max-width:480px),(max-height:490px){
+  #overlay:has(.glassVisit){padding:2vh 3vw}
+  #dialog.glassVisit{padding:6px 13px 10px}
+  .glassVisit .dialogHead{margin-bottom:3px}
+  .glassVisit .dialogHead h2{font-size:1.04rem}
+  #glassLine{font-size:.8rem}
+  #sweepGlass{padding:.65rem;font-size:.8rem}
+}
 #dialog.specimen {cursor:auto;touch-action:pan-y}
 .specimen .turnHint {font-size:.83rem;line-height:1.6;color:#61543e;word-break:keep-all}
 .specimen .row {margin-top:.65rem;gap:.38rem}

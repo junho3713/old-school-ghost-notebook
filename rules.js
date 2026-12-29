@@ -13,7 +13,7 @@
   const S = k => world().spots[k];
   const darkRooms = () => Object.fromEntries(Object.keys(world().lightSwitches).map(id=>[id,false]));
   const freshWashroom = now => ({taps:[false,false],plugs:[false,false],volumes:[0,0],waterAt:[now,now],
-    stalls:[true,true],stallUntil:[0,0],entryOpen:true});
+    stalls:[true,true],stallUntil:[0,0],entryOpen:true,cleared:0,printAt:null});
   function addLog(s, message) {
     s.log.unshift(message);
     s.log.length = Math.min(s.log.length, 6);
@@ -437,6 +437,7 @@
     const wash=washTarget(s,p);
     if(wash && wash.score>best)return result(wash.target,wash.label);
     const clueLabel=mystery().label(s,key,p);
+    if(key==='mirrorCode' && mystery().canWipe(s,p))return result(key,clueLabel,'wipe');
     if(clueLabel)return result(key,clueLabel,key==='rollMirror' && mystery().rollReady(s,p)?'roll':'use');
     if(key==='washEntry')return result(key,s.washroom?.entryOpen===false?'미닫이문 열기':'미닫이문 닫기');
     if(key==='book')return result(key,'괴담 수첩 줍기');
@@ -536,7 +537,7 @@
     else{
       entries.push('','악보에 남은 흔적',
         chalk.length?'칠판에 적혀 있던 두 음　'+chalk.join(' · '):'앞의 두 칸에서 분필 가루가 묻어난다. 「피아노 뒤 칠판, 창문에 가까운 쪽은 아직 안 지웠어.」',
-        last?'거울에 맺힌 셋째 음　'+last+(chalk.length?'':'　그 옆에 칠판 그림이 있다.'):'물에 번진 마지막 칸　「어제 화장실 거울에 번호를 써 둔 자리에 오늘은 음 하나를 남겼다.」');
+        last?'거울에 맺힌 셋째 음　'+last+(chalk.length?'':'　그 옆에 칠판 그림이 있다.'):'물에 번진 마지막 칸　「어제 화장실 거울에 번호를 써 둔 자리에 오늘은 음 하나를 남겼다. 물을 틀고 소매로 닦아 봐.」');
       if(c.sealRight && c.sealLeft)entries.push('','두 조각을 맞대자 붉은 인장이 이어졌다. 종이 뒷면에는 건반과 뚜껑이 그려져 있다.');
       else if(c.sealRight)entries.push('','오른쪽 조각　방송 날짜 밑에 「2-B · 칠판 앞에 남겨 둔 책상」. 접힌 틈에 나뭇가루가 끼었다.');
       else if(c.sealLeft)entries.push('','왼쪽 조각　「마지막 교내 방송」 다음에서 종이가 끊긴다. 뒷면에 숙직 선생님의 서명이 있다.');
@@ -596,6 +597,7 @@
     const mirrorQuestion=()=>{
       if(!s.washroom.taps.some(Boolean))return '화장실 수도를 잠그자 글씨가 사라졌다. 물을 흘려 둔 채 고개를 들면 어떨까?';
       if(s.lights.restroom)return '벽 스위치로 형광등을 끄면 거울의 눈부심이 사라질까?';
+      if(s.day===2 && p.lamp)return '세면대 위의 거울. 손전등에 비친 붉은 자국을 따라 김을 닦아 볼까?';
       return p.lamp?'김 서린 거울에 맺힌 붉은 획을 정면에서 짚어 볼까?':'형광등은 꺼뒀다. 손전등만 거울에 비추면 뭐가 보일까?';
     };
     if(s.day===1){
@@ -687,6 +689,11 @@
       if(!wasReleased && s.mystery.roll.released)addLog(s,'2층 서쪽 끝에서 마지막 출석을 부르는 소리가 들렸다.');
       return notice;
     }
+    if(/^wipe:[0-4]$/.test(action) && key==='mirrorCode'){
+      const notice=mystery().wipe(s,p,+action[5],now);
+      if(notice && s.mode==='coop')addLog(s,'물에 번졌던 마지막 칸이 수첩에 나타났다.');
+      return notice;
+    }
     if(action.startsWith('fit:')){
       if(key!=='mannequin' || !canFit(s) || !/^fit:[0-7]$/.test(action))return '지금은 핀을 끼울 수 없다.';
       if(!pinSupported(s,id))return '모형이 눈을 깜박였다. 동료가 얼굴을 비춰야 한다.';
@@ -717,6 +724,10 @@
         state.plugs[i]=!state.plugs[i];return '물마개를 '+(state.plugs[i]?'끼웠다.':'뺐다.');
       }
       state.taps[i]=!state.taps[i];
+      if(!state.taps.some(Boolean)){
+        state.cleared=0;state.printAt=null;
+      }
+      if(state.taps[i] && s.day===2 && !s.mystery.mirrorNote)return '거울에 김이 서린다. 지워진 자국을 소매로 닦아 보자.';
       if(state.taps[i])return '물이 흐르자 거울에 김이 서렸다. 누가 손가락으로 글씨를 썼다.';
       return state.taps.some(Boolean)?'수도꼭지를 잠갔다. 옆에서 물소리가 들린다.':'수도꼭지를 잠갔다. 거울의 김이 걷힌다.';
     }

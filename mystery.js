@@ -102,8 +102,22 @@
   function mirrorText(s){
     if(!s)return '';
     if(s.day===1)return '03번 칸 · 문 아래';
-    const note=s.mystery.mirrorNote||s.mystery.visibleMirror||s.music.pattern[2];
-    return note?'셋째 음  '+note:'';
+    const note=s.mystery.mirrorNote;
+    return note?'셋째 음  '+note:'셋째 음  □';
+  }
+  function canWipe(s,p){
+    return s.day===2 && !s.practice && s.mystery.bookFound && !s.mystery.mirrorNote && mirrorVisible(s,p);
+  }
+  function wipe(s,p,index,now){
+    if(!canWipe(s,p) || !Number.isInteger(index) || index<0 || index>4)return '';
+    const glass=s.washroom, bit=1<<index;
+    if(glass.cleared & bit)return '';
+    glass.cleared=(glass.cleared|bit)&31;
+    if(glass.cleared!==31)return '';
+    glass.printAt=now;
+    s.mystery.mirrorNote=s.music.pattern[2];
+    return '거울의 셋째 음 「'+s.mystery.mirrorNote+'」을 기록했다. '+
+      (s.mystery.chalkNotes.length?'수첩에 세 음이 모두 모였다.':'두 칸이 남았다. 작은 칠판 그림이 보인다.');
   }
   function chalkText(s){
     if(s?.day!==2)return '';
@@ -151,7 +165,7 @@
       heartCabinet:m.cabinetOpen?(s.items.heart?'빈 보관함 살피기':'심장 모형 꺼내기'):'보관함 자물쇠 살피기',
       stallKey:'문 밑의 열쇠 줍기',chalkCode:m.chalkNotes.length?'칠판의 두 음 다시 읽기':'분필 자국 살피기',
       mirrorCode:s.lights.restroom||!p?.lamp?'김 서린 거울 살펴보기':
-        s.day===2?(m.mirrorNote?'거울의 셋째 음 다시 읽기':'거울에 남은 글씨 읽기'):'거울의 붉은 글씨 읽기'};
+        s.day===2?(m.mirrorNote?'거울의 셋째 음 다시 읽기':'거울에 서린 김 닦기'):'거울의 붉은 글씨 읽기'};
     return labels[key];
   }
   function resetKnocks(m){
@@ -270,8 +284,8 @@
         return m.mirrorNote?'거울에서 읽은 음 앞에 두 음이 딱 들어맞는다.':'두 음 아래 누가 적어 뒀다. 「셋째 음은 어제 그 거울에. 물소리가 그치면 지워져.」';
       case 'mirrorCode':
         if(!mirrorVisible(s,p))return '';
-        m.mirrorNote=s.music.pattern[2];
-        return '거울의 셋째 음 「'+m.mirrorNote+'」을 기록했다. '+(m.chalkNotes.length?'수첩에 세 음이 모두 모였다.':'앞의 두 칸에는 분필 가루가 남아 있다.');
+        if(!m.mirrorNote)return '누군가 손끝으로 유리를 긁었다. 흐린 자국을 따라 김을 닦아 보자.';
+        return '거울의 셋째 음 「'+m.mirrorNote+'」. '+(m.chalkNotes.length?'수첩에 세 음이 모두 모였다.':'앞의 두 칸에는 분필 가루가 남아 있다.');
       default:
         if(key!==m.ragSpot || (!p.lamp && !s.lights.restroom) || s.items.cloth)return '';
         s.items.cloth=true;return '청소 당번이 두고 간 하얀 천을 주웠다.';
@@ -345,14 +359,14 @@
   function view(s,id){
     const p=s.players[id],m=s.mystery;
     const visibleChalk=chalkVisible(s,p)?s.music.pattern.slice(0,2):[];
-    const visibleMirror=s.day===2 && mirrorVisible(s,p)?s.music.pattern[2]:'';
+    const visibleMirror=s.day===2 && mirrorVisible(s,p)?m.mirrorNote:'';
     const complete=m.chalkNotes.length===2 && Boolean(m.mirrorNote);
     const {pupil,letters,...rest}=m.roll;
     const revealed=s.book===id?letters:letters.map(v=>v?'■':'');
     return {...s,mystery:{...m,roll:{...rest,letters:revealed},visibleChalk,visibleMirror},
       music:{...s.music,pattern:complete && s.book===id?s.music.pattern:[]}};
   }
-  root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,mirrorVisible,mirrorText,chalkVisible,chalkText,finds,missingSeal,
+  root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,
     newRoll,rollNotes,rollLead,rollReady,callName};
   if(typeof module!=='undefined' && module.exports)module.exports=root.MYSTERY;
 })(globalThis);

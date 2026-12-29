@@ -72,8 +72,7 @@ for(const key of ['ragRack','ragStall1','ragStall2']){
 }
 // Simulate the new night's mystery state without skipping a gate in the playable solution test.
 const nightly=R.createMusicPractice(time);
-nightly.practice=false;nightly.mystery.mirrorNote='';nightly.mystery.chalkNotes=[];
-nightly.mystery.sealLeft=false;nightly.mystery.sealRight=false;
+nightly.practice=false;nightly.mystery=M.create();nightly.mystery.bookFound=true;
 assert.notEqual(at(nightly,'stubDriver'),'stubDriver');
 const secret=nightly.music.pattern;
 const masked=()=>M.view(nightly,'p1');
@@ -92,8 +91,19 @@ useAt(nightly,'tap:2');at(nightly,'mirrorCode');nightly.players.p1.lamp=false;
 assert(!M.mirrorVisible(nightly,nightly.players.p1));
 nightly.players.p1.lamp=true;nightly.lights.restroom=true;
 assert(!M.mirrorVisible(nightly,nightly.players.p1));nightly.lights.restroom=false;
-assert.equal(masked().mystery.visibleMirror,secret[2]);assert.deepEqual(masked().music.pattern,[]);
-useAt(nightly,'mirrorCode');assert.equal(nightly.mystery.mirrorNote,secret[2]);
+assert(M.mirrorVisible(nightly,nightly.players.p1));
+assert.equal(masked().mystery.visibleMirror,'');
+useAt(nightly,'mirrorCode');
+for(const zone of [2,0,1,4,3]){
+  const view=masked();
+  assert.equal(R.context(view,'p1').kind,'wipe');
+  assert.equal(view.mystery.visibleMirror,'');
+  assert.equal(view.mystery.mirrorNote,'');
+  assert.deepEqual(view.music.pattern,[]);
+  press(nightly,'p1','wipe:'+zone);
+}
+assert.equal(nightly.mystery.mirrorNote,secret[2]);
+assert.equal(masked().mystery.visibleMirror,secret[2]);
 assert.deepEqual(masked().music.pattern,secret);at(nightly,'piano');
 for(const note of secret)press(nightly,'p1','note:'+note);
 assert.equal(nightly.music.progress,3);press(nightly);assert(!nightly.music.sealed);

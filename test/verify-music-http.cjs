@@ -92,7 +92,24 @@ const pause=t=>new Promise(r=>setTimeout(r,t));
     assert.equal(duplicate.notice,'');assert(duplicate.state.mystery.sealLeft && duplicate.state.mystery.sealRight);
     await Promise.all([walk(host,'tap:1'),walk(guest,'chalkCode')]);await sync(host,null,'use');await sync(guest,null,'use');
     assert(host.state.washroom.taps[0]);assert.equal(guest.state.mystery.chalkNotes.length,2);
-    await walk(host,'mirrorCode');await sync(host,null,'use');assert(host.state.mystery.mirrorNote);
+    await walk(host,'mirrorCode');
+    assert.equal(rules.context(host.state,host.id).kind,'wipe');
+    assert.equal(host.state.mystery.visibleMirror,'');
+    await sync(host,null,'use');
+    for(const zone of [1,0,3,2,4]){
+      assert.equal(host.state.mystery.visibleMirror,'');
+      assert.equal(host.state.mystery.mirrorNote,'');
+      assert.deepEqual(host.state.music.pattern,[]);
+      await sync(host,null,'wipe:'+zone);
+    }
+    const third=host.state.music.pattern[2];
+    assert.ok(third);
+    assert.equal(host.state.mystery.visibleMirror,third);
+    assert.equal(host.state.mystery.mirrorNote,third);
+    assert.ok(rules.scoreLine(host.state,host.id).endsWith(third));
+    await sync(guest);
+    assert.equal(guest.state.mystery.mirrorNote,third);
+    assert.deepEqual(guest.state.music.pattern,[]);
     await Promise.all([walk(host,'musicDoor'),walk(guest,'metronome')]);
     await sync(host,null,'use');await sync(guest,null,'use');await walk(host,'piano');
     const secret=host.state.music.pattern;assert.equal(secret.length,3);
