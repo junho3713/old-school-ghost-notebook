@@ -150,11 +150,37 @@
   function create(){
     return {bookFound:false,clockRead:false,deskRead:false,paneAt:null,paneRead:false,broadcastRead:false,knocks:0,knockBy:null,responseAt:0,
       knockX:0,knockZ:0,scareAt:0,answerAt:0,keyRevealed:false,keyTaken:false,cabinetOpen:false,cabinetAt:null,
-      ragSpot:ragSpots[Math.floor(Math.random()*ragSpots.length)],chalkAt:null,chalkNotes:[],mirrorAt:null,mirrorNote:'',mirrorRead:false,
+      ragSpot:ragSpots[Math.floor(Math.random()*ragSpots.length)],chalkAt:null,chalkNotes:[],mirrorAt:null,mirrorNote:'',mirrorRead:false,mirrorKnockAt:null,
       chestPin:false,stubDriver:false,sealLeft:false,sealRight:false,roll:newRoll()};
   }
   function mirrorVisible(s,p){
     return Boolean(s && p?.lamp && !s.lights.restroom && s.washroom?.taps.some(Boolean) && canRead(s,p,'mirrorCode'));
+  }
+  function mirrorWet(s){
+    return s.day===1 && !s.practice && !s.lights.restroom && s.washroom.taps.some(Boolean);
+  }
+  // Share only the instant the glass was read. The three taps and two replies
+  // are a demonstration, isolated from the real latch and its sound events.
+  function mirrorBeat(s,clock=s?.tickAt){
+    const m=s?.mystery;
+    if(!Number.isFinite(m?.mirrorKnockAt) || !m.mirrorRead || !m.bookFound ||
+       s.phase!=='active' || !mirrorWet(s))return null;
+    const age=clock-m.mirrorKnockAt;
+    if(!(age>=0 && age<6300))return null;
+    const ease=(a,b)=>{
+      const t=Math.max(0,Math.min(1,(age-a)/(b-a)));
+      return t*t*(3-2*t);
+    };
+    const hand=ease(0,700)*(1-ease(4480,5400));
+    const knocks=Math.max(0,Math.min(3,1+Math.floor((age-950)/700)));
+    const hit=950+700*Math.min(2,Math.max(0,Math.round((age-950)/700)));
+    const strike=ease(hit-210,hit)*(1-ease(hit,hit+270));
+    const {replyDelay,replyLead}=w().washroom;
+    const first=2350+replyDelay-replyLead[0],second=2350+replyDelay-replyLead[1];
+    const replies=age<first?0:age<second?1:2;
+    const left=ease(first,first+90)*(1-ease(4520,5900));
+    const right=ease(second,second+90)*(1-ease(4930,6300));
+    return {age,knocks,replies,strike,hand,left,right};
   }
   function chalkVisible(s,p){
     return Boolean(s?.day===2 && (p?.lamp || s.lights.music) && canRead(s,p,'chalkCode'));
@@ -294,6 +320,11 @@
   }
   function tick(s,now){
     const m=s.mystery;
+    // Keep the notebook entry even if someone clears the glass permanently.
+    if(m.mirrorKnockAt!=null){
+      if(!mirrorWet(s))m.mirrorKnockAt=null;
+      else if(!m.glassReplies && now>=m.mirrorKnockAt+2350+w().washroom.replyDelay-w().washroom.replyLead[1])m.glassReplies=true;
+    }
     // Reading can take as long as needed. Only a look back into the pane
     // from inside 1-A starts the shared encounter.
     if(s.day===1 && !s.practice && m.deskRead && m.paneAt==null &&
@@ -351,6 +382,7 @@
       if(!p.lamp)return '손끝에 물기가 묻는다. 손전등 없이는 획이 구별되지 않는다.';
       if(s.day===1){
         if(!m.bookFound)return mirrorText(s)+' … 현관 벤치의 수첩에 옮길 수 있겠다.';
+        if(!m.mirrorRead && !s.practice)m.mirrorKnockAt=now;
         m.mirrorRead=true;
         if(m.keyTaken)return '03번 칸에서 주운 열쇠에 약병 모양이 새겨져 있다.';
         if(m.keyRevealed)return '03번 칸 문 아래에서 금속이 반짝인다.';
@@ -566,6 +598,6 @@
         pattern:complete && s.book===id?s.music.pattern:[]}};
   }
   root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,traceRecord,keyRecord,sealRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,paneTrace,
-    newRoll,rollNotes,rollLead,rollReady,callName,operateTape,turnTag,cabinetDelay,cabinetMoving,loanCard,loanSlip,takeSlip};
+    newRoll,rollNotes,rollLead,rollReady,callName,operateTape,turnTag,cabinetDelay,cabinetMoving,loanCard,loanSlip,takeSlip,mirrorBeat};
   if(typeof module!=='undefined' && module.exports)module.exports=root.MYSTERY;
 })(globalThis);

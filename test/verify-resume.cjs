@@ -138,6 +138,58 @@ test('a partner can angle the torch, put it away and return without trailing the
   p.floor=2;p.x=18;assert.equal(b.peers(.016)[0].x,18);
   p.warp++;p.z=.6;assert.equal(b.peers(.016)[0].z,.6);
 });
+function firstGlass(basin=1){
+  const s=RULES.create('solo',1000),{floor,x,z}=WORLD.spots['tap:'+basin];
+  Object.assign(s.players.p1,{floor,x,z,yaw:-Math.PI/2,pitch:.06,lamp:true});
+  s.book='p1';s.bookDrop=null;s.mystery.bookFound=true;s.washroom.taps[basin-1]=true;
+  return s;
+}
+test('the first reading at either basin frames its own mirror and can be dismissed immediately without wiping',()=>{
+  for(const basin of [1,2]){
+    const b=tab(storage(firstGlass(basin)));b.click('continueSolo');
+    const pose=b.pose(),mid=WORLD.washroom.mirror.z;
+    b.key('KeyE');
+    const {game,panel}=b.peek(),m=game.mystery;
+    assert.equal(panel,'glass');assert(m.mirrorRead);
+    assert.equal(m.mirrorKnockAt,game.tickAt);
+    assert.match(b.el('modalTitle').textContent,/03번 칸/);
+    assert.equal(b.glass().z>mid,pose.z>mid);
+    assert.deepEqual(b.glass().glassPose,pose);
+    b.drag(690,135,260);
+    assert.equal(b.peek().panel,'glass');
+    assert.equal(game.washroom.cleared,0);assert.equal(game.washroom.printAt,null);
+    assert.equal(m.mirrorNote,'');assert.equal(m.knocks,0);assert(!m.keyRevealed);
+    if(basin===1)b.key('KeyE');else b.choose('sweepGlass');
+    assert.equal(b.peek().panel,'');assert.deepEqual(b.pose(),pose);
+    b.key('KeyE');assert.equal(b.peek().panel,'');assert.match(b.el('toast').textContent,/03번 칸/);
+  }
+});
+test('the muted first-night mirror changes its caption on the game clock and reading a save does not restart the cue',()=>{
+  const disk=storage(firstGlass()),b=tab(disk);
+  b.click('continueSolo');b.click('use');
+  const start=b.peek().game.mystery.mirrorKnockAt;
+  const line=()=>b.el('glassLine').textContent;
+  b.frame(1000);const before=line();assert(before);
+  b.frame(2070);const first=line();assert(first);assert.notEqual(first,before);
+  b.frame(5480);assert(line());assert.notEqual(line(),first);
+  b.hide();const saved=disk.read();
+  assert.equal(saved.mystery.mirrorKnockAt,start);assert(saved.mystery.mirrorRead);
+  assert.equal(MYSTERY.mirrorBeat(saved).replies,2);
+  const a=tab(disk);a.click('continueSolo');a.click('use');
+  assert.equal(a.peek().panel,'');assert.match(a.el('toast').textContent,/03번 칸/);
+  assert.equal(a.peek().game.mystery.mirrorKnockAt,start);
+});
+test('the first-night mirror stays at the basin without running water, torch, notebook or darkness',()=>{
+  for(const change of [
+    s=>s.washroom.taps[0]=false,s=>s.players.p1.lamp=false,s=>s.lights.restroom=true,
+    s=>{s.mystery.bookFound=false;s.book=null;s.bookDrop={...WORLD.spots.book};}
+  ]){
+    const s=firstGlass();change(s);
+    const b=tab(storage(s));b.click('continueSolo');assert(b.peek().game);b.click('use');
+    assert.equal(b.peek().panel,'');assert(!b.peek().game.mystery.mirrorRead);
+    assert.equal(b.peek().game.mystery.mirrorKnockAt,null);
+  }
+});
 test('fast swipes and the keyboard sleeve finish the same mirror without moving the player',()=>{
   for(const input of ['key','drag','button']){
     const s=RULES.create('solo',1000);

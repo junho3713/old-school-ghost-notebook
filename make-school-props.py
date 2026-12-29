@@ -32,6 +32,7 @@ from make_pane_hand import PANE, pane_hand
 from make_chalk import CHALK, chalk
 from make_trace_board import TRACE, trace_board
 from make_vermilion import INK, vermilion
+from make_mirror_fingers import MIRROR_FINGERS, mirror_fingers
 from make_ritual_tools import TOOLS, ritual_tools
 from make_indoor_shoes import indoor_shoes
 from make_lockup import lockup
@@ -63,6 +64,7 @@ ASSETS += REGISTER_TOOLS
 ASSETS += YARD
 ASSETS += TRACE
 ASSETS += INK
+ASSETS += MIRROR_FINGERS
 MATERIALS = {
     "Ebonised pearwood": ("302d2c", 2), "Polished lid": ("423c37", 2),
     "Walnut edge": ("705443", 2), "Burr walnut": ("866148", 2),
@@ -703,6 +705,11 @@ if "--append-evidence" in sys.argv or any(flag in sys.argv for flag in ("--appen
         finish(names)
     bpy.context.preferences.filepaths.save_version=0
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'school-props.blend'),compress=True)
+elif "--fit-mirror" in sys.argv:
+    mirror_fingers(globals())
+    finish(MIRROR_FINGERS)
+    bpy.context.preferences.filepaths.save_version=0
+    bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'school-props.blend'),compress=True)
 elif "--fit-ink" in sys.argv:
     vermilion(globals())
     finish(INK)
@@ -782,6 +789,7 @@ elif "--export-only" not in sys.argv:
     yard_lamp(globals())
     trace_board(globals())
     vermilion(globals())
+    mirror_fingers(globals())
     finish(name for name in ASSETS if name not in ("pianist", "mannequin"))
     for area in bpy.context.screen.areas:
         if area.type=='VIEW_3D':

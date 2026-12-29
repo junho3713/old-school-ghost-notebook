@@ -626,6 +626,7 @@
         s.items.cloth?'세 줄의 물자국 옆에 그려진 흰 천을 찾았다.':mystery().paneTrace(s));
     }
     if(c.mirrorRead)door.push('','거울에 맺힌 글씨　「03번 칸 · 문 아래」'+(c.deskRead?'':'　〈1-A 청소 당번〉'));
+    if(c.mirrorRead && c.glassReplies)door.push('유리 안쪽의 손이 세 번 두드렸다. 잠시 뒤 작은 손자국 두 개가 답했다.');
     if(c.clockRead || c.keyTaken){
       const past=s.bell && s.tickAt>=s.bell.endAt;
       const tag=mystery().keyRecord(s);
@@ -1031,9 +1032,12 @@
     if(s.phase!=='active' || !action || typeof action!=='string') return {notice:'',teleport:false};
     const key=context(s,id).target;
     const readingCard=key==='heartCabinet' && s.day===1 && s.mystery.cabinetOpen;
+    const firstGlass=action==='use' && key==='mirrorCode' && s.day===1 && !s.mystery.mirrorRead;
     const scrap=key==='sealLeft'||key==='sealRight';
     const firstPickup=(key==='stallKey'||key==='wetTrace'||scrap) && !mystery().recorded(s,key);
     const notice=interact(s,id,key,action,now);
+    if(firstGlass && s.mystery.mirrorRead && s.mystery.mirrorKnockAt===now)
+      return {notice,examined:'mirrorKnock',teleport:false};
     if(action==='use' && firstPickup && mystery().recorded(s,key))
       return {notice,examined:scrap && s.mystery.sealFit?'sealPair':key,teleport:false};
     if(action==='use' && readingCard && s.items.heart)return {notice,examined:'loanCard',teleport:false};

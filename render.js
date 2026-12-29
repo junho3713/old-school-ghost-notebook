@@ -388,6 +388,7 @@ function createSchoolRenderer(canvas) {
     uniform mediump vec3 study;
     uniform vec2 pendulumTurn;
     uniform vec2 wristTilt;
+    uniform mediump vec4 glassBeat;
     uniform mediump vec4 keyAction;
     uniform mediump vec4 basinShape, washMotion;
     uniform vec4 pianistPose,castPose;
@@ -420,7 +421,18 @@ function createSchoolRenderer(canvas) {
         material.x=23.;
       }
       // This mesh uses the otherwise unused emission slot for its Blender joint tags.
-      if(surface.y < -19.5){
+      if(surface.y < -95.5){
+        // Flex at the metacarpals. The middle finger hits first and the
+        // two outer fingers remain crooked. Keep the cuff under the silver.
+        float fingers=smoothstep(.118,.165,-pos.x);
+        float reach=1.-smoothstep(.016,.090,abs(pos.y+.018));
+        float raise=(1.-glassBeat.y)*(.18+.46*reach)+.075*(1.-reach);
+        mat2 curl=turnY(fingers*raise);
+        vec2 hinge=vec2(-.133,.046);
+        localPos.xz=hinge+curl*(pos.xz-hinge);
+        localNormal.xz=curl*norm.xz;
+        material.y=-96.;
+      }else if(surface.y < -19.5){
         float key=-surface.y-20.-${WORLD.keybed.first.toFixed(1)};
         bool ivory=surface.y> -89.;
         figurePoint.w=key;
@@ -590,6 +602,7 @@ function createSchoolRenderer(canvas) {
     uniform mediump vec4 basinShape,washMotion,stallPlanes[3];
     uniform vec2 mirrorState;
     uniform vec4 mirrorTouch; // shared five-bit mask, print age, local fingertip UV
+    uniform mediump vec4 glassBeat; // emerging wrist, tap and two answering palms
     uniform vec3 attendance;
     uniform vec3 departure; // beam strength, time in seconds, direction of the footsteps
     uniform vec4 registerCast;
@@ -738,6 +751,24 @@ function createSchoolRenderer(canvas) {
       float m=style.x;
       if(keyAction.z>.5){
         gl_FragColor=vec4(toneAndFog(keySurface()),1.);return;
+      }
+      if(style.y< -95.5){
+        // Cold light from the silver returns through the thin fingers. Keep
+        // the sleeve dark, without lighting any other part of the restroom.
+        vec3 n=normalize(normal),v=normalize(eye-world);
+        vec3 l=normalize(vec3(.52,.69,-.34));
+        float wrap=.35+.65*max(0.,dot(n,l));
+        float rim=pow(max(0.,1.-abs(dot(n,v))),2.);
+        float nail=1.-step(4.,m);
+        float glint=pow(max(0.,dot(n,normalize(l+v))),24.+24.*nail);
+        float grain=texture2D(tex,(vec2(.018)+fract(figurePoint.xy*19.)*.96)/4.).r;
+        float damp=.09+.18*nail+.08*grain;
+        float reach=smoothstep(-.040,.11,-figurePoint.x);
+        vec3 cold=mix(vec3(.42,.55,.57),vec3(.73,.81,.79),reach);
+        vec3 silver=tint*cold*(wrap*(.67+.19*grain)+.27*rim);
+        silver+=vec3(.78,.93,.95)*glint*damp*(.26+.74*reach);
+        silver*=smoothstep(.177,.206,world.x)*.42+.58;
+        gl_FragColor=vec4(toneAndFog(silver),1.);return;
       }
       if(m< -5.5 && m> -7.5){
         // A single transparent strip of 13 sole impressions. The heel lands
@@ -1071,6 +1102,26 @@ function createSchoolRenderer(canvas) {
           float stroke=texture2D(mirrorInk,uv*vec2(.5,1.)).a;
           vec3 rust=vec3(.81,.161,.105)*(.76+.29*torchOnGlass());
           reflected=mix(reflected,rust,stroke*(.17+.83*exposed)*clamp(1.29-.72*wet.x,.37,1.));
+        }
+        if(inkPane && (glassBeat.x>0. || glassBeat.z>0. || glassBeat.w>0.)){
+          // Coordinates run from the central metal strip outwards, above the
+          // inscription. Contact rings disappear with each lifted fingertip.
+          vec2 q=vec2(mirrorState.x<1.5?1.-at.x:at.x,at.y);
+          vec2 d=(q-vec2(.113,.207))*vec2(1.5,1.);
+          float shadow=1.-smoothstep(.02,.165,length(d*vec2(.68,1.)));
+          reflected*=1.-shadow*glassBeat.x*.64;
+          float h=mirrorState.x<1.5?.249:.17;
+          float ripple=length(vec2(1.56,1.)*(q-vec2(.200,h)));
+          float ring=1.-smoothstep(.002,.008,abs(ripple-.009-.052*(1.-glassBeat.y)));
+          reflected+=vec3(.12,.18,.16)*ring*glassBeat.y;
+          bool second=q.x>.53;
+          vec2 printUV=(q-vec2(second?.555:.328,second?.071:.053))/vec2(.174,.307);
+          if(second)printUV.x=1.-printUV.x;
+          printUV.x+=.13*(.5-printUV.y);
+          if(min(printUV.x,printUV.y)>0. && max(printUV.x,printUV.y)<1.){
+            float trace=texture2D(mirrorInk,vec2(.25,.625)*printUV+vec2(0.,.3125)).r;
+            reflected=mix(reflected,vec3(.678,.76,.715),min(1.,1.2*trace)*(second?glassBeat.w:glassBeat.z));
+          }
         }
         if(inkPane && mirrorTouch.y>=0.){
           float age=mirrorTouch.y;
@@ -1779,6 +1830,7 @@ function createSchoolRenderer(canvas) {
   uniforms.keyAction=gl.getUniformLocation(program,'keyAction');
   uniforms.keyGlint=gl.getUniformLocation(program,'keyGlint');
   uniforms.mirrorTouch=gl.getUniformLocation(program,'mirrorTouch');
+  uniforms.glassBeat=gl.getUniformLocation(program,'glassBeat');
   uniforms.rollInk=gl.getUniformLocation(program,'rollInk');
   uniforms.dutyGlass=gl.getUniformLocation(program,'dutyGlass');
   uniforms.spareTorch=gl.getUniformLocation(program,'spareTorch');
@@ -2422,7 +2474,7 @@ function createSchoolRenderer(canvas) {
           mat===STEEL && p[0]>-.044 && p[0]<.01 && p[1]-offset[1]>.215 && p[1]-offset[1]<.262 && p[2]>.05);
         const grip=name==='rescuer' && p[0]>.09 && p[1]>1.282 && p[1]<1.43 && p[2]>.125 &&
           (hex==='#39756b'||hex==='#1e2325'||hex==='#b5c2c0'||hex==='#272929');
-        let joint=grip?-11:arm?-10:pilot?.78:0;
+        let joint=name==='mirrorFingers'?-96:grip?-11:arm?-10:pilot?.78:0;
         if(name==='yardLamp' && hex==='#eae2bf')joint=3;
         if(name==='grand'){
           if(hex==='#e6ddc5')joint=-20-Math.round(p[0]/WORLD.keybed.step+25.5);
@@ -4621,6 +4673,21 @@ function createSchoolRenderer(canvas) {
     const age=visible&&game.washroom.printAt!=null?(clock-game.washroom.printAt)*.001:-1;
     if(visible)prepareCondensation();
     gl.uniform4f(uniforms.mirrorTouch,mask,age<6?age:-1,camera.swipeX??-2,camera.swipeY??-2);
+    const beat=visible && MYSTERY.mirrorBeat(game,clock);
+    if(!beat){gl.uniform4f(uniforms.glassBeat,0,0,0,0);return;}
+    gl.uniform4f(uniforms.glassBeat,beat.hand,beat.strike,beat.left,beat.right);
+    if(beat.hand<=0)return;
+    if(!actors.mirrorFingers){
+      const hand=meshBuilder();hand.asset('mirrorFingers',[1.27,1.25,1.17]);
+      actors.mirrorFingers=hand.finish();
+    }
+    // This is a solid mesh. Sink the wrist behind the pane and let the glass
+    // depth-test the retreat. Rotate, rather than reversing triangle winding.
+    const side=pane===1?1:-1,glass=WORLD.washroom.mirror;
+    const rise=1-beat.hand;
+    const roll=(side===1?0:Math.PI)+.054*beat.strike+.245*rise-.029*Math.sin(beat.age*.004)*(1-beat.strike);
+    bind(actors.mirrorFingers,glass.x-.003-.148*rise,2.010-.083*rise,
+      glass.z+side*.004,Math.PI/2,roll);
   }
   function prepareCondensation(){
     if(!printed){

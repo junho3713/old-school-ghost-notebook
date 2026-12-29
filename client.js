@@ -149,6 +149,7 @@
     }
     return room.name+(on?'에 불이 들어왔다.':'의 불이 꺼졌다.');
   }
+  let glassBeatKey='';
   function washroomSound(t) {
     const inside=camera.floor===1 && WORLD.roomAt(1,camera.x,camera.z)?.id==='restroom';
     if(sound)washroomTrack?.update(game.washroom,session?game.tickAt:soloClock,camera,inside);
@@ -162,6 +163,19 @@
       nextDrip=t+3900+Math.random()*2600;
     }
     const mystery=game.mystery||{},clock=gameTime(t);
+    const beat=MYSTERY.mirrorBeat(game,clock);
+    const stamp=beat?mystery.mirrorKnockAt+':'+beat.knocks+':'+beat.replies:'';
+    if(heardWash && beat && glassBeatKey && stamp!==glassBeatKey && sound && !netFail){
+      const range=Math.hypot(camera.x-.18,camera.z-3.76);
+      const gain=.105/(1+range*.62);
+      const hit=beat.replies?2350+WORLD.washroom.replyDelay-WORLD.washroom.replyLead[beat.replies-1]:
+        beat.knocks?950+(beat.knocks-1)*700:-1000;
+      if(beat.age-hit>=0 && beat.age-hit<220){
+        if(beat.replies)tone(beat.replies===1?109:93,gain*1.5,.14,0,'triangle');
+        else{tone(217,gain,.082,0,'triangle');tone(1172,gain*.35,.095,.005);}
+      }
+    }
+    glassBeatKey=stamp;
     const knock=game.washKnockAt||0,scare=mystery.scareAt||0,answer=mystery.answerAt||0,due=mystery.responseAt||0;
     const spot=WORLD.spots.washKnock,range=Math.hypot(camera.x-spot.targetX,camera.z-spot.targetZ);
     const level=.14/(1+range*.28),fresh=at=>at>0 && clock-at>=0 && clock-at<650;
@@ -742,13 +756,13 @@
     }
     command(own().trapped?'knock':'use');
   }
-  function openGlass(){
+  function openGlass(demo=false){
     const pane=WORLD.washroom.mirror;
     const hit=camera.z+(pane.x-camera.x)/Math.tan(camera.yaw);
-    wiping={z:pane.z+(hit>pane.z?.5:-.5)*pane.half,pending:0,start:null};
+    wiping={z:pane.z+(hit>pane.z?.5:-.5)*pane.half,pending:0,start:null,demo};
     clearTimeout(toastTimer);$('toast').textContent='';
     modal('glass','김 서린 거울',
-      '<span id="glassLine" aria-live="polite"></span><button id="sweepGlass" data-do="sweepGlass"></button>','glassVisit');
+      '<span id="glassLine" aria-live="polite"></span><button id="sweepGlass" data-do="sweepGlass"></button>',demo?'glassVisit glassKnock':'glassVisit');
     refreshGlass();
   }
   function refreshGlass(action=''){
@@ -759,6 +773,17 @@
       return;
     }
     const m=game.mystery,found=m.mirrorNote;
+    if(wiping.demo){
+      const beat=MYSTERY.mirrorBeat(game,session?game.tickAt:soloClock);
+      const line=!beat?(m.deskRead?'서윤이의 쪽지와 같은 박자다. 불빛을 남기지 말고 대답을 기다리자.':'김이 걷힌 자리에 「1-A 청소 당번」이라고 적혀 있다.'):
+        beat.replies===2?'두 번째 손자국. 대답이 끝나도 손은 움직이지 않는다.':
+        beat.replies===1?'똑. 유리 안쪽에서 작은 손자국이 답했다.':
+        ['거울 틈을 잡은 손. 내 손은 아직 아래에 있다.','똑.','똑, 똑.','똑, 똑, 똑. 손가락이 멎었다.'][beat.knocks];
+      setText($('modalTitle'),'03번 칸 · 문 아래');
+      setText($('glassLine'),line);
+      setText($('sweepGlass'),'물러서기　E');
+      return;
+    }
     const line=found?(m.chalkNotes.length?'세 음이 모였다. 피아노 앞에서 수첩을 펼치자.':'글씨 옆에 작은 칠판이 그려져 있다. 앞의 두 음은 거기에 있을까?'):
       game.washroom.cleared?'아직 흐린 곳이 있다. 남은 자국도 닦아 보자.':'붉은 자국을 따라 유리를 좌우로 문지르세요.';
     setText($('modalTitle'),found?'셋째 음 「'+found+'」을 기록했다':'김 서린 거울');
@@ -773,7 +798,7 @@
       eyeHeight:(pane.high+pane.low)/2-.085,swipeX:wiping.u,swipeY:wiping.v};
   }
   function wipeAt(u,v){
-    if(!wiping||game.mystery.mirrorNote)return;
+    if(!wiping||wiping.demo||game.mystery.mirrorNote)return;
     wiping.u=u;wiping.v=v;
     if(u<.045||u>.955||v<.26||v>.74){wiping.last=null;return;}
     const next=Math.max(0,Math.min(4,Math.floor((u-.10)/.16)));
@@ -797,7 +822,7 @@
   }
   function sweepGlass(){
     if(!wiping)return;
-    if(game.mystery.mirrorNote){closePanel();return;}
+    if(wiping.demo || game.mystery.mirrorNote){closePanel();return;}
     if(wiping.start!=null)return;
     drag=null;endStroke();wiping.start=performance.now();wipeAt(.16,.5);
   }
@@ -1270,6 +1295,11 @@
       cropX,cropY,tagElapsed:ms};
   }
   function inspect(result,newSurname=false){
+    if(result.examined==='mirrorKnock'){
+      if(MYSTERY.mirrorBeat(game) && MYSTERY.mirrorVisible(game,pose()))openGlass(true);
+      else toast(result.notice);
+      return;
+    }
     if(['sealLeft','sealRight','sealPair'].includes(result.examined)){
       const item=MYSTERY.sealRecord(game);
       if(item)showStudy(item,true);
@@ -1921,7 +1951,7 @@
   }
   document.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas&&isPlaying())look(e.movementX,e.movementY,.0023);});
   $('overlay').onpointerdown=e=>{
-    if(wiping && !drag && e.target===$('overlay') && e.button===0){
+    if(wiping && !wiping.demo && !drag && e.target===$('overlay') && e.button===0){
       e.preventDefault();endStroke();drag={id:e.pointerId};touchGlass(e);return;
     }
     if(!study||panel!=='inspect'||drag||e.target!==$('overlay')||e.button!==0)return;

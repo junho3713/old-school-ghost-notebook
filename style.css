@@ -256,6 +256,8 @@ body:has(#overlay:not([hidden]) .glassVisit) :is(header,#hud){visibility:hidden}
 .glassVisit .dialogBody{display:flex;align-items:center;gap:12px;justify-content:space-between}
 #glassLine{color:#c8d6cc;font-size:.91rem;line-height:1.58;word-break:keep-all}
 #sweepGlass{flex:none;padding:.68rem .9rem;font-size:.88rem}
+#overlay:has(.glassKnock),#overlay:has(.glassKnock):active{cursor:auto}
+.glassKnock #glassLine{min-height:2.8em;display:flex;align-items:center}
 @media(max-width:480px),(max-height:490px){
   #overlay:has(.glassVisit){padding:2vh 3vw}
   #dialog.glassVisit{padding:6px 13px 10px}

@@ -11,7 +11,7 @@ test('Blender prop exports keep smooth shading, occlusion and deliberate hard ed
   const curved=new Set(['pupilDesk','dutyPC','dutyChair','phoneLamp','beamScale','janitor','linkLock','medChest',
     'chair','stockBottle','apothecary','flask','microscope','firstAid','pianoSeat',
     'cabinetKey','specimenPin','paintDriver','pupilShoes','lockupDoor','rescuer','cardiacInsert','watchLamp',
-    'dispensaryDoor','specimenTray','paneHand','feltEraser','chalkStub','traceBoard','vermilionKit',
+    'dispensaryDoor','specimenTray','paneHand','feltEraser','chalkStub','traceBoard','vermilionKit','mirrorFingers',
     'testRack','bedRail','enamelTray','drawerPull','lockerPull','rolledDoor','paConsole','journal','gauze',
     'entryBench','hallClock','lockerCoat','wallFan','schoolCurtain','fireCabinet','deskGlobe']);
   for(const [name,blocks] of Object.entries(pack.models)){
@@ -118,7 +118,7 @@ function frameDigest(wide){
   const ctx=new Proxy({},{get:()=>()=>{}});
   const renderer=vm.runInNewContext([props,load('chalk-paths.js'),load('music-board.js'),load('trace-print.js'),load('seal-print.js'),load('mystery-art.js'),load('render.js'),
     'createSchoolRenderer({width:960,height:540,getContext:()=>gl});'].join('\n'),
-    {WORLD:require('../world.js'),atob,gl,performance:{now:()=>1500},
+    {WORLD:require('../world.js'),MYSTERY:require('../mystery.js'),drawCondensationPrint:()=>{},atob,gl,performance:{now:()=>1500},
      document:{createElement:()=>({getContext:()=>ctx})}});
   const game=require('../rules.js').create('solo',1000);
   game.mystery.ragSpot='ragRack';
@@ -195,6 +195,19 @@ function frameDigest(wide){
     assert.equal(offset[0],.08+gap);assert.equal(offset[2],z);
     assert.equal(spin[0],Math.cos(turn));assert.equal(spin[1],Math.sin(turn));
     joinBytes??=bytes;assert.equal(bytes,joinBytes,'moving, joining and flipping reuse both halves');
+  }
+  const glass=require('../rules.js').create('solo',1000);
+  glass.washroom.taps[0]=true;glass.book='p1';glass.bookDrop=null;
+  Object.assign(glass.mystery,{bookFound:true,mirrorRead:true,mirrorKnockAt:2000});
+  const glassView={floor:1,x:1.23,yaw:-Math.PI/2,pitch:.06,lamp:true};
+  let handBytes;
+  for(const [age,lamp,show] of [[0,true,false],[950,true,true],[1650,false,false],[2350,true,true],[4600,true,true],[5800,true,false],[7700,true,false]]){
+    for(const z of [3.1,4.62]){
+      counts=[];renderer.draw({...glassView,z,lamp},glass,[],'normal',2000+age);
+      assert.equal(counts.filter(n=>n===7936).length,Number(show),'one mesh only in the lit glass during the taps');
+      if(show)handBytes??=bytes;
+      if(handBytes)assert.equal(bytes,handBytes,'each tap must reuse the hand buffer');
+    }
   }
   const camera={floor:2,x:20.7,z:5.3,yaw:-2.65,pitch:-.14,lamp:false};
   const peer={floor:2,x:18.44,z:4.2,yaw:2.61,pitch:.16,lamp:true};
