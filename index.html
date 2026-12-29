@@ -3671,25 +3671,34 @@ const FIGURE_SURFACE_GLSL = `
 
 /* A single static mesh per floor, with separate reusable meshes for moving actors. */
 // Rays to an interior prop must pass a door or window on the corridor wall.
-// Keep every group whose projected horizontal span touches an opening.
+// Retain a safety margin around the frame. A doorway is treated as fully
+// open, including the sliding leaf's travel.
 function corridorOpenings(plan){
   const result=new Map();
   for(const room of plan.rooms){
     if(room.z1!==0)continue;
     const gaps=[...plan.doors,...plan.windows].filter(a=>a.room===room.id && a.axis==='x' && a.z===room.z2)
-      .map(a=>[a.x-a.width/2-.095,a.x+a.width/2+.095]);
+      .map(a=>[a.x-a.width/2-.095,a.x+a.width/2+.095,(a.sill??0)-.09,(a.head??Infinity)+.09]);
     if(gaps.length)result.set(room.id,{room,gaps,index:result.size});
   }
   return result;
 }
-function throughCorridor(camera,b,portal){
+function throughCorridor(camera,b,portal,eyeY){
   const {room,gaps}=portal,front=room.z2;
   if(camera.z<=front+.04 || b.z2>=front-.04 || b.z1<0 || b.x1<room.x1 || b.x2>room.x2)return true;
   const far=(camera.z-front)/(camera.z-b.z1),near=(camera.z-front)/(camera.z-b.z2);
   const left=b.x1-camera.x,right=b.x2-camera.x;
   const x1=camera.x+left*(left<0?near:far);
   const x2=camera.x+right*(right>0?near:far);
-  for(const gap of gaps)if(x1<=gap[1] && x2>=gap[0])return true;
+  let y1=-Infinity,y2=Infinity;
+  if(eyeY!==undefined&&b.y1!==undefined&&b.y2!==undefined){
+    const bottom=b.y1-eyeY,top=b.y2-eyeY;
+    y1=eyeY+bottom*(bottom<0?near:far);
+    y2=eyeY+top*(top>0?near:far);
+  }
+  for(const gap of gaps){
+    if(x1<=gap[1]&&x2>=gap[0]&&y2>=gap[2]&&y1<=gap[3])return true;
+  }
   return false;
 }
 // The partner can turn without a second scene pass. A circle of 256 horizontal
@@ -3825,9 +3834,16 @@ function createSchoolRenderer(canvas) {
     }
     return code;
   }
+  // The five standard vertex attributes plus two instance attributes fit
+  // within WebGL 1's minimum of eight. Leave the original path intact on
+  // devices without instancing, independently of 32-bit index support.
+  const ext=gl.getExtension('ANGLE_instanced_arrays');
+  const batches=typeof ext?.drawElementsInstancedANGLE==='function' &&
+    typeof ext.vertexAttribDivisorANGLE==='function'?ext:null;
   const vert = `
     attribute vec3 pos, norm, col;
     attribute vec2 uv, surface;
+    ${batches?'attribute vec4 placement, finishAndHeight;':''}
     uniform mediump vec3 eye;
     uniform vec3 offset;
     uniform vec4 basis;
@@ -3938,6 +3954,21 @@ function createSchoolRenderer(canvas) {
           localPos=vec3(0.,basinShape.z,-.0174)+basinShape.w*(pos+flight);
         }
       }
+      vec2 mapping=uv;
+      vec3 colour=col;
+      ${batches?`
+      if(spin.z< -1.5){
+        // Apply the placement before the storey offset. Project the grain
+        // in the same world axes as the static mesh builder.
+        mat2 turn=mat2(placement.x,-placement.y,placement.y,placement.x);
+        localPos.xz=turn*pos.xz+placement.zw;
+        localPos.y+=finishAndHeight.w;
+        localNormal.xz=turn*norm.xz;
+        bool topFace=abs(localNormal.y)>.7;
+        mapping=uv.y*vec2(topFace||abs(localNormal.z)>abs(localNormal.x)?localPos.x:localPos.z,
+                          topFace?localPos.z:localPos.y);
+        if(uv.x>.5)colour*=finishAndHeight.rgb;
+      }`:''}
       if(spin.w!=0.){
         mat2 roll=mat2(spin.z,spin.w,-spin.w,spin.z);
         localPos.xy=roll*localPos.xy;
@@ -3950,7 +3981,7 @@ function createSchoolRenderer(canvas) {
       depth=ahead*basis.z+delta.y*basis.w;
       gl_Position=vec4((delta.z*basis.x-delta.x*basis.y)*scale.x,
         (delta.y*basis.z-ahead*basis.w)*scale.y,1.0004*depth-.085,depth);
-      world=p; normal=n; tint=col; coords=uv; style=material;
+      world=p; normal=n; tint=colour; coords=mapping; style=material;
       if(surface.y< -19.5 && abs(figurePoint.w-keyAction.x)<.25 && keyAction.z<.5)
         tint*=vec3(1.,1.-keyAction.y*9.,1.-keyAction.y*17.);
     }`;
@@ -4831,6 +4862,7 @@ function createSchoolRenderer(canvas) {
   for(const key of ['eye','offset','basis','scale','spin','tex','labels','lamp','direction','power[0]','basinShape','washMotion','stallPlanes[0]','mirrorInk','mirrorState','attendance','pianistPose','pianistLook','eyeCentres[0]']) uniforms[key]=gl.getUniformLocation(program,key);
   if(SCHOOL_PROPS.eyeCentres?.length===6)gl.uniform3fv(uniforms['eyeCentres[0]'],SCHOOL_PROPS.eyeCentres);
   const attributes=['pos','norm','col','uv','surface'].map(name=>gl.getAttribLocation(program,name));
+  const placementAttrs=batches?['placement','finishAndHeight'].map(name=>gl.getAttribLocation(program,name)):[];
   attributes.forEach(index=>gl.enableVertexAttribArray(index));
   function artboard(w,h){const c=document.createElement('canvas'); c.width=w;c.height=h;return c;}
   function upload(canvas,unit,mips) {
@@ -5293,20 +5325,63 @@ function createSchoolRenderer(canvas) {
     if(written)end();
     return {parts};
   }
-  function meshBuilder(sectioned=false,cellScale=1){
+  const reusable=new Set(['pupilDesk','chair','schoolCurtain','heaterFin','wallFan']);
+  const templates=new Map();
+  function addPlacement(groups,name,scale,angle,dye,co,si,x,y,z,portal){
+    const key=[name,...scale,angle].join('/');
+    let model=templates.get(key);
+    if(!model){
+      const builder=meshBuilder(false,1,null,true);
+      builder.asset(name,scale,[0,0,0],{'#a07349':'#ffffff'},angle);
+      model=builder.finish();
+      templates.set(key,model);
+    }
+    let group=groups.get(model);
+    if(!group){group={model,boxes:[],rows:[]};groups.set(model,group);}
+    group.rows.push(co,si,x,z,...rgb(dye||'#a07349'),y);
+    // Keep per-object bounds. Rotating one shared local AABB gives a
+    // conservative box, including overturned and stacked classroom sets.
+    const b=model.sections[0],cx=(b.x1+b.x2)*.5,cz=(b.z1+b.z2)*.5;
+    const dx=(b.x2-b.x1)*.5,dz=(b.z2-b.z1)*.5;
+    const mx=x+co*cx+si*cz,mz=z-si*cx+co*cz;
+    const rx=Math.abs(co)*dx+Math.abs(si)*dz,rz=Math.abs(si)*dx+Math.abs(co)*dz;
+    const previous=group.boxes[group.boxes.length-1];
+    // Adjacent fins belong to one radiator. Check a single conservative
+    // bound for the bank while retaining all of its instance transforms.
+    if(name==='heaterFin'&&previous&&mx>=previous.x1-.16&&mx<=previous.x2+.16&&
+       mz>=previous.z1-.16&&mz<=previous.z2+.16&&previous.y1===y+b.y1){
+      previous.x1=Math.min(previous.x1,mx-rx);previous.x2=Math.max(previous.x2,mx+rx);
+      previous.z1=Math.min(previous.z1,mz-rz);previous.z2=Math.max(previous.z2,mz+rz);
+      previous.count++;return;
+    }
+    group.boxes.push({x1:mx-rx,x2:mx+rx,y1:y+b.y1,y2:y+b.y2,z1:mz-rz,z2:mz+rz,portal,count:1});
+  }
+  function uploadPlacements(groups){
+    if(!groups)return null;
+    const list=[...groups.values()];
+    const data=new Float32Array(list.reduce((n,g)=>n+g.rows.length,0));
+    let base=0;
+    for(const group of list){
+      group.start=base;data.set(group.rows,base);base+=group.rows.length;group.rows=null;
+    }
+    const buffer=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+    return {buffer,list};
+  }
+  function meshBuilder(sectioned=false,cellScale=1,groups=null,template=false){
     const cells=new Map(),data=[];
     let portal;
     function interior(openings){portal=openings;}
     let vertices=new Float32Array((sectioned?16384:128)*13),used=0;
     let originX=0,originZ=0,co=1,si=0;
     function set(x=0,z=0,yaw=0){originX=x;originZ=z;co=Math.cos(yaw);si=Math.sin(yaw);}
-    function corner(p,normal,tint,mat,emit,uv,shade=1){
+    function corner(p,normal,tint,mat,emit,uv,shade=1,wood=false){
       const nx=normal[0]*co+normal[2]*si,nz=-normal[0]*si+normal[2]*co,ny=normal[1];
       const px=p[0]*co+p[2]*si+originX,py=p[1],pz=-p[0]*si+p[2]*co+originZ;
       const horizontal=Math.abs(ny)>.7;
       const density=mat===BOARDS?.52:mat===TILE?2.06:mat===GLAZED_TILE?1/.79:mat===OCTAGON_TILE?1/.56:.75;
-      const u=uv?uv[0]:(horizontal||Math.abs(nz)>Math.abs(nx)?px:pz)*density;
-      const v=uv?uv[1]:(horizontal?pz:py)*density;
+      const u=template?(wood?1:0):uv?uv[0]:(horizontal||Math.abs(nz)>Math.abs(nx)?px:pz)*density;
+      const v=template?density:uv?uv[1]:(horizontal?pz:py)*density;
       const id=used++,i=id*13;
       if(i===vertices.length){
         const grown=new Float32Array(vertices.length*2);
@@ -5338,6 +5413,11 @@ function createSchoolRenderer(canvas) {
       submit(base,base+1,base+2,points.length===4?base+3:undefined);
     }
     function asset(name,scale=[1,1,1],offset=[0,0,0],overrides=null,pitch=0,shaftDown=false){
+      if(groups && reusable.has(name) && !shaftDown && (!overrides||Object.keys(overrides).every(k=>k==='#a07349'))){
+        addPlacement(groups,name,scale,pitch,overrides?.['#a07349'],co,si,
+          originX+co*offset[0]+si*offset[2],offset[1],originZ-si*offset[0]+co*offset[2],portal);
+        return;
+      }
       const sp=Math.sin(pitch),cp=Math.cos(pitch);
       const [pos,tri,detail]=assetBuffersFor(name);
       const {sources,corners}=layoutFor(name,tri),tints=[],base=used;
@@ -5375,7 +5455,7 @@ function createSchoolRenderer(canvas) {
           if(hex==='#e6ddc5')joint=-20-Math.round(p[0]/WORLD.keybed.step+25.5);
           if(hex==='#2d2c2a')joint=-90;
         }
-        corner(p,normal,tint,mat,joint,null,.17+.83*ao);
+        corner(p,normal,tint,mat,joint,null,.17+.83*ao,hex==='#a07349');
       }
       // Split the atlas seam per triangle and share the longitude at each pole.
       // The engraved brass ring and stand keep their ordinary Blender materials.
@@ -5492,14 +5572,14 @@ function createSchoolRenderer(canvas) {
       for(const block of blocks){
         indices.set(block,start);
         let x1=Infinity,y1=Infinity,z1=Infinity,x2=-Infinity,y2=-Infinity,z2=-Infinity;
-        if(sectioned)for(let i=0;i<block.length;i++){
+        if(sectioned||template)for(let i=0;i<block.length;i++){
           const j=block[i]*13;
           const x=vertices[j],y=vertices[j+1],z=vertices[j+2];
           if(x<x1)x1=x;if(x>x2)x2=x;
           if(y<y1)y1=y;if(y>y2)y2=y;
           if(z<z1)z1=z;if(z>z2)z2=z;
         }
-        if(sectioned)sections.push({start,count:block.length,x1,x2,y1,y2,z1,z2,portal:block.portal});
+        if(sectioned||template)sections.push({start,count:block.length,x1,x2,y1,y2,z1,z2,portal:block.portal});
         start+=block.length;
       }
       const mesh=!wideIndices && used>65535?shortGeometry(vertices,used,indices,sections):
@@ -6533,7 +6613,8 @@ function createSchoolRenderer(canvas) {
   function buildFloor(plan,floor){
     // Smaller floor cells let the existing frustum tests skip the furniture
     // behind a wall without splitting every prop into its own draw call.
-    const m=meshBuilder(true,.5),g=meshBuilder(),{box:B,set:S,label:L,face:F}=m;
+    const groups=batches?new Map():null;
+    const m=meshBuilder(true,.5,groups),g=meshBuilder(),{box:B,set:S,label:L,face:F}=m;
     const washroom=plan.rooms.find(r=>r.id==='restroom');
     function glazing(x,y,z,w,h,color){
       g.face([[x-w/2,y-h/2,z],[x+w/2,y-h/2,z],[x+w/2,y+h/2,z],[x-w/2,y+h/2,z]],[0,0,1],color,12);
@@ -6570,7 +6651,9 @@ function createSchoolRenderer(canvas) {
     for(const r of plan.rooms){
       if(!['class1a','class1b','class2a'].includes(r.id))continue;
       S(r.x2-.071,5.95,-Math.PI/2);
+      if(groups)m.interior(portals[floor].get(r.id));
       m.asset('wallFan',[1,1,1],[0,2.55,0]);
+      if(groups)m.interior(null);
     }
     // Subtract each actual window aperture from every overlapping wall band.
     // Terminate inside the slab. A first-floor wall cap at exactly 3.4 m
@@ -6704,7 +6787,9 @@ function createSchoolRenderer(canvas) {
           B(x,2.77,.09,.059,.104,.038,metal,STEEL);
           m.beam([x,2.77,.09],[x,2.77,.253],.015,metal,STEEL,6);
           B(s*rail,2.77,.253,.024,.045,.045,'#918b6c',STEEL);
+          if(groups)m.interior(portals[floor].get(win.room));
           m.asset('schoolCurtain',[-s,1,1],[s*(w/2+.08),2.77,.253]);
+          if(groups)m.interior(null);
         }
       }else if(!inside && !win.clerestory && !yard){
         B(0,head+.091,.225,w+.445,.038,.045,'#5e635a',STEEL);
@@ -6821,7 +6906,7 @@ function createSchoolRenderer(canvas) {
         for(const x of [-.409,.409])glazing(x,1.409,.318,.726,1.445,'#98ad9e');
       }
     }
-    return {opaque:m.finish(),glass:g.finish()};
+    return {opaque:m.finish(),glass:g.finish(),placements:uploadPlacements(groups)};
   }
   function buildStairs(){
     const m=meshBuilder(true),{box:B,beam,face:F}=m;
@@ -7111,6 +7196,7 @@ function createSchoolRenderer(canvas) {
     return m.finish();
   }
   const plans={1:buildFloor(WORLD.floors[1],1),2:buildFloor(WORLD.floors[2],2)};
+  templates.clear();
   const entry=WORLD.washEntry;
   const entryLeaves=entry.panels.map((_,index)=>{
     const m=meshBuilder(),B=m.box,w=entry.width;
@@ -7496,7 +7582,7 @@ function createSchoolRenderer(canvas) {
     gl.uniform3f(uniforms.pianistLook,irisYaw,irisPitch,neckRoll);
     if(visible)bind(actors.shadow,ghost.x,rise,ghost.z,bodyYaw);
   }
-  let viewPlanes=[],viewRoom=null,viewEye;
+  let viewPlanes=[],viewRoom=null,viewEye,viewHeight=0;
   // Solid partitions run from the outside wall to the corridor.
   // Keep every box straddling a wall or reaching a corridor opening.
   function behindPartition(x1,x2,z2){
@@ -7504,7 +7590,7 @@ function createSchoolRenderer(canvas) {
   }
   function inView(b,floorY=0){
     if(behindPartition(b.x1,b.x2,b.z2))return false;
-    if(b.portal && !throughCorridor(viewEye,b,b.portal))return false;
+    if(b.portal && !throughCorridor(viewEye,b,b.portal,viewHeight-floorY))return false;
     for(const [i,j,k,d] of viewPlanes){
       if(i*(i>0?b.x2:b.x1)+j*(floorY+(j>0?b.y2:b.y1))+k*(k>0?b.z2:b.z1)<d-.04)return false;
     }
@@ -7525,11 +7611,7 @@ function createSchoolRenderer(canvas) {
     }
     if(count)flush();
   }
-  function bind(mesh,x=0,y=0,z=0,yaw=0,roll=0){
-    if(mesh.parts){
-      for(const part of mesh.parts)bind(part,x,y,z,yaw,roll);
-      return;
-    }
+  function useVertices(mesh){
     if(mesh.buffer!==lastBuffer){
       gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);lastBuffer=mesh.buffer;
       let offset=0;
@@ -7538,6 +7620,51 @@ function createSchoolRenderer(canvas) {
         gl.vertexAttribPointer(attributes[i],n,gl.FLOAT,false,52,offset*4);offset+=n;
       }
     }
+  }
+  function drawPlacements(floor){
+    const placements=plans[floor].placements;
+    if(!placements)return;
+    const y=(floor-1)*rise;
+    gl.uniform3f(uniforms.offset,0,y,0);
+    gl.uniform4f(uniforms.spin,1,0,-2,0);
+    for(const attr of placementAttrs){
+      gl.enableVertexAttribArray(attr);
+      batches.vertexAttribDivisorANGLE(attr,1);
+    }
+    for(const {boxes,model,start} of placements.list){
+      let bound=false,first=-1,cursor=0;
+      for(let i=0;i<=boxes.length;i++){
+        const box=boxes[i],end=cursor;
+        if(box)cursor+=box.count;
+        if(box&&inView(box,y)){
+          if(first<0)first=end;
+          continue;
+        }
+        if(first<0)continue;
+        if(!bound){
+          useVertices(model);
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,model.elements);
+          gl.bindBuffer(gl.ARRAY_BUFFER,placements.buffer);
+          bound=true;
+        }
+        // Point at a contiguous visible run. No buffer updates when walking.
+        const byte=(start+8*first)*4;
+        gl.vertexAttribPointer(placementAttrs[0],4,gl.FLOAT,false,32,byte);
+        gl.vertexAttribPointer(placementAttrs[1],4,gl.FLOAT,false,32,byte+16);
+        batches.drawElementsInstancedANGLE(gl.TRIANGLES,model.count,model.bytes===4?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT,0,end-first);
+        first=-1;
+      }
+    }
+    for(const attr of placementAttrs){
+      batches.vertexAttribDivisorANGLE(attr,0);gl.disableVertexAttribArray(attr);
+    }
+  }
+  function bind(mesh,x=0,y=0,z=0,yaw=0,roll=0){
+    if(mesh.parts){
+      for(const part of mesh.parts)bind(part,x,y,z,yaw,roll);
+      return;
+    }
+    useVertices(mesh);
     gl.uniform3f(uniforms.offset,x,y,z);
     gl.uniform4f(uniforms.spin,Math.cos(yaw),Math.sin(yaw),roll?Math.cos(roll):1,roll?Math.sin(roll):0);
     if(mesh.sections?.length)drawSections(mesh,y);
@@ -7552,6 +7679,7 @@ function createSchoolRenderer(canvas) {
     viewEye=camera;
     const {x,z,yaw,pitch=0,floor=1}=camera;
     const floorBase=(floor-1)*rise, feet=floorBase+WORLD.relativeHeight(floor,x,z),y=feet+(camera.eyeHeight||1.59);
+    viewHeight=y;
     const cp=Math.cos(pitch),sp=Math.sin(pitch),sy=Math.sin(yaw),cy=Math.cos(yaw);
     const width=Math.round(canvas.width*(camera.cropX||1)),height=Math.round(canvas.height*(camera.cropY||1));
     if(!width||!height||!plans[floor])return;
@@ -7628,8 +7756,8 @@ function createSchoolRenderer(canvas) {
       gl.uniform2f(uniforms.pendulumTurn,Math.sin(angle),1-Math.cos(angle));
     }
     if(viewWashroom)drawThirdStall(game,clock);
-    if(nearStairs)bind(plans[other].opaque,0,(other-1)*rise);
-    bind(plans[floor].opaque,0,floorBase);bind(stairsMesh);
+    if(nearStairs){bind(plans[other].opaque,0,(other-1)*rise);drawPlacements(other);}
+    bind(plans[floor].opaque,0,floorBase);drawPlacements(floor);bind(stairsMesh);
     if(floor===1||nearStairs){
       if(!(game?.science?.sealed&&game?.music?.sealed)&&inView(exitBounds))
         bind(lockMesh,gate.x,0,gate.z,gate.yaw);
