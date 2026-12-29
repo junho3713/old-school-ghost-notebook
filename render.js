@@ -278,6 +278,7 @@ function createSchoolRenderer(canvas) {
     uniform sampler2D tex, labels, mirrorInk, contactMap, complexionTexture, knitTexture, hairTexture, foyerInk;
     uniform mediump vec3 eye, direction;
     uniform mediump vec3 study; // cosine, sine, object type (0 during play)
+    uniform mediump vec2 traceTime;
     uniform float lamp;
     uniform vec4 power[${powerSlots}];
     uniform mediump vec4 basinShape,washMotion,stallPlanes[3];
@@ -303,6 +304,42 @@ function createSchoolRenderer(canvas) {
     }
     void main(){
       float m=style.x;
+      if(m< -5.5){
+        // A single transparent strip of 13 sole impressions. The heel lands
+        // before the toes. Missing rubber leaves an untouched strip of tile.
+        float age=traceTime.x-style.y;
+        if(age<0. || (style.y<11.5 && age>6.))discard;
+        vec2 mm=coords;
+        float right=1.-mod(floor(style.y+.5),2.);
+        float t=mm.y/137.;
+        if(abs(t)>1.)discard;
+        float waist=exp(-pow(abs((t+.16)/.31),2.));
+        float center=(right*2.-1.)*(4.*waist-6.*max(0.,t)*max(0.,t));
+        float span=pow(max(0.,1.-t*t),.36)*(49.+8.*t+9.*t*t-5.*waist);
+        float row=floor(mm.y/17.+.5);
+        float groove=abs(mm.y-17.*row);
+        float edge=abs(mm.x-center)-span;
+        vec3 pore=texture2D(tex,(vec2(1.018,3.018)+fract(world.xz*3.8)*.964)/4.).rgb;
+        float grit=(pore.g-.5)*6.;
+        float wet=(1.-smoothstep(-5.,0.,edge+grit))*(1.-smoothstep(5.,7.8,groove+.2*grit));
+        if(abs(row)>7. || (right>.5 && abs(row+6.)<.5))wet=0.;
+        float lip=(1.-smoothstep(.2,2.3,abs(edge+2.+grit)))*.62;
+        float bead=max(0.,1.-length(mm-vec2(-55.,59.))/5.);
+        bead+=max(0.,1.-length(mm-vec2(53.,-67.))/4.);
+        if(m< -6.5){
+          // The tracing includes only the contact surface, not stray droplets.
+          lip=0.;bead=0.;wet*=1.-smoothstep(-6.,-4.,edge);
+        }
+        float arrive=smoothstep(0.,.13,age-(t+1.)*.09);
+        float fade=style.y>11.5?1.:1.-smoothstep(3.,6.,age);
+        float alpha=clamp(wet*.95+lip+bead,0.,1.)*arrive*fade*traceTime.y;
+        if(alpha<.012)discard;
+        float glint=.44*lip+.14*bead+.15*(1.-smoothstep(.0,.7,age));
+        float cone=lamp*smoothstep(.91,.98,dot(normalize(world-eye),direction));
+        vec3 water=mix(vec3(.16,.32,.36),vec3(.030,.066,.061),cone);
+        if(m< -6.5)water=vec3(.29,.78,.72);
+        gl_FragColor=vec4(water+vec3(.58,.88,.92)*(glint+.13*pore.r),alpha);return;
+      }
       vec4 fixture=roomLamp(world+.025*normal);
       if(m>21.5 && m<29.5){
         vec3 ray=world-eye;
@@ -635,10 +672,20 @@ function createSchoolRenderer(canvas) {
         float edge=pow(1.-clamp(dot(N,V),0.,1.),3.);
         vec3 shade=base*(vec3(.44,.47,.51)+vec3(.83,.76,.65)*diffuse);
         shade+=vec3(.99,.87,.68)*polish*gloss+vec3(.41,.59,.66)*edge*polish;
+        if(study.z>5.5 && m>0.){
+          vec3 local=vec3(dot(world.xz,vec2(study.x,-study.y)),world.y,dot(world.xz,study.yx));
+          vec2 wetUV=vec2(local.x+.25*local.y,local.z+.9*local.y);
+          float dirt=texture2D(tex,(vec2(1.018,3.018)+fract(wetUV*7.)*.964)/4.).b;
+          float damp=smoothstep(.39,.73,dirt);
+          shade*=.965-.24*damp;
+          float catchlight=pow(max(0.,dot(N,normalize(V+vec3(.51,.8,-.12)))),22.);
+          shade+=vec3(.24,.42,.47)*catchlight*damp;
+        }
         if(world.y<-.001){
           vec2 q=world.xz-vec2(.009,-.007);
           q=vec2(dot(q,vec2(study.x,-study.y)),dot(q,study.yx));
           vec2 span=study.z>3.5?vec2(study.z>4.5?.157:.077,.181):vec2(study.z<1.5?.155:.121,.014);
+          if(study.z>5.5){q.x=abs(q.x)-.062;span=vec2(.044,.129);}
           if(study.z>2.5 && study.z<3.5)span.y+=.015*(1.-smoothstep(-.01,.035,q.x));
           if(study.z<1.5)q.x+=.025;
           vec2 gap=max(abs(q)-span,0.);
@@ -815,6 +862,7 @@ function createSchoolRenderer(canvas) {
   const uniforms={};
   uniforms.pendulumTurn=gl.getUniformLocation(program,'pendulumTurn');
   uniforms.study=gl.getUniformLocation(program,'study');
+  uniforms.traceTime=gl.getUniformLocation(program,'traceTime');
   for(const key of ['eye','offset','basis','scale','spin','tex','labels','lamp','direction','power[0]','basinShape','washMotion','stallPlanes[0]','mirrorInk','mirrorState','attendance','pianistPose','pianistLook','eyeCentres[0]']) uniforms[key]=gl.getUniformLocation(program,key);
   if(SCHOOL_PROPS.eyeCentres?.length===6)gl.uniform3fv(uniforms['eyeCentres[0]'],SCHOOL_PROPS.eyeCentres);
   const attributes=['pos','norm','col','uv','surface'].map(name=>gl.getAttribLocation(program,name));
@@ -2060,7 +2108,7 @@ function createSchoolRenderer(canvas) {
               {'#34485d':idx%3?'#33475a':'#8f3d35','#dfd7bb':idx%2?'#d4ceb7':'#bbb692'});
           }
           B(x,y-.034,d*.5+.006,.099,.051,.014,'#a89260',STEEL);
-          m.front('number'+j,x,y-.034,d*.5+.015,.085,.039);
+          m.front('number'+idx,x,y-.034,d*.5+.015,.085,.039);
         }
         B(0,1.737,.35,.839,.184,.039,'#4a3827',WOOD);
         m.front('lost',0,1.737,.373,.797,.152);
@@ -3143,6 +3191,18 @@ function createSchoolRenderer(canvas) {
     }
   }
   const investigation=makeInvestigationProps(WORLD,meshBuilder,signTexture,{paper:PAPER,metal:STEEL,paint:PAINT,wood:WOOD,glass:GLASS});
+  const tracks=meshBuilder();
+  for(let step=0;step<13;step++){
+    const side=step%2?-1:1;
+    tracks.set(side*.096,(step-12)*.53,.065*side);
+    const uv=[[-80,-160],[80,-160],[80,160],[-80,160]];
+    tracks.face(uv.map(([x,z])=>[x*.001,.004,z*.001]),[0,1,0],'#ffffff',-6,step,uv);
+  }
+  const wetPrints=tracks.finish();
+  const rubbing=meshBuilder();
+  const soleUV=[[-80,160],[80,160],[80,-160],[-80,-160]];
+  rubbing.face(soleUV.map(([x,z])=>[x*.001,.085,-z*.001]),[0,1,0],'#ffffff',-7,12,soleUV);
+  const rubbingMesh=rubbing.finish();
   upload(labelCanvas,1,true);
   const inkCanvas=artboard(512,128),ink=inkCanvas.getContext('2d');
   const inkTexture=upload(inkCanvas,2,false);
@@ -3295,9 +3355,17 @@ function createSchoolRenderer(canvas) {
     gl.uniform3f(uniforms.eye,x,y,z);gl.uniform4f(uniforms.basis,sy,cy,cp,sp);
     gl.uniform3f(uniforms.direction,sy*cp,sp,cy*cp);gl.uniform1f(uniforms.lamp,camera.lamp?1:0);
     if(camera.study){
-      const kind=({stallKey:1,chestPin:2,stubDriver:3,sealPair:5})[camera.study]||4;
+      const kind=({stallKey:1,chestPin:2,stubDriver:3,sealPair:5,rollShoes:6})[camera.study]||4;
       gl.uniform3f(uniforms.study,Math.cos(camera.turn),Math.sin(camera.turn),kind);
-      investigation.preview(camera.study,bind,camera.turn);return;
+      investigation.preview(camera.study,bind,camera.turn,camera.flip);
+      if(camera.flip && camera.compare && camera.study==='rollShoes'){
+        gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+        const x=.062*camera.compare;
+        gl.uniform2f(uniforms.traceTime,15,.81);
+        bind(rubbingMesh,x*Math.cos(camera.turn),0,-x*Math.sin(camera.turn),camera.turn);
+        gl.depthMask(true);gl.disable(gl.BLEND);
+      }
+      return;
     }
     gl.uniform3f(uniforms.study,0,0,0);
     let changed=!lightsUploaded;
@@ -3380,6 +3448,13 @@ function createSchoolRenderer(canvas) {
     }
     for(const peer of peers||[])if(peer&&(peer.floor===floor||nearStairs))bind(actors.peer,peer.x,(peer.floor-1)*rise+WORLD.relativeHeight(peer.floor,peer.x,peer.z),peer.z,peer.yaw||0);
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+    if(game?.bell?.paths?.[floor] && !viewRoom){
+      const mark=RULES.dismissalTrail(game,floor,gameNow??game.tickAt);
+      if(mark && Math.abs(mark.x-x)<17){
+        gl.uniform2f(uniforms.traceTime,Math.min(20,mark.beat),mark.fade);
+        bind(wetPrints,mark.x,floorBase,mark.z,-mark.side*Math.PI/2);
+      }
+    }
     if(viewWashroom)drawBasinWater(game,now);
     if(nearStairs)bind(plans[other].glass,0,(other-1)*rise);
     bind(plans[floor].glass,0,floorBase);

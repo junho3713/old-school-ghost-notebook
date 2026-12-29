@@ -90,6 +90,27 @@ for(let i=0;i<4;i++){
 assert.equal(notes.filter(n=>n===428).length,4);
 ui.bell(13700,false);assert.match(element('bellCall').textContent,/멎었다/);
 ui.bell(16000,false);assert(element('bellCue').hidden);
+// Facing +Z puts an approach from the east at the listener's left. A
+// listener who turns around hears the same approaching steps on the right.
+const steps=[],stereo={...audio,sampleRate:8000,
+  createBuffer:(_,n)=>({getChannelData:()=>new Float32Array(n)}),
+  createStereoPanner:()=>({pan:{},connect:noop,disconnect:noop}),
+  createBufferSource:()=>({playbackRate:{},disconnect:noop,stop:noop,connect(node){this.out=node;},
+    start(){steps.push(this.out.pan.value);}})};
+const damp=rules.create('solo',0),still=damp.players.p1;
+Object.assign(still,{x:14,z:9.4,yaw:0});damp.mystery.keyTaken=true;rules.tick(damp,500);
+const start=damp.bell.ringAt;
+rules.tick(damp,start);ui.enter(damp,still,stereo);
+ui.bell(start,false);assert.equal(steps.length,0);
+ui.bell(start+5,true);ui.bell(start+26,true);
+assert.equal(steps.length,1);assert(steps[0]<-.7);
+ui.bell(start+740*6,true);assert.match(element('bellCall').textContent,/왼쪽/);
+ui.enter(damp,{...still,yaw:Math.PI},stereo);
+ui.bell(start+740*7,true);assert.match(element('bellCall').textContent,/오른쪽/);
+assert.equal(steps.length,3);assert(steps.at(-1)>.7);
+ui.bell(start+740*8+500,true);assert.equal(steps.length,3,'stale footstep replayed');
+ui.bell(start+740*9,false);assert.equal(steps.length,3);
+ui.bell(damp.bell.endAt,false);assert.match(element('bellCall').textContent,/마지막 발자국/);
 const read=rules.create('solo',10);read.book='p1';read.mystery.bookFound=true;
 ui.enter(read,read.players.p1);
 for(const id of ['deskMemo','broadcastLog','rollBook','rollTag','rollTape']){

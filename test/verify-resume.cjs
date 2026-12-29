@@ -45,6 +45,20 @@ test('only collected tools can be turned, reset and read without moving the play
   b.choose('openNotes');assert.equal(b.peek().panel,'journal');
   assert.equal(JSON.stringify(b.peek().game.players.p1),pose);
 });
+test('shoe turning and comparing require the two discoveries in the notebook',()=>{
+  const s=RULES.create('solo',500);
+  s.book='p1';s.mystery.bookFound=true;s.mystery.roll.shoes=true;
+  const b=tab(storage(s));b.click('continueSolo');b.click('bookBtn');b.examine('rollShoes');
+  assert.equal(b.view().study,'rollShoes');
+  b.choose('flipShoe');b.choose('traceCompare');
+  assert.equal(b.view().flip,true);assert.equal(b.view().compare,0);
+  b.peek().game.mystery.roll.trace=true;
+  b.choose('traceCompare');assert.equal(b.view().compare,-1);
+  b.choose('traceCompare');assert.equal(b.view().compare,1);
+  assert.match(b.el('itemLead').textContent,/1-B의 13번/);
+  b.choose('resetItem');assert.equal(b.view().compare,0);assert.equal(b.view().flip,false);
+  assert.deepEqual([...b.peek().game.mystery.roll.letters],['','','']);
+});
 test('the notebook joins either first fragment and retires day-one records',()=>{
   for(const first of ['sealLeft','sealRight']){
     const s=RULES.create('coop',1000);

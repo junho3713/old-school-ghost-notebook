@@ -264,6 +264,9 @@ const WORLD = (() => {
   const book=prop(1,'notebook',4.75,12.55,.37,.26,-.1,false,.531);
   spot('book','괴담 수첩',1,5.64,13.35,book);
   spot('hallClock','멈춘 괘종시계',1,3.45,12.28,{x:4.12,z:11.247,targetY:2.055});
+  // Second shelf, sixth bay. Reach the open front of the cubby.
+  const shoeBay=2.55-2*2.75/7;
+  spot('rollShoes','젖은 실내화',1,shoeBay,15.22,{x:shoeBay,z:16.24,targetY:.835});
   const gate=prop(1,'gate',7.85,17.02,2.46,.21,Math.PI);
   spot('exit','봉인된 현관문',1,7.85,15.94,gate);
   // Three compact homerooms share the former 19.6 m bay. A 1 m perimeter aisle

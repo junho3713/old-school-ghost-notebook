@@ -169,7 +169,7 @@
     const forward=Math.sin(p.yaw)*dx+Math.cos(p.yaw)*dz;
     if(horizontal>.22 && forward<0)return -Infinity;
     const alignment=(forward*Math.cos(p.pitch)+dy*Math.sin(p.pitch))/Math.max(.001,distance);
-    const isClue=['hallClock','deskMemo','broadcastLog','chalkCode','stallKey','heartCabinet'].includes(key)
+    const isClue=['hallClock','wetTrace','deskMemo','broadcastLog','chalkCode','stallKey','heartCabinet'].includes(key)
       || key.startsWith('rag') || key.startsWith('roll') || Boolean(mystery().finds[key]);
     const angle=key.startsWith('plug:') ? .977 : (fixture || lightSwitch || isClue) ? .93 : .77;
     if(alignment<angle || blockedReach(w.floors[p.floor],p,{x,y,z},eyeY,key,s.washroom,s.tickAt))return -Infinity;
@@ -247,6 +247,8 @@
   }
   function capture(s,p,now,byBell=false) {
     if(!p || p.trapped) return;
+    const path=s.bell?.paths?.[p.floor];
+    if(byBell && path?.owner===p.id)path.stoppedAt=now;
     if(s.book===p.id) {
       s.book=null;
       s.bookDrop={floor:p.floor,x:p.x,z:p.z,room:room(p)};
@@ -277,14 +279,40 @@
     if(now<b.endAt)return 'ring';
     return now<b.endAt+2200?'clear':'';
   }
+  // One pupil per occupied corridor. Freeze the approach when the first
+  // person stops, so turning or receiving another network packet never moves it.
+  function startTrail(s,p,free){
+    const paths=s.bell.paths??={};
+    if(paths[p.floor])return;
+    const side=p.x<8?1:p.x>48?-1:Math.sin(p.yaw)>=0?1:-1;
+    const x=p.x+side*1.13;
+    const clamp=z=>Math.min(9.98,Math.max(8.26,z));
+    const other=free.find(a=>a!==p && a.floor===p.floor && (a.x-p.x)*side>0 && (a.x-p.x)*side<8);
+    let z=clamp(p.z);
+    if(other && Math.abs(z-other.z)<.54)z=clamp(other.z+(other.z>9.12?-.61:.61));
+    paths[p.floor]={x,z,side,owner:p.id};
+  }
+  function dismissalTrail(s,floor,now=s.tickAt){
+    const bell=s.bell,path=bell?.paths?.[floor];
+    if(!path || s.day!==1 || s.practice || s.phase!=='active' || now<bell.ringAt)return null;
+    if(path.stoppedAt!=null && now>=path.stoppedAt+550)return null;
+    const time=Math.min(now,path.stoppedAt??now)-bell.ringAt;
+    const count=Math.min(13,Math.floor(time/740)+1);
+    const fade=path.stoppedAt!=null?1-(now-path.stoppedAt)/550:
+      s.mystery.roll.traceAt!=null?1-(now-s.mystery.roll.traceAt)/900:1;
+    if(fade<=0)return null;
+    return {...path,floor,count,beat:time/740,fade:Math.min(1,fade),
+      targetX:path.x,targetZ:path.z+.096*path.side,targetY:.004};
+  }
   function tickBell(s,free,now){
     if(s.day!==1 || s.practice || !s.mystery.keyTaken)return;
     if(!s.bell && free.some(inHall)){
       s.bell={ringAt:now+3600,endAt:now+13600,feet:{}};
     }
     if(bellPhase(s,now)!=='ring')return;
-    for(const p of free){
-      if(inHall(p))s.bell.feet[p.id]??={x:p.x,z:p.z};
+    for(const p of free)if(inHall(p)){
+      s.bell.feet[p.id]??={x:p.x,z:p.z};
+      startTrail(s,p,free);
     }
   }
   function tick(s,now) {
@@ -371,6 +399,13 @@
     for(const clue of mystery().targets(s,p)){
       const score=targetScore(s,p,clue,S(clue));
       if(score>best){key=clue;best=score;}
+    }
+    if(s.bell && s.tickAt>=s.bell.endAt && !s.mystery.roll.trace && inHall(p)){
+      const mark=dismissalTrail(s,p.floor);
+      if(mark && mark.stoppedAt==null){
+        const score=targetScore(s,p,'wetTrace',mark);
+        if(score>best){key='wetTrace';best=score;}
+      }
     }
     const light=world().lightSwitches[room(p)];
     if(light && targetScore(s,p,light.id,light)>best) {
@@ -732,7 +767,7 @@
     if(s.phase!=='active' || !action || typeof action!=='string') return {notice:'',teleport:false};
     const key=context(s,id).target;
     const notice=interact(s,id,key,action,now);
-    if(action==='use' && ['deskMemo','broadcastLog','rollBook','rollTag','rollTape'].includes(key)
+    if(action==='use' && ['deskMemo','broadcastLog','rollBook','rollTag','rollTape','rollShoes'].includes(key)
       && mystery().recorded(s,key) && (p.lamp||s.lights[room(p)])){
       return {notice,examined:key,teleport:false};
     }
@@ -742,7 +777,7 @@
     const spot=S(key);
     return spot && room(p)===spot.room && Number.isFinite(targetScore(s,p,key,spot));
   }
-  const rules={create,createMusicPractice,addPlayer,context,objective,notes,journalPages,scoreLine,reflection,supportsPianist,finalDeadline,bellPhase,step,tick,pitches,canInspect};
+  const rules={create,createMusicPractice,addPlayer,context,objective,notes,journalPages,scoreLine,reflection,supportsPianist,finalDeadline,bellPhase,dismissalTrail,step,tick,pitches,canInspect};
   root.RULES=rules;
   if(typeof module!=='undefined' && module.exports) module.exports=rules;
 })(globalThis);

@@ -28,12 +28,14 @@ from make_hydrant import hydrant
 from make_globe import globe
 from make_evidence import EVIDENCE, evidence
 from make_ritual_tools import TOOLS, ritual_tools
+from make_indoor_shoes import indoor_shoes
 
 ASSETS = ("grand", "mannequin", "heart", "shroud", "notebook", "washbasin", "toilet", "stallDoor", "tapHandle", "basinPlug", "pianist")
 ASSETS += ("pendulum", "firstAid", "paConsole", "microscope", "plasterStudy") + KIT + FOYER + ROOMS + WING
 ASSETS += ENTRANCE
 CAMPUS = ("wallFan", "schoolCurtain", "fireCabinet", "deskGlobe")
-ASSETS += CAMPUS + EVIDENCE + TOOLS
+SHOES = ("pupilShoes",)
+ASSETS += CAMPUS + EVIDENCE + TOOLS + SHOES
 MATERIALS = {
     "Ebonised pearwood": ("302d2c", 2), "Polished lid": ("423c37", 2),
     "Walnut edge": ("705443", 2), "Burr walnut": ("866148", 2),
@@ -647,8 +649,8 @@ def export():
     (OUT/'school-props.js').write_text('/* Blender export; positions are signed tenths of a millimetre. */\nconst SCHOOL_PROPS='+payload+';\n',encoding='utf-8',newline='\n')
 
 
-if "--append-evidence" in sys.argv or "--append-tools" in sys.argv:
-    pending=[(names,fn) for names,fn in ((EVIDENCE,evidence),(TOOLS,ritual_tools))
+if "--append-evidence" in sys.argv or "--append-tools" in sys.argv or "--append-shoes" in sys.argv:
+    pending=[(names,fn) for names,fn in ((EVIDENCE,evidence),(TOOLS,ritual_tools),(SHOES,indoor_shoes))
              if not any(name in bpy.data.collections for name in names)]
     if not pending:
         raise ValueError("This file already contains the investigation props")
@@ -678,6 +680,7 @@ elif "--export-only" not in sys.argv:
     campus(globals())
     evidence(globals())
     ritual_tools(globals())
+    indoor_shoes(globals())
     finish(name for name in ASSETS if name not in ("pianist", "mannequin"))
     for area in bpy.context.screen.areas:
         if area.type=='VIEW_3D':

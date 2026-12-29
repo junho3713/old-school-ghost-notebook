@@ -104,6 +104,14 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
     chalk[note]=build(m=>m.label(0,0,0,.30,.18,note,'chalkMark',.035));
   }
   const S=world.spots;
+  const shoeSpot=S.rollShoes;
+  const shoes=build(m=>{
+    m.asset('pupilShoes');
+    m.top('shoeClass',-.062,.0786,.022,.034,.021);
+    m.top('shoeNumber',.062,.0786,.022,.034,.021);
+  });
+  let soles;
+  const shoeBounds={x1:shoeSpot.targetX-.16,x2:shoeSpot.targetX+.16,z1:16.26,z2:16.64,y1:.65,y2:.77};
   // Printed details on the evaluated label pads of the three Blender models.
   const belongings=[
     ['rollBook',-.13,build(m=>{
@@ -143,6 +151,8 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
         bind(find.mesh,spot.targetX,rise+find.y,spot.targetZ,find.yaw);
     }
     if(floor===1){
+      if(!game?.mystery?.roll?.released && camera.x<14 && (!inView||inView(shoeBounds)))
+        bind(shoes,shoeSpot.targetX,.656,16.45,Math.PI);
       bind(cab,cabinet.x,0,cabinet.z,cabinet.yaw);
       // Its hinge stays at the left edge of the centre compartment.
       bind(lockerDoor,cabinet.x-cabinet.d/2-.022,0,cabinet.z-.35,cabinet.yaw-(mystery?.cabinetOpen?1.62:0));
@@ -165,7 +175,12 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
     }
   }
   const desk=build(m=>m.top('maple1',0,-.003,0,1.42,.79,'#dcceb6',0,-2));
-  function preview(id,bind,angle){
+  function preview(id,bind,angle,flip=false){
+    if(id==='rollShoes'){
+      if(flip && !soles)soles=build(m=>m.asset('pupilShoes',[1,1,1],[0,.084,0],null,Math.PI));
+      bind(desk);
+      bind(flip?soles:shoes,0,0,0,angle);return;
+    }
     if(id==='sealPair'){
       bind(desk);
       for(const part of joined){
@@ -762,6 +777,13 @@ function makeSchoolPrints(c,cast){
     text('0'+(i+1),128,58,77,'#303d39',168,'Georgia, serif');frame(7,7,242,102,'#5a6152',4);
   });
   // Reserved gaps in the existing school print sheet.
+  for(let i=8;i<21;i++)tile('number'+i,592+(i-8)*58,1788,58,28,i===12?'#ad492f':'#d6cead',()=>{
+    text(String(i+1).padStart(2,'0'),29,14,21,i===12?'#ffebcf':ink,40,'Georgia, serif');
+  });
+  for(let i=0;i<2;i++)tile(i?'shoeNumber':'shoeClass',1904+72*i,1760,72,56,'#d9c89e',()=>{
+    frame(4,4,64,48,'#6b5040',1.5);
+    text(i?'13':'1-B',36,29,i?39:32,i?'#8e301b':'#283745',59,'Georgia, serif');
+  });
   tile('attendance',1360,1720,165,96,'#e2d4b0',()=>{
     frame(6,5,153,86,brown,2);text('출 석 부',83,30,28,ink);
     line(14,50,151,50,ink,1);text('1학년 B반',60,69,16,ink);

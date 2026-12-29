@@ -74,10 +74,13 @@
   function rollNotes(s){
     const r=s.mystery.roll;
     if(s.practice||!r)return '';
-    if(!r.seen && !r.letters.some(Boolean) && !s.mystery.clockRead && !s.mystery.deskRead && !s.music.sealed)return '';
+    if(!r.seen && !r.trace && !r.shoes && !r.letters.some(Boolean) && !s.mystery.clockRead && !s.mystery.deskRead && !s.music.sealed)return '';
     const [a,b,c]=r.letters;
     if(r.released)return '마지막 출석 · 13번 '+r.letters.join('')+'　출석\n종이 멎고 한참 뒤에야, 작은 대답이 들렸다.';
     const lines=['여백에 번진 글씨 · 13번　'+r.letters.map(v=>v||'□').join(' ')];
+    if(r.trace)lines.push(r.shoes?'복도 바닥에 찍힌 뒤축. 수첩에 본뜬 발자국을 실내화 밑창에 대 보자.':
+      '하교 종이 멎자 젖은 발자국이 남았다. 뒤축에서 딱 한 줄이 비었다. 현관 분실 실내화장을 살펴보자.');
+    if(r.shoes)lines.push('현관 13번 칸　왼쪽에 1-B, 오른쪽에 13. 이름을 지운 자리가 아직 젖어 있다.');
     if(a)lines.push('1-B 출석부　두 글자가 긁혀 나가고 성만 남았다.');
     if(c)lines.push('1-C 방송반 테이프　13번을 부르는 목소리, 끝 글자 하나.');
     if(b)lines.push('2-A 실내화 주머니　가운데 글자 뒤에 거울 그림이 있다.');
@@ -112,7 +115,11 @@
     if(!s.practice && records[room])return [records[room]];
     if(!s.practice && room==='corridor2')return ['rollMirror'];
     switch(room){
-      case 'entrance':return s.day===1?['hallClock']:[];
+      case 'entrance':{
+        const keys=s.day===1?['hallClock']:[];
+        if(!s.practice && m.bookFound && !m.roll.released)keys.push('rollShoes');
+        return keys;
+      }
       case 'class1a':return s.day===1?['deskMemo']:[];
       case 'broadcast':return s.day===1?['broadcastLog']:findVisible(s,p,'sealRight',room)?['sealRight']:[];
       case 'science':return findVisible(s,p,'chestPin',room)?['chestPin']:[];
@@ -136,6 +143,8 @@
     if(finds[key])return finds[key].name+' 줍기';
     if(fragments.includes(key))return ({rollBook:'13번 출석부 펼치기',rollTape:'낡은 녹음기 재생하기',rollTag:'주머니의 명찰 뒤집기'})[key];
     if(key==='rollMirror')return rollReady(s,p)?'13번의 이름 부르기':'전신거울 살피기';
+    if(key==='wetTrace')return '마지막 발자국 살펴보기';
+    if(key==='rollShoes')return '젖은 실내화 살펴보기';
     if(key==='hallClock')return m.clockRead?'시계 밑의 경고 다시 읽기':'멈춘 괘종시계 살피기';
     if(key===m.ragSpot)return '흰 천 집어 들기';
     const labels={deskMemo:m.deskRead?'당번 쪽지 다시 읽기':'접힌 쪽지 펼치기',broadcastLog:m.broadcastRead?'숙직 일지 다시 읽기':'먹지 자국 살피기',
@@ -203,6 +212,17 @@
     if(key==='washKnock')return knock(s,p,now);
     if(!label(s,key,p))return;
     if(key==='rollMirror'||fragments.includes(key))return register(s,p,key,now);
+    if(key==='wetTrace'){
+      if(!p.lamp)return '바닥에 물기가 남았다. 손전등을 비춰 보자.';
+      m.roll.trace=true;m.roll.traceAt=now;
+      return m.roll.shoes?'발자국을 본떴다. 수첩 별지에서 실내화 밑창과 비교해 보자.':
+        '뒤축에 한 줄이 비었다. 현관의 분실 실내화 중에 이런 신발이 있었을까?';
+    }
+    if(key==='rollShoes'){
+      if(!p.lamp && !s.lights.entrance)return '다른 실내화는 말랐는데 이 한 켤레만 젖어 있다. 빛이 필요하다.';
+      m.roll.shoes=true;
+      return '1-B, 13번. 지워진 이름 아래로 물이 떨어진다.';
+    }
     if(key==='hallClock'){
       if(m.bookFound)m.clockRead=true;
       return '4시 44분. 「종이 울리면 복도에서 한 발짝도 떼지 마.」';
@@ -264,6 +284,8 @@
     if(key==='rollMirror')return c.roll.seen;
     switch(key){
       case 'hallClock':return c.clockRead;
+      case 'wetTrace':return c.roll.trace;
+      case 'rollShoes':return c.roll.shoes;
       case 'deskMemo':return c.deskRead;
       case 'broadcastLog':return c.broadcastRead;
       case 'mirrorCode':return s.day===1?c.mirrorRead:Boolean(c.mirrorNote);
@@ -273,6 +295,13 @@
       case c.ragSpot:return s.items.cloth;
       default:return Boolean(finds[key] && c[key]);
     }
+  }
+  function shoeRecord(s){
+    const r=s.mystery.roll;
+    return {key:'rollShoes',title:'젖은 실내화',from:'현관　/　분실 실내화장 13번',
+      note:'왼쪽에는 1-B, 오른쪽에는 13. 한 켤레만 흠뻑 젖어 있다. 고무 밑창을 만지니 손끝에 물이 고인다.',
+      lead:r.trace?'복도에서 본뜬 발자국이 있다. 실내화를 뒤집어 보자.':
+        '뒤집어서 두 뒤축을 비교해 보자. 복도에서 같은 자국을 본 적이 있나?'};
   }
   // Only recorded finds are available for re-examination. The second night
   // uses a new set of evidence even though day-one flags survive a save.
@@ -320,7 +349,7 @@
     return {...s,mystery:{...m,roll:{...rest,letters:revealed},visibleChalk,visibleMirror},
       music:{...s.music,pattern:complete && s.book===id?s.music.pattern:[]}};
   }
-  root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,mirrorVisible,mirrorText,chalkVisible,chalkText,finds,missingSeal,
+  root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,mirrorVisible,mirrorText,chalkVisible,chalkText,finds,missingSeal,
     newRoll,rollNotes,rollLead,rollReady,callName};
   if(typeof module!=='undefined' && module.exports)module.exports=root.MYSTERY;
 })(globalThis);
