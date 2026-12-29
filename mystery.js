@@ -330,6 +330,7 @@
       return paneTrace(s);
     }
     if(key==='wetTrace'){
+      if(m.roll.trace)return '';
       if(!p.lamp)return '바닥에 물기가 남았다. 손전등을 비춰 보자.';
       m.roll.trace=true;m.roll.traceAt=now;
       return m.roll.shoes?'발자국을 본떴다. 수첩 별지에서 실내화 밑창과 비교해 보자.':
@@ -419,6 +420,14 @@
       default:return Boolean(finds[key] && c[key]);
     }
   }
+  function traceRecord(s){
+    const r=s?.mystery?.roll;
+    if(!r?.trace || r.released || s.practice)return null;
+    return {key:'wetTrace',title:'젖은 발자국',from:'4:44 하교 종　/　복도의 마지막 발자국',
+      note:'바닥에서 종이를 떼자 찬물이 손목까지 흘렀다. 뒤축에서 두 번째 줄만 하얗게 비어 있다.',
+      lead:r.shoes?'젖은 실내화를 뒤집고 이 종이를 양쪽 밑창에 번갈아 대 보자. 어느 쪽이 맞을까?':
+        '현관의 분실 실내화장에 이 자국을 남긴 신발이 있을까?'};
+  }
   function shoeRecord(s){
     const r=s.mystery.roll;
     return {key:'rollShoes',title:'젖은 실내화',from:'현관　/　분실 실내화장 13번',
@@ -506,7 +515,7 @@
       music:{...s.music,sealCode:m.sealLeft&&m.sealRight?s.music.sealCode:undefined,
         pattern:complete && s.book===id?s.music.pattern:[]}};
   }
-  root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,keyRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,paneTrace,
+  root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,traceRecord,keyRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,paneTrace,
     newRoll,rollNotes,rollLead,rollReady,callName,operateTape,turnTag,cabinetDelay,cabinetMoving,loanCard};
   if(typeof module!=='undefined' && module.exports)module.exports=root.MYSTERY;
 })(globalThis);

@@ -274,6 +274,18 @@ body:has(#overlay:not([hidden]) .glassVisit) :is(header,#hud){visibility:hidden}
 .keyStudy .row #flipKey,.keyStudy .row #focusKey {grid-column:span 2}
 .keyStudy .row #flipKey {background:#743825;color:#fff7df}
 .keyStudy .row #flipKey:hover {background:#542418}
+.traceStudy .row :is(#focusHeel,#flipShoe,#traceCompare){background:#753927;color:#fff5df}
+.traceStudy .row :is(#focusHeel,#flipShoe,#traceCompare):hover{background:#552619}
+.traceStudy .row:has(#focusHeel){display:grid;grid-template-columns:1fr 1fr 1.65fr 1.65fr}
+.traceStudy .row :is(#focusHeel,#checkSoles){grid-column:span 2}
+.traceStudy .row:has(#checkSoles[hidden]) #focusHeel{grid-column:span 4}
+.traceStudy .row:has(#flipShoe) button:not([data-do^="turn"]){flex:1 0 auto}
+#extraCase button {margin:.3rem .4rem .25rem 0}
+@media(max-width:850px),(max-height:620px){
+  #dialog.traceStudy {padding:13px 18px}
+  .traceStudy .row button {font-size:.82rem;padding:.35rem .45rem}
+  .traceStudy .turnHint {font-size:.77rem}
+}
 @media(max-width:850px),(max-height:620px){
   #dialog.keyStudy {padding:14px 18px}
   .keyStudy .row button {font-size:.85rem;padding:.35rem}

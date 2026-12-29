@@ -753,7 +753,10 @@ function createSchoolRenderer(canvas) {
         float row=floor(mm.y/17.+.5);
         float groove=abs(mm.y-17.*row);
         float edge=abs(mm.x-center)-span;
-        vec3 pore=texture2D(tex,(vec2(1.018,3.018)+fract(world.xz*3.8)*.964)/4.).rgb;
+        // Keep the texture of a tracing fixed to the tread when the reader
+        // rotates the clipboard or lays the tracing over either shoe.
+        vec2 grainAt=m< -6.5?mm*.0038:world.xz*3.8;
+        vec3 pore=texture2D(tex,(vec2(1.018,3.018)+fract(grainAt)*.964)/4.).rgb;
         float grit=(pore.g-.5)*6.;
         float wet=(1.-smoothstep(-5.,0.,edge+grit))*(1.-smoothstep(5.,7.8,groove+.2*grit));
         if(abs(row)>7. || (right>.5 && abs(row+6.)<.5))wet=0.;
@@ -767,6 +770,17 @@ function createSchoolRenderer(canvas) {
         float arrive=smoothstep(0.,.13,age-(t+1.)*.09);
         float fade=departure.z!=0.?1.-.26*smoothstep(3.,10.,age):style.y>11.5?1.:1.-smoothstep(3.,6.,age);
         float alpha=clamp(wet*.95+lip+bead,0.,1.)*arrive*fade*traceTime.y;
+        if(m< -6.5 && study.z<6.5 && abs(mm.y+102.)<14.){
+          // Carry the pencil oval across to the test shoe. Leave its centre
+          // transparent so the extra rubber row on the wrong heel stays visible.
+          vec2 radii=vec2(44.5,8.25);
+          vec2 p=vec2(mm.x,mm.y+102.-.026*mm.x)/radii;
+          float dist=abs(dot(p,p)-1.)/max(.001,2.*length(p/radii));
+          if(dist<1.65){
+            gl_FragColor=vec4(.98,.36,.18,.96*(1.-smoothstep(.64,1.65,dist)));
+            return;
+          }
+        }
         if(alpha<.012)discard;
         float glint=.44*lip+.14*bead+.15*(1.-smoothstep(.0,.7,age));
         float cone=lamp*smoothstep(.91,.98,dot(normalize(world-eye),direction));
@@ -778,7 +792,15 @@ function createSchoolRenderer(canvas) {
           glint=.28*lip+.19*bead+.19*(1.-smoothstep(.0,.43,age));
           alpha=min(1.,1.36*alpha);
         }
-        if(m< -6.5)water=vec3(.29,.78,.72);
+        if(m< -6.5){
+          water=vec3(.29,.78,.72);
+          if(study.z>7.5){
+            // A damp graphite print wicks across the absorbent sheet.
+            water=vec3(.043,.085,.09)+.085*pore.g;
+            glint=.07*(1.-smoothstep(.02,.21,age-(t+1.)*.09));
+            alpha*=.79+.2*pore.g;
+          }
+        }
         gl_FragColor=vec4(water+vec3(.58,.88,.92)*(glint+.13*pore.r),alpha);return;
       }
       vec4 fixture=roomLamp(world+.025*normal);
@@ -1312,7 +1334,36 @@ function createSchoolRenderer(canvas) {
           shade*=.72+.36*grain.r;
           shade=mix(shade,shade*vec3(.41,.52,.47),wear*polish*.72);
         }
-        if(study.z>6.5 && m>0.){
+        if(study.z>7.5 && m< -3.5){
+          // Four damp fingertips briefly clutch the far side of the sheet.
+          // The marks slide down the paper, then dry with the camera at rest.
+          vec2 mm=(coords-.5)*vec2(248.,354.);
+          float age=(traceTime.x-12.)*5.;
+          float reach=smoothstep(1.21,1.72,age)*(1.-smoothstep(3.15,4.68,age));
+          if(reach>0. && mm.x>52.){
+            float finger=clamp(floor((mm.y+89.)/22.),0.,3.);
+            float localAge=age-.083*abs(finger-1.);
+            float slip=smoothstep(1.7,3.18,localAge);
+            float tip=75.+(finger-1.1)*(finger-1.1)*4.;
+            vec2 p=mm-vec2(tip+4.*slip,-78.+finger*22.+slip*14.);
+            p.y+=p.x*(finger-1.25)*.067;
+            float pad=length(p*vec2(.80,1.));
+            float streak=length(vec2(max(0.,-p.x),p.y))*1.27;
+            float d=min(pad,streak)+.55*sin(mm.y*2.+mm.x*.3);
+            float ridges=.7+.3*sin(pad*2.5+p.y*.35);
+            float damp=(1.-smoothstep(5.4,10.,d))*reach*smoothstep(1.1,1.5,localAge);
+            shade=mix(shade,vec3(.10,.16,.15),damp*(.24+.58*ridges*(1.-smoothstep(8.,19.,pad))));
+          }
+          vec2 clip=abs(mm-vec2(3.,-161.));
+          shade*=.69+.31*smoothstep(0.,12.,length(max(clip-vec2(52.,10.),0.)));
+        }
+        if(study.z>7.5 && m>0. && world.y>=-.001){
+          vec2 p=vec2(dot(world.xz,vec2(study.x,-study.y)),dot(world.xz,study.yx));
+          vec3 grain=texture2D(tex,(vec2(1.018,3.018)+fract((p+world.y*.63)*6.)*.964)/4.).rgb;
+          shade*=.77+.32*grain.r;
+          shade*=1.-.25*polish*smoothstep(.54,.82,grain.g);
+        }
+        if(study.z>6.5 && study.z<7.5 && m>0.){
           vec2 p=vec2(dot(world.xz,vec2(study.x,-study.y)),dot(world.xz,study.yx));
           vec3 speck=texture2D(tex,(vec2(1.018,3.018)+fract((p+world.y*vec2(.12,.45))*6.)*.964)/4.).rgb;
           float wear=smoothstep(.58,.83,dot(speck,vec3(.28,.47,.25)));
@@ -1333,13 +1384,19 @@ function createSchoolRenderer(canvas) {
           vec2 q=world.xz-vec2(.009,-.007);
           q=vec2(dot(q,vec2(study.x,-study.y)),dot(q,study.yx));
           vec2 span=study.z>3.5?vec2(study.z>4.5?.157:.077,.181):vec2(.121,.014);
-          if(study.z>6.5){
+          if(study.z>7.5){
+            span=vec2(.14,.207);
+          }else if(study.z>6.5){
             q.x+=.005;
             span=vec2(.055*(1.-smoothstep(.012,.096,q.y)*.71),.079);
           }else if(study.z>5.5){q.x=abs(q.x)-.062;span=vec2(.044,.129);}
           if(study.z>2.5 && study.z<3.5)span.y+=.015*(1.-smoothstep(-.01,.035,q.x));
           vec2 gap=max(abs(q)-span,0.);
           float ao=1.-smoothstep(0.,.045,length(gap));
+          if(study.z>7.5){
+            float pencil=length(vec2(q.x-.176+.10*q.y,max(0.,abs(q.y-.022)-.088)));
+            ao=max(1.-smoothstep(.003,.011,pencil),1.-smoothstep(.001,.02,length(gap)));
+          }
           if(study.z<1.5){
             // Let light pass through the bow. Lift and soften the separate
             // shank, bit and leather silhouettes during the turn.
@@ -2147,7 +2204,8 @@ function createSchoolRenderer(canvas) {
   }
   const printUV=makeSchoolPrints(lc,assetBuffersFor('plasterStudy'));
   const foyerSheet=artboard(2048,1024),foyerMarks=makeFoyerPrints(foyerSheet.getContext('2d'));
-  upload(foyerSheet,7,true);
+  const foyerTexture=upload(foyerSheet,7,true);
+  let traceTexture;
   gl.uniform1i(gl.getUniformLocation(program,'foyerInk'),7);
   // Even without the uint extension a desk only needs one copy of each
   // vertex. Rebase large floors into small, locally indexed draws.
@@ -4768,9 +4826,30 @@ function createSchoolRenderer(canvas) {
     gl.uniform2f(uniforms.castCentre,cast?.x??-1,cast?.z??0);
     if(cast)gl.uniform2f(uniforms.castAxes,Math.cos(cast.yaw||0),Math.sin(cast.yaw||0));
     if(camera.study){
-      const kind=({stallKey:1,chestPin:2,stubDriver:3,sealPair:5,loanCard:5,rollShoes:6,heart:7,fitting:7})[camera.study]||4;
+      const kind=({stallKey:1,chestPin:2,stubDriver:3,sealPair:5,loanCard:5,rollShoes:6,heart:7,fitting:7,wetTrace:8})[camera.study]||4;
       gl.uniform3f(uniforms.study,Math.cos(camera.turn),Math.sin(camera.turn),kind);
       if(kind===1)gl.uniform2f(uniforms.keyRoll,Math.cos(camera.keyAngle||0),Math.sin(camera.keyAngle||0));
+      if(kind===8){
+        // The sheet temporarily borrows the foyer sampler. Allocate it once
+        // on discovery, leaving the WebGL 1 eight-sampler budget unchanged.
+        if(!traceTexture){
+          const sheet=artboard(496,708);
+          drawTraceSheet(sheet.getContext('2d'));
+          traceTexture=upload(sheet,7,false);
+        }else{
+          gl.activeTexture(gl.TEXTURE0+7);
+          gl.bindTexture(gl.TEXTURE_2D,traceTexture);
+        }
+        const elapsed=Math.min(5000,Math.max(0,camera.traceElapsed??5000));
+        gl.uniform2f(uniforms.traceTime,12+elapsed*.0002,1);
+        investigation.preview(camera.study,bind,camera.turn);
+        gl.bindTexture(gl.TEXTURE_2D,foyerTexture);
+        gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+        // The same mesh used for the soles. Origin on the sheet is (248,368).
+        bind(rubbingMesh,.007*Math.sin(camera.turn),.013-.085,.007*Math.cos(camera.turn),camera.turn);
+        gl.depthMask(true);gl.disable(gl.BLEND);
+        return;
+      }
       investigation.preview(camera.study,bind,camera.turn,camera.flip,camera.notch,camera.pinTurn,game?.music?.sealCode,camera.keyAngle);
       if(camera.flip && camera.compare && camera.study==='rollShoes'){
         gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);

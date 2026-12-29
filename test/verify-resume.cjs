@@ -32,6 +32,10 @@ function tab(localStorage,clock=performance){
     frame:sandbox.frame,pose:sandbox.playPose,castAt:sandbox.castAt,
     key:code=>listeners.get('doc-keydown')({code,key:code,target:{tagName:'BODY',dataset:{}},preventDefault:noop}),
     glass:sandbox.glassView,finishSweep:sandbox.finishSweep,
+    tap:(x,y,type='pointerup')=>{
+      const e={pointerId:2,button:0,buttons:1,target:el('overlay'),clientX:x,clientY:y,preventDefault:noop};
+      el('overlay').onpointerdown(e);listeners.get(type)({...e,type,buttons:0});
+    },
     drag:(dx,x=30,y=31)=>{
       const down={pointerId:1,button:0,buttons:1,target:el('overlay'),clientX:x,clientY:y,preventDefault:noop};
       el('overlay').onpointerdown(down);listeners.get('pointermove')({...down,clientX:x+dx});listeners.get('pointerup')(down);
@@ -314,6 +318,44 @@ test('only collected tools can be turned, reset and read without moving the play
   b.choose('resetItem');assert.equal(b.view().turn,v.turn);
   b.choose('openNotes');assert.equal(b.peek().panel,'journal');
   assert.equal(JSON.stringify(b.peek().game.players.p1),pose);
+});
+test('the print dries once, stays in the annex, and a tap registers only on a turned sole',()=>{
+  const s=RULES.create('solo',100),p=s.players.p1;
+  s.book='p1';s.bookDrop=null;s.mystery.bookFound=true;s.mystery.keyTaken=true;
+  Object.assign(p,{x:14,z:9.6,lamp:true,yaw:Math.PI/2});
+  RULES.tick(s,200);RULES.tick(s,s.bell.ringAt);
+  const q=RULES.dismissalTrail(s,1);
+  p.yaw=Math.atan2(q.targetX-p.x,q.targetZ-p.z);
+  p.pitch=Math.atan2(q.targetY-1.59,Math.hypot(q.targetX-p.x,q.targetZ-p.z));
+  RULES.tick(s,s.bell.endAt+50);
+  let now=500;
+  const disk=storage(s),b=tab(disk,{now:()=>now});
+  b.click('continueSolo');b.click('bookBtn');
+  assert(b.el('traceStudy').hidden);b.examine('wetTrace');assert.equal(b.peek().panel,'journal');
+  b.key('KeyN');b.click('use');
+  assert.equal(b.view().study,'wetTrace');assert.equal(b.view().traceElapsed,0);
+  assert(b.el('checkSoles').hidden);b.choose('checkSoles');assert.equal(b.view().study,'wetTrace');
+  const start=b.view().eyeHeight;
+  now+=2420;b.choose('focusHeel');
+  assert(b.view().eyeHeight<start);assert.equal(b.view().traceElapsed,2420);
+  now+=3500;assert.equal(b.view().traceElapsed,5000);
+  b.key('KeyE');b.hide();
+  const saved=disk.read();assert(saved.mystery.roll.trace);
+  saved.mystery.roll.shoes=true;
+  const a=tab(storage(saved));a.click('continueSolo');a.click('bookBtn');
+  assert.equal(a.el('traceStudy').hidden,false);a.examine('wetTrace');
+  assert.equal(a.view().traceElapsed,5000);assert.equal(a.el('checkSoles').hidden,false);
+  a.choose('checkSoles');assert.equal(a.view().study,'rollShoes');assert(a.view().flip);
+  a.tap(360,300,'pointercancel');assert.equal(a.view().compare,0);
+  a.tap(114,300);assert.equal(a.view().compare,0);
+  a.tap(360,300);assert.equal(a.view().compare,1);
+  a.tap(360,300);assert.equal(a.view().compare,0);
+  a.tap(222,300);assert.equal(a.view().compare,-1);
+  for(let i=0;i<6;i++)a.choose('turnRight');
+  a.tap(222,300);assert.equal(a.view().compare,1,'a half turn swaps the left and right in screen space');
+  a.drag(50,222,300);assert.equal(a.view().compare,1,'turning the shoes does not choose another heel');
+  a.choose('seeTrace');assert.equal(a.view().study,'wetTrace');
+  assert.deepEqual([...a.peek().game.mystery.roll.letters],['','','']);
 });
 test('shoe turning and comparing require the two discoveries in the notebook',()=>{
   const s=RULES.create('solo',500);

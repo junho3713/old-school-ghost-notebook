@@ -17,6 +17,7 @@ $sourceFiles = @(
     'make_chalk.py', 'chalk-paths.js', 'music-board.js',
     'register-print.js',
     'key-warning.js',
+    'make_trace_board.py', 'trace-print.js',
     'accompanist-skin.png', 'AGENTS.md', 'package.json', 'test'
 ) | ForEach-Object { Join-Path $PSScriptRoot $_ }
 if (-not $DestinationPath) {

@@ -15,6 +15,7 @@ const parts = {
   MUSIC_BOARD: 'music-board.js',
   REGISTER_PRINT: 'register-print.js',
   KEY_WARNING: 'key-warning.js',
+  TRACE_PRINT: 'trace-print.js',
   MIRROR_PRINT: 'mirror-print.js',
   SEAL_PRINT: 'seal-print.js',
   PANE_PRINT: 'pane-print.js',

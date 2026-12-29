@@ -981,9 +981,9 @@
     if(s.phase!=='active' || !action || typeof action!=='string') return {notice:'',teleport:false};
     const key=context(s,id).target;
     const readingCard=key==='heartCabinet' && s.items.heart && s.mystery.cabinetOpen;
-    const pickingUpKey=key==='stallKey' && !s.mystery.keyTaken;
+    const firstPickup=(key==='stallKey'||key==='wetTrace') && !mystery().recorded(s,key);
     const notice=interact(s,id,key,action,now);
-    if(action==='use' && pickingUpKey && s.mystery.keyTaken)return {notice,examined:'stallKey',teleport:false};
+    if(action==='use' && firstPickup && mystery().recorded(s,key))return {notice,examined:key,teleport:false};
     if(action==='use' && readingCard)return {notice,examined:'loanCard',teleport:false};
     if(action==='use' && ['deskMemo','broadcastLog','rollBook','rollTag','rollTape','rollShoes'].includes(key)
       && (p.lamp||s.lights[room(p)]) && (key==='rollTape' || key==='rollTag' ?

@@ -30,6 +30,7 @@ from make_evidence import EVIDENCE, evidence, TAG_PARTS, name_tag, REGISTER_TOOL
 from make_seal_stamps import STAMPS, seal_stamps
 from make_pane_hand import PANE, pane_hand
 from make_chalk import CHALK, chalk
+from make_trace_board import TRACE, trace_board
 from make_ritual_tools import TOOLS, ritual_tools
 from make_indoor_shoes import indoor_shoes
 from make_lockup import lockup
@@ -59,6 +60,7 @@ ASSETS += PANE
 ASSETS += CHALK
 ASSETS += REGISTER_TOOLS
 ASSETS += YARD
+ASSETS += TRACE
 MATERIALS = {
     "Ebonised pearwood": ("302d2c", 2), "Polished lid": ("423c37", 2),
     "Walnut edge": ("705443", 2), "Burr walnut": ("866148", 2),
@@ -699,6 +701,11 @@ if "--append-evidence" in sys.argv or any(flag in sys.argv for flag in ("--appen
         finish(names)
     bpy.context.preferences.filepaths.save_version=0
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'school-props.blend'),compress=True)
+elif "--fit-trace" in sys.argv:
+    trace_board(globals())
+    finish(TRACE)
+    bpy.context.preferences.filepaths.save_version=0
+    bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'school-props.blend'),compress=True)
 elif "--fit-yard" in sys.argv:
     yard_lamp(globals())
     finish(YARD)
@@ -766,6 +773,7 @@ elif "--export-only" not in sys.argv:
     chalk(globals())
     register_tools(globals())
     yard_lamp(globals())
+    trace_board(globals())
     finish(name for name in ASSETS if name not in ("pianist", "mannequin"))
     for area in bpy.context.screen.areas:
         if area.type=='VIEW_3D':

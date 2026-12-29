@@ -11,7 +11,7 @@ test('Blender prop exports keep smooth shading, occlusion and deliberate hard ed
   const curved=new Set(['pupilDesk','dutyPC','dutyChair','phoneLamp','beamScale','janitor','linkLock','medChest',
     'chair','stockBottle','apothecary','flask','microscope','firstAid','pianoSeat',
     'cabinetKey','specimenPin','paintDriver','pupilShoes','lockupDoor','rescuer','cardiacInsert','watchLamp',
-    'dispensaryDoor','specimenTray','paneHand','feltEraser','chalkStub',
+    'dispensaryDoor','specimenTray','paneHand','feltEraser','chalkStub','traceBoard',
     'testRack','bedRail','enamelTray','drawerPull','lockerPull','rolledDoor','paConsole','journal','gauze',
     'entryBench','hallClock','lockerCoat','wallFan','schoolCurtain','fireCabinet','deskGlobe']);
   for(const [name,blocks] of Object.entries(pack.models)){
@@ -73,11 +73,19 @@ function frameDigest(wide){
     hash.update(vertices);
   };
   let power,position,aim,wrist,depthUploads=0,spin,offset;
+  let textureUnit,traceUploads=0,traceTime;
+  const textures=[];
   const gl=new Proxy({
+    TEXTURE0:0,createTexture:()=>({}),activeTexture(unit){textureUnit=unit;},
+    bindTexture(target,t){textures[textureUnit]=t;},
+    texImage2D(...args){
+      const source=args.at(-1);
+      if(source?.width===496 && source.height===708){assert.equal(textureUnit,7);traceUploads++;}
+    },
     getUniformLocation:(_,key)=>key,
     uniform4f(key,...v){if(key==='partnerPos')position=v;if(key==='spin')spin=v;},
     uniform3f(key,...v){if(key==='partnerAim')aim=v;if(key==='offset')offset=v;},
-    uniform2f(key,...v){if(key==='wristTilt')wrist=v;},
+    uniform2f(key,...v){if(key==='wristTilt')wrist=v;if(key==='traceTime')traceTime=v;},
     texSubImage2D(target,level,x,y,w,h,format,type,data){
       if(x!==256 || y!==160)return;
       assert.equal(w,256);assert.equal(h,1);assert.equal(data.byteLength,1024);
@@ -105,7 +113,7 @@ function frameDigest(wide){
     drawArrays(mode,start,count){capture(start,count);}
   },{get:(obj,k)=>k in obj?obj[k]:()=>{}});
   const ctx=new Proxy({},{get:()=>()=>{}});
-  const renderer=vm.runInNewContext([props,load('chalk-paths.js'),load('music-board.js'),load('mystery-art.js'),load('render.js'),
+  const renderer=vm.runInNewContext([props,load('chalk-paths.js'),load('music-board.js'),load('trace-print.js'),load('mystery-art.js'),load('render.js'),
     'createSchoolRenderer({width:960,height:540,getContext:()=>gl});'].join('\n'),
     {WORLD:require('../world.js'),atob,gl,performance:{now:()=>1500},
      document:{createElement:()=>({getContext:()=>ctx})}});
@@ -157,6 +165,18 @@ function frameDigest(wide){
     }
   }
   assert.equal(depthUploads,0,'solo rendering does not construct a remote depth map');
+  const foyer=textures[7];
+  assert(foyer);assert.equal(traceUploads,0);
+  let traceBytes;
+  for(const traceElapsed of [0,1000,2500,5000]){
+    counts=[];
+    renderer.draw({x:0,z:.05,floor:1,yaw:Math.PI,pitch:-1.39,eyeHeight:.39,study:'wetTrace',turn:.6,traceElapsed},game);
+    assert.deepEqual(counts,[2,3882+2,2],'desk, clipboard with sheet, and one shared tread mesh');
+    assert.equal(textures[7],foyer,'other printed clues must retain their original texture');
+    assert.equal(traceUploads,1);
+    assert.deepEqual(traceTime,[12+traceElapsed*.0002,1]);
+    traceBytes??=bytes;assert.equal(bytes,traceBytes);
+  }
   const camera={floor:2,x:20.7,z:5.3,yaw:-2.65,pitch:-.14,lamp:false};
   const peer={floor:2,x:18.44,z:4.2,yaw:2.61,pitch:.16,lamp:true};
   const team=require('../rules.js').create('coop',1000);

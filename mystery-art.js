@@ -500,7 +500,17 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat,portals){
       if(marked)place(ring,lid.marks[i],.014,lid.row);
     }
   }
+  let traceBoard;
   function preview(id,bind,angle,flip=false,notch=3,pinTurn=null,code=0,keyAngle=0){
+    if(id==='wetTrace'){
+      if(!traceBoard)traceBoard=build(m=>{
+        m.asset('traceBoard');
+        const y=.01255;
+        m.face([[-.124,y,-.177],[.124,y,-.177],[.124,y,.177],[-.124,y,.177]],
+          [0,1,0],'#fffdf6',-4,0,[[0,0],[1,0],[1,1],[0,1]]);
+      });
+      bind(desk);bind(traceBoard,0,0,0,angle);return;
+    }
     if(id==='loanCard'){bind(desk);bind(loanCard,0,0,0,angle);return;}
     if(id==='heart'||id==='fitting'){
       heartPreview(bind,angle,flip,notch,pinTurn);return;
