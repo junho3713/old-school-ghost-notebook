@@ -501,16 +501,20 @@
       if(previous.phase==='waiting' && game.phase==='active'){setPanel('');showDay();toast('동료가 도착했습니다. 화면을 클릭해 탐사를 시작하세요.');}
       if(wasTrapped!==own().trapped){setPanel('');toast(own().trapped?captureHint():releaseHint());}
       else if(result.examined && !panel)inspect(result);
-      else if(result.notice)toast(result.notice);
+      else if(result.notice && !(study?.fitting && packet.action.startsWith('fit:')))toast(result.notice);
       else if(game.lastEvent!==previous.lastEvent && game.log[0])toast(game.log[0]);
       else if(lightNotice)toast(lightNotice);
       if(panel==='piano' && (game.music.sealed || !game.music.startedAt))closePanel(false);
       if(panel==='piano')pianoStatus();
-      if(panel==='inspect' && study){
+      if(panel==='inspect' && study?.fitting){
+        if(teleported && !game.science.installed)closePanel(false);
+        else updateFit(packet.action.startsWith('fit:')?result:null);
+      }else if(panel==='inspect' && study){
         const item=inspected==='rollShoes' && !game.mystery.roll.released?MYSTERY.shoeRecord(game):
           MYSTERY.evidence(game,seat).find(f=>f.key===inspected);
         if(!item)journal();
         else if(inspected==='rollShoes')updateSoles();
+        else if(inspected==='heart')heartText();
         else setText($('itemLead'),item.lead);
       }
       if(panel==='journal')journalText();
@@ -519,7 +523,7 @@
       else if(epoch===generation && (!netFail++||packet.action))toast(e.message||'서버 응답을 기다리고 있습니다.');}
     finally{if(epoch===generation)syncing=false;}
   }
-  function pose(){return {x:camera.x,z:camera.z,floor:camera.floor,yaw:camera.yaw,pitch:camera.pitch,lamp:camera.lamp,warp:camera.warp||0};}
+  function pose(){return {x:camera.x,z:camera.z,floor:camera.floor,yaw:camera.yaw,pitch:camera.pitch,lamp:camera.lamp,warp:camera.warp||0,fitting:Boolean(study?.fitting)};}
   function captureHint(){
     return (own().caughtByBell?'발소리를 들켰다. ':'')+'2-B 폐교실 분실물 사물함에 갇혔다. '+(session?'문을 두드리거나 손전등을 깜빡여 보자.':'문을 세 번 두드리자.');
   }
@@ -539,6 +543,7 @@
     if(result?.teleport||own().floor!==camera.floor||own().warp!==camera.warp)copyPose(own());
     if(before!==own().trapped && own().trapped){setPanel('');toast([result.notice,captureHint()].filter(Boolean).join(' '));}
     else if(before && !own().trapped)toast(releaseHint());
+    else if(study?.fitting && action.startsWith('fit:'))updateFit(result);
     else if(result.examined && !panel)inspect(result);
     else if(result?.notice)toast(result.notice);
     if(game.phase==='won'||game.phase==='lost')ending();hud(true);
@@ -547,6 +552,7 @@
     if(!isPlaying())return;
     wakeAudio();const c=RULES.context(game,seat,pose());
     if(!c.target)return;
+    if(c.kind==='fitting'){openFit();return;}
     if(c.kind==='roll'){rollDialog();return;}
     if(c.kind==='piano' && !game.music.sealed){command('use');piano();return;}
     command(own().trapped?'knock':'use');
@@ -554,11 +560,71 @@
   let inspected='',tapeHiss,study=null;
   function resetStudy(){
     const sheet=inspected.startsWith('seal');
-    study={sheet,flip:false,compare:0,turn:inspected==='chestPin'?.83:sheet?.04:-.19,
+    study={sheet,flip:false,compare:0,turn:inspected==='chestPin'?.83:sheet?.04:inspected==='heart'?0:-.19,
       tilt:sheet?1.32:inspected==='chestPin'?.53:inspected==='stallKey'?1.12:.82};
+    if(inspected==='heart')study.tilt=1.28;
+  }
+  function heartText(){
+    setText($('flipHeart'),study.flip?'앞면 보기':'뒤집기');
+    setText($('itemLead'),!study.flip?'뒷면의 금속판을 살펴보자.':!game.mystery.chestPin?
+      '테두리에서 끊긴 파란 선. 실험대에 남겨 둔 황동 핀에도 같은 물감이 묻어 있을까?':
+      game.mystery.stubDriver?'가슴에 넣기 전에 일자드라이버로 핀을 돌려 두 자국을 한 줄로 이어야 한다.':
+      '핀의 일자 홈을 돌릴 공구가 필요하다. 이젤을 고칠 때 쓴 건 어디에 뒀지?');
+  }
+  function openFit(){
+    inspected='fitting';
+    study={fitting:true,turn:0,tilt:1.48,flip:true,clicks:0,shown:0,movedAt:0,busy:false,error:''};
+    clearTimeout(toastTimer);$('toast').textContent='';
+    modal('inspect','심장 고정','<div class="evidenceLine">과학실　/　표본 조립</div>'+
+      '<p>핀 머리와 바깥 테에 파란 물감이 묻어 있다. 끊긴 선이 이어지도록 핀을 돌리자.</p>'+
+      '<p class="evidenceBack" role="status" id="fitLight"></p>'+
+      '<div class="turnHint">좌우로 드래그하거나 ← → 키로 한 칸씩 돌립니다.</div>'+
+      '<div class="row"><button data-do="pinLeft" aria-label="왼쪽으로 한 칸">↶ 왼쪽</button>'+
+      '<button data-do="pinRight" aria-label="오른쪽으로 한 칸">오른쪽 ↷</button>'+
+      '<button id="lockPin" data-do="lockPin">고정하기　E</button></div>'+
+      '<span class="pinReading" id="pinReading" aria-live="polite"></span>','evidence specimen pinStudy');
+    dlg.scrollTop=0;updateFit();
+  }
+  function pinPosition(){
+    const t=Math.min(1,Math.max(0,(performance.now()-study.movedAt)/135));
+    return study.shown+(study.clicks-study.shown)*t*t*(3-2*t);
+  }
+  function updateFit(reply=null){
+    if(!study?.fitting)return;
+    if(game.science.installed){
+      closePanel(!session);toast(reply?.notice||'딸깍. 모형 어깨의 흰 실밥이 떨린다.');return;
+    }
+    if(RULES.context(game,seat,pose()).kind!=='fitting'){
+      closePanel(false);toast('모형의 가슴이 손에서 멀어졌다.');return;
+    }
+    if(reply){
+      study.busy=false;
+      study.error=reply.notice||'핀이 튕겨 나왔다. 자국을 다시 맞춰 보자.';
+      study.shockAt=performance.now();
+    }
+    const ready=RULES.pinSupported(game,seat);
+    $('lockPin').disabled=!ready || study.busy;
+    const turn=(study.clicks%8+8)%8;
+    const bearings=['위','오른쪽 위','오른쪽','오른쪽 아래','아래','왼쪽 아래','왼쪽','왼쪽 위'];
+    const reading='핀 머리　'+bearings[turn]+'　·　바깥 테　'+bearings[RULES.pinMark(game)];
+    $('pinReading').setAttribute('aria-label',reading);
+    setText($('pinReading'),study.error?reading:'핀 머리　'+bearings[turn]);
+    setText($('fitLight'),!ready?(peerAway?'동료와 연결이 끊겼다.':'불빛이 사라졌다. 동료가 모형의 얼굴을 비춰야 한다.'):
+      study.busy?'핀을 누르고 있다.':study.error||(session?'동료가 얼굴을 비추고 있다.':'받침대에 고정한 불빛 아래서 눈동자가 멎었다.'));
+  }
+  function rotatePin(delta){
+    if(!study?.fitting || study.busy || !delta)return;
+    study.shown=pinPosition();study.movedAt=performance.now();study.clicks+=delta;
+    study.error='';tone(158,.026,.046,0,'triangle');updateFit();
+  }
+  function lockPin(){
+    if(!study?.fitting || study.busy || !RULES.pinSupported(game,seat))return;
+    study.busy=true;updateFit();
+    command('fit:'+((study.clicks%8+8)%8));
   }
   function turnItem(dx,dy){
     if(!study || panel!=='inspect')return;
+    if(study.fitting)return;
     study.turn+=dx;
     study.tilt=Math.max(study.sheet?.64:.23,Math.min(1.54,study.tilt+dy));
   }
@@ -583,7 +649,8 @@
   }
   function showStudy(item){
     inspected=item.key;resetStudy();
-    const flip=inspected==='rollShoes'?'<button data-do="flipShoe" id="flipShoe">밑창 보기</button><button id="traceCompare" data-do="traceCompare" hidden>왼쪽에 대기</button>':'';
+    const flip=inspected==='heart'?'<button data-do="flipHeart" id="flipHeart">뒤집기</button>':
+      inspected==='rollShoes'?'<button data-do="flipShoe" id="flipShoe">밑창 보기</button><button id="traceCompare" data-do="traceCompare" hidden>왼쪽에 대기</button>':'';
     const back=game.book===seat?'<button data-do="openNotes">수첩으로</button>':'<button data-do="close">내려놓기</button>';
     clearTimeout(toastTimer);$('toast').textContent='';
     modal('inspect',item.title,'<div class="evidenceLine">'+escapeHtml(item.from)+'</div>'+
@@ -637,11 +704,15 @@
     const cropX=small?1:.61,cropY=small?.54:1;
     if(study){
       const {tilt,turn,sheet}=study;
-      const size=sheet?.426:inspected==='chestPin'?.227:inspected==='rollShoes'?.40:.32;
-      const d=size*Math.max(1,innerHeight*cropY/(innerWidth*cropX));
-      const h=sheet?.006:inspected==='stallKey'?.011:.036;
+      const cardiac=inspected==='heart'||study.fitting;
+      const size=sheet?.426:inspected==='chestPin'?.227:inspected==='rollShoes'?.40:study.fitting?.181:cardiac?.225:.32;
+      const dt=performance.now()-(study.shockAt??-Infinity);
+      const shudder=dt>=0 && dt<450?.006*Math.sin(dt*.06)*Math.exp(-dt/135):0;
+      const d=(size+shudder)*Math.max(1,innerHeight*cropY/(innerWidth*cropX));
+      const h=sheet?.006:inspected==='stallKey'?.011:cardiac?.072:.036;
       return {floor:1,x:0,z:d*Math.cos(tilt),eyeHeight:h+d*Math.sin(tilt),
-        yaw:Math.PI,pitch:-tilt,lamp:false,cropX,cropY,study:inspected,turn,flip:study.flip,compare:study.compare};
+        yaw:Math.PI,pitch:-tilt,lamp:false,cropX,cropY,study:inspected,turn,flip:study.flip,compare:study.compare,
+        notch:cardiac?RULES.pinMark(game):undefined,pinTurn:study.fitting?pinPosition():null};
     }
     const angle=inspected==='rollTape'?Math.PI+.16:inspected==='rollTag'?.26:-.12;
     const d=Math.max(inspected==='rollTag'?.41:.335,.365*innerHeight*cropY/(innerWidth*cropX));
@@ -811,6 +882,8 @@
     const helper=own().trapped && other && !other.trapped && other.floor===WORLD.lockup.floor &&
       Math.hypot(other.x-WORLD.lockup.x,other.z-WORLD.lockup.z)<2.2;
     setText($('partner'),other&&peerAway?'동료 연결이 끊겼다. 괴담은 계속된다.':
+      other?.fitting && !game.science.installed?(RULES.pinSupported(game,other.id)?
+        '동료가 핀을 맞추고 있다. 불빛을 유지하자.':'동료가 핀을 맞추고 있다. 모형의 얼굴을 비추자.'):
       other?.trapped && knockAge>=0 && knockAge<1450?'똑, 똑. 2-B 분실물 사물함이 울린다.':
       helper?'철문 바로 앞에 동료가 있다.':'');
     const ctx=RULES.context(game,seat,pose());
@@ -895,6 +968,14 @@
     if(b.dataset.floor){mapFloor=Number(b.dataset.floor);selectedRoom=WORLD.floors[mapFloor].rooms[0].id;openMap(false);return;}
     if(b.dataset.room){selectedRoom=b.dataset.room;openMap(false);return;}
     switch(b.dataset.do){
+      case 'pinLeft':rotatePin(-1);break;
+      case 'pinRight':rotatePin(1);break;
+      case 'lockPin':lockPin();break;
+      case 'flipHeart':
+        if(study && inspected==='heart'){
+          study.flip=!study.flip;study.tilt=study.flip?1.42:1.28;study.turn=0;heartText();
+        }
+        break;
       case 'turnLeft':turnItem(-.52,0);break;
       case 'turnRight':turnItem(.52,0);break;
       case 'flipShoe':
@@ -910,7 +991,7 @@
         }
         break;
       case 'resetItem':
-        if(study){resetStudy();if(inspected==='rollShoes')updateSoles();}
+        if(study){resetStudy();if(inspected==='rollShoes')updateSoles();if(inspected==='heart')heartText();}
         break;
       case 'close':closePanel();break;case 'home':home();break;case 'create':enterRoom(false);break;case 'solo':newSolo();break;
       case 'openNotes':
@@ -964,6 +1045,10 @@
   window.addEventListener('pointermove',e=>{
     if(study && panel==='inspect' && e.pointerId===drag?.id){
       if(!e.buttons){drag=null;return;}
+      if(study.fitting){
+        const steps=Math.trunc((e.clientX-drag.x)/36);
+        drag.x+=steps*36;rotatePin(steps);return;
+      }
       turnItem((e.clientX-drag.x)*.012,(e.clientY-drag.y)*.008);
       drag.x=e.clientX;drag.y=e.clientY;return;
     }
@@ -1000,6 +1085,13 @@
     if(panel==='piano' && /^[1-7]$/.test(e.key) && !e.repeat){keyNote(Object.keys(noteHz)[Number(e.key)-1]);return;}
     if(!game||game.phase!=='active')return;
     if(panel){
+      if(panel==='inspect' && study?.fitting && ['ArrowLeft','ArrowRight','KeyE'].includes(e.code)){
+        e.preventDefault();
+        if(!e.repeat){
+          if(e.code==='KeyE')lockPin();else rotatePin(e.code==='ArrowLeft'?-1:1);
+        }
+        return;
+      }
       if(panel==='inspect' && study && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)){
         e.preventDefault();
         turnItem(e.code==='ArrowLeft'?-.13:e.code==='ArrowRight'?.13:0,
@@ -1051,7 +1143,7 @@
     const arr=[];
     for(const [id,p] of Object.entries(game.players)){
       if(id===seat)continue;
-      if(p.trapped){delete lastPeers[id];continue;}
+      if(p.trapped || p.away){delete lastPeers[id];continue;}
       let v=lastPeers[id];
       if(!v||v.warp!==p.warp)v=lastPeers[id]={...p};
       v.floor=p.floor;v.lamp=p.lamp;

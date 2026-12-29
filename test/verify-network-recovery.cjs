@@ -63,6 +63,21 @@ test('a reconnect learns its own last accepted sequence and a retried correction
   assert.equal(next.state.players.p1.lamp,false);
   assert.equal((await api('sync',{...a,seq:request.seq,pose:world.spawn})).state.players.p1.lamp,false);
 });
+test('the last flashlight pose cannot guard the cast after a disconnect',async()=>{
+  const [a,b]=await join();
+  await walk(a,'p1','mannequin');
+  const state=(await api('sync',a)).state;
+  const gaze=face(state.players.p1,{targetX:state.science.x,targetZ:state.science.z,targetY:1.59});
+  const pose={...state.players.p1,...gaze,lamp:true};
+  assert((await api('sync',{...a,pose})).state.science.watched);
+  let view=await api('sync',b);
+  for(let i=0;i<35 && !view.peerAway;i++)view=await api('sync',b);
+  assert(view.peerAway && view.state.players.p1.away);
+  assert(!view.state.science.watched);
+  const returned=await api('sync',{...a,pose});
+  assert(!returned.state.players.p1.away && returned.state.science.watched);
+  await api('leave',a);
+});
 test('two HTTP clients hear one knock on retry, share the lamp and reunite at the 2-B door',async()=>{
   const [a,b]=await join();
   await walk(a,'p1','mannequin',false);

@@ -36,7 +36,9 @@ for(const mode of ['solo','coop']) {
   }
   go(s,'p1','mannequin');
   if(mode==='solo') act(s,'p1');
-  act(s,'p1');act(s,'p1');assert(s.science.sealed);
+  assert.equal(r.context(s,'p1').kind,'fitting');
+  act(s,'p1','fit:'+r.pinMark(s));assert(s.science.installed);
+  act(s,'p1');assert(s.science.sealed);
   assert.equal(s.book,mode==='coop'?'p2':'p1');
   collectSecondNightEvidence(s,'p1',useAt);
   for(const note of s.music.pattern)assert(r.notes(s,s.book).includes(note));

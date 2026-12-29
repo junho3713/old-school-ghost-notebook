@@ -36,7 +36,10 @@ test('13번 spans both nights, allows a normal exit, and only answers at the dar
   assert.deepEqual(r.letters,[r.pupil[0],'',r.pupil[2]]);
   assert.match(R.notes(s,p.id),/2-A/);
   collectEvidence(s,p.id,go,use,act,delta=>s.tickAt+=delta);
-  use(s,p.id,'mannequin');act(s,p.id);act(s,p.id);
+  use(s,p.id,'mannequin');
+  assert.equal(R.context(s,p.id).kind,'fitting');
+  act(s,p.id,'fit:'+R.pinMark(s));assert(s.science.installed);
+  act(s,p.id);
   assert.equal(s.day,2);
   assert.equal(use(s,p.id,'rollTag').examined,'rollTag');
   assert.equal(s.mystery.roll.letters.join(''),r.pupil);

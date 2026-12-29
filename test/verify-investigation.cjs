@@ -54,7 +54,11 @@ useAt(pair,'mannequin');assert(!pair.science.installed && pair.items.heart);
 collectPart(pair,'chestPin','p1',true);
 useAt(pair,'mannequin');assert(!pair.science.installed && pair.items.heart);
 collectPart(pair,'stubDriver','p2',false);
-at(pair,'mannequin','p2');useAt(pair,'mannequin');assert(pair.science.installed);
+at(pair,'mannequin','p2');useAt(pair,'mannequin');
+assert.equal(R.context(pair,'p1').kind,'fitting');
+assert(!pair.science.installed,'use alone cannot fit the heart');
+press(pair,'p1','fit:0');assert(!pair.science.installed,'an invalid notch cannot fit the heart');
+press(pair,'p1','fit:'+R.pinMark(pair));assert(pair.science.installed);
 for(const key of ['ragRack','ragStall1','ragStall2']){
   const s=R.create('solo',time);
   assert(['ragRack','ragStall1','ragStall2'].includes(s.mystery.ragSpot));

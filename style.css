@@ -119,6 +119,10 @@ body:has(#overlay:not([hidden]) .evidence) :is(header,#hud,.vignette){visibility
 .specimen .row button {min-width:42px;min-height:42px;padding:.5rem .65rem}
 .specimen .row button[data-do^="turn"] {font-size:1.28rem}
 .specimen .row button:hover {background:#81432e}
+.pinStudy .pinReading{display:block;font-size:.82rem;margin-top:.9rem;color:#534733;word-break:keep-all}
+.pinStudy #lockPin{background:#713520;color:#fff3cf}
+.pinStudy #lockPin:disabled{opacity:.58;cursor:wait}
+@media(max-width:680px){.pinStudy .row button{font-size:.81rem;padding:.45rem .54rem}.pinStudy .pinReading{margin-top:.5rem}}
 .notebook button#reflect {
   padding:.42rem .7rem;min-height:38px;white-space:nowrap;font-size:.88rem;
   color:#324537;background:transparent;border:1px solid #626b55;

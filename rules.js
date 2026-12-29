@@ -31,7 +31,8 @@
       day:1,practice:false,bell:null,lights:darkRooms(),washroom:freshWashroom(now),mystery:mystery().create(),
       players:{p1:actor('p1', now)}, items:{heart:false, cloth:false},
       book:null, bookDrop:{...S('book')}, eastOpen:false, washKnockAt:null, log:[], lastEvent:0, tickAt:now,
-      science:{sealed:false, installed:false, stand:false, watched:false, due:0, x:model.targetX,z:model.targetZ},
+      science:{sealed:false, installed:false, stand:false, watched:false, due:0, x:model.targetX,z:model.targetZ,
+        notch:1+Math.floor(Math.random()*7)},
       music:{sealed:false, ...quietMusic(), pattern:[]}};
   }
   function quietMusic() {
@@ -215,7 +216,17 @@
     return !plan.props.some(q=>q.solid && eyeHeightProps.has(q.type)
       && cutsSight(p,target,q.x-q.hw,q.z-q.hd,q.x+q.hw,q.z+q.hd));
   }
-  const looking=(s,p)=>shinesOn(p,s.science,S('mannequin').floor,14,.63);
+  const looking=(s,p)=>!p.away && !p.fitting && shinesOn(p,s.science,S('mannequin').floor,14,.63);
+  // The lacquer on the outer ring stays put, even after reloading an older solo game.
+  function pinMark(s){
+    const n=s.science.notch;
+    return Number.isInteger(n) && n>=1 && n<=7?n:3;
+  }
+  function pinSupported(s,id){
+    return s.mode==='solo'?s.science.stand:actors(s).some(p=>p.id!==id && looking(s,p));
+  }
+  const canFit=s=>s.day===1 && !s.science.installed && !s.science.sealed &&
+    (s.mode==='coop'||s.science.stand) && s.items.heart && s.mystery.chestPin && s.mystery.stubDriver;
   function warpTo(p,spot,now) {
     Object.assign(p,{x:spot.x,z:spot.z,floor:spot.floor,yaw:spot.yaw || 0,pitch:0,warp:p.warp+1,movedAt:now});
   }
@@ -255,7 +266,7 @@
       s.book=null;
       s.bookDrop={floor:p.floor,x:p.x,z:p.z,room:room(p)};
     }
-    p.trapped=true; p.knocks=0; p.caughtByBell=byBell;
+    p.trapped=true; p.knocks=0; p.caughtByBell=byBell;p.fitting=false;
     s.lockup={id:p.id,caughtAt:now,knockAt:null,freedAt:null};
     if(s.music.steadyBy===p.id) s.music.steadyBy=null;
     warpTo(p,S('rescue'),now);
@@ -430,6 +441,7 @@
     if(key==='washEntry')return result(key,s.washroom?.entryOpen===false?'미닫이문 열기':'미닫이문 닫기');
     if(key==='book')return result(key,'괴담 수첩 줍기');
     if(key==='give')return result(key,'동료에게 수첩 건네기');
+    if(key==='mannequin' && canFit(s))return result(key,'심장 뒷면에 황동 핀 끼우기','fitting');
     if(key==='metronome'){
       const m=s.music;
       if(!m.startedAt || m.sealed || m.progress===3)return result(key,'멈춘 메트로놈 살펴보기');
@@ -442,7 +454,7 @@
     const labels={musicDoor:handleLabel,musicRearDoor:handleLabel,east2:'비상계단 빗장 풀기',washKnock:'문 두드리기',
       rescue:'가운데 철문을 열어 동료 구출하기',
       exit:(s.science.sealed && s.music.sealed)?'현관문 열고 탈출하기':'현관 봉인 확인',
-      mannequin:s.science.sealed?'봉인된 모형 살펴보기':s.mode==='solo' && !s.science.stand?'손전등 받침대 설치':!s.science.installed?(s.items.heart && s.mystery.chestPin && s.mystery.stubDriver?'심장 모형 끼워 고정하기':'빈 가슴 살피기'):(s.items.cloth?'하얀 천 덮어 봉인하기':'인체모형 살피기'),
+      mannequin:s.science.sealed?'봉인된 모형 살펴보기':s.mode==='solo' && !s.science.stand?'손전등 받침대 설치':!s.science.installed?'빈 가슴 살피기':(s.items.cloth?'하얀 천 덮어 봉인하기':'인체모형 살피기'),
       piano:s.music.sealed?'봉인된 피아노 살펴보기':s.music.progress===3?(mystery().missingSeal(s)?'뚜껑의 도장 자국 살피기':'피아노 뚜껑에 부적 붙이기'):'피아노 건반 살펴보기'};
     return result(key,labels[key] || '',key==='piano' && !s.music.sealed && s.music.progress<3 && s.music.startedAt?'piano':'use');
   }
@@ -469,7 +481,8 @@
     if(held.length)entries.push('소지품　'+held.join(' · '));
     if(s.science.installed)entries.push('가슴을 닫자 모형의 어깨에 걸린 흰 실밥이 떨렸다.');
     else if(s.items.heart){
-      entries.push('심장 뒷면　「표본용 황동 핀」 옆에 일자 홈이 패여 있다. 홈 가장자리에 파란 물감이 말라붙었다.');
+      entries.push('심장 뒷면　둥근 금속판 한쪽에 파란 물감이 말라붙었다. 가운데 구멍에서 자국이 뚝 끊긴다.');
+      if(c.chestPin && c.stubDriver)entries.push('조립 메모　「모형 앞에서 일자드라이버로 황동 핀을 돌려, 끊어진 파란 선을 이을 것.」');
       if(!c.broadcastRead && (!c.chestPin || !c.stubDriver))entries.push('약품장 대출표　「고정 공구는 숙직 일지 뒷장에 기입할 것.」');
     }
     else if(c.cabinetOpen)entries.push('열린 약품장　안쪽 받침에 심장 모형이 놓여 있다.');
@@ -609,6 +622,7 @@
       if(!c.chestPin && (here==='science'||c.stubDriver))return '해골에서 먼 쪽, 복도 가까운 실험대 끝에 불빛을 비추면 황동이 반짝이지 않을까?';
       if(!c.stubDriver)return '이젤 너머 창가에 긴 작업대가 있다. 손전등을 비추면 파란 물감 묻은 공구가 보일까?';
       if(s.science.installed)return '가슴을 닫아도 눈이 움직인다. 어깨에 걸린 실밥은 어떤 천에서 풀렸을까?';
+      if(c.chestPin && (s.mode==='coop'||s.science.stand))return '심장 뒷면에서 끊긴 물감 자국과 핀 머리의 파란 선을 한 줄로 이으면 어떨까?';
       if(s.mode==='solo')return s.science.stand?'빛이 고정됐다. 모형의 가슴에 꼭 맞는 물건이 있었지?':'두 손을 쓰면서도 모형에 빛을 붙들어 둘 방법이 있을까?';
       return '한 사람이 가슴을 여는 동안, 다른 사람의 눈과 손전등은 어디를 향해야 할까?';
     }
@@ -673,6 +687,15 @@
       if(!wasReleased && s.mystery.roll.released)addLog(s,'2층 서쪽 끝에서 마지막 출석을 부르는 소리가 들렸다.');
       return notice;
     }
+    if(action.startsWith('fit:')){
+      if(key!=='mannequin' || !canFit(s) || !/^fit:[0-7]$/.test(action))return '지금은 핀을 끼울 수 없다.';
+      if(!pinSupported(s,id))return '모형이 눈을 깜박였다. 동료가 얼굴을 비춰야 한다.';
+      if(+action.slice(4)!==pinMark(s))return '핀이 헛돈다. 바깥 테와 핀 머리의 파란 선이 끊겨 있다.';
+      g.installed=true;
+      for(const a of actors(s))a.fitting=false;
+      addLog(s,'딸깍. 모형의 가슴 안에서 뛰던 소리가 멎었다.');
+      return '황동 핀이 맞물렸다. 어깨에 걸린 흰 실밥이 떨린다.';
+    }
     if(action!=='use') return '';
     const clue=mystery(),wasKnown=clue.recorded(s,key);
     const discovery=clue.use(s,p,key,now);
@@ -721,7 +744,7 @@
           if(!s.items.heart) return '가슴의 빈 홈에 뭔가 끼웠던 자국이 있다.';
           if(!s.mystery.chestPin)return '심장이 홈에서 미끄러진다. 파란 물감 자국이 끊긴 자리에 황동 고정핀이 빠져 있다.';
           if(!s.mystery.stubDriver)return '핀 머리에 일자 홈이 있다. 짧은 드라이버가 있어야 가슴 안에서 돌릴 수 있다.';
-          g.installed=true;return '황동 핀을 돌리자 심장이 맞물렸다. 어깨에 걸린 흰 실밥이 떨린다.';
+          return '일자드라이버로 핀을 돌려 끊긴 물감 자국을 이어 보자.';
         }
         if(!s.items.cloth) return '모형의 어깨에 흰 실밥이 걸려 있다.';
         return returnForSecondDay(s,now);
@@ -784,6 +807,7 @@
     if(Number.isFinite(pose.yaw)) p.yaw=pose.yaw%(Math.PI*2);
     if(Number.isFinite(pose.pitch)) p.pitch=Math.max(-1.53,Math.min(1.53,pose.pitch));
     if(typeof pose.lamp==='boolean') p.lamp=pose.lamp;
+    p.fitting=Boolean(pose.fitting && canFit(s) && Number.isFinite(targetScore(s,p,'mannequin',S('mannequin'))));
     p.movedAt=now;return true;
   }
   function step(s,id,pose=null,action='',now=Date.now()) {
@@ -816,7 +840,7 @@
     const spot=S(key);
     return spot && room(p)===spot.room && Number.isFinite(targetScore(s,p,key,spot));
   }
-  const rules={create,createMusicPractice,addPlayer,context,objective,notes,journalPages,scoreLine,reflection,supportsPianist,finalDeadline,bellPhase,dismissalTrail,step,tick,pitches,canInspect};
+  const rules={create,createMusicPractice,addPlayer,context,objective,notes,journalPages,scoreLine,reflection,supportsPianist,finalDeadline,bellPhase,dismissalTrail,step,tick,pitches,canInspect,pinMark,pinSupported};
   root.RULES=rules;
   if(typeof module!=='undefined' && module.exports) module.exports=rules;
 })(globalThis);

@@ -175,7 +175,47 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
     }
   }
   const desk=build(m=>m.top('maple1',0,-.003,0,1.42,.79,'#dcceb6',0,-2));
-  function preview(id,bind,angle,flip=false){
+  // Keep the front, back, plate witness mark and pin in the same local frame.
+  // The whole teaching model can turn, but only the pin spins in the socket.
+  let faceUp,plateUp,enamel,indexedPin;
+  function heartPreview(bind,angle,back,notch,pinTurn){
+    bind(desk);
+    if(!back){
+      faceUp??=build(m=>m.asset('cardiacInsert',undefined,[0,.061,.10],null,Math.PI/2));
+      bind(faceUp,0,0,0,angle);return;
+    }
+    plateUp??=build(m=>{
+      m.set(0,0,Math.PI);
+      m.asset('cardiacInsert',undefined,[0,.061,-.10],null,-Math.PI/2);
+    });
+    enamel??=build(m=>{
+      // An irregular, pointed end keeps the mark readable without colour.
+      const stroke=(pts,y,color)=>m.face(pts.map(([u,v])=>[u*.001,y,-v*.001]),[0,1,0],color,paint);
+      stroke([[-3.1,18.5],[3.2,18.8],[2.5,34],[-2.7,33]],.1199,'#1775bf');
+      stroke([[-2.3,19],[-1.1,19.2],[-.4,29],[-1.8,32]],.1202,'#519fd3');
+      stroke([[-5,30],[4.8,30.4],[.2,38]],.1203,'#217dc5');
+      stroke([[-2.9,31],[2.8,31],[.3,35.4]],.1206,'#d2f3ee');
+      stroke([[2.8,24],[3.5,22],[3.2,29]],.1201,'#267ac8');
+    });
+    bind(plateUp,0,0,0,angle);
+    bind(enamel,0,0,0,angle-notch*Math.PI/4);
+    if(pinTurn==null)return;
+    indexedPin??=build(m=>{
+      const k=.48;
+      m.set(0,0,Math.PI/2);
+      m.asset('specimenPin',[k,k,k],[-.0362*k,.0814,0],cobalt,0,true);
+      m.set();
+      m.face([[-.003,.1273,-.003],[.0034,.1273,-.004],[.0031,.1273,-.0144],[-.003,.1273,-.0144]],
+        [0,1,0],'#1775bf',paint);
+      m.face([[-.0025,.1276,-.006],[-.001,.1276,-.0036],[-.0013,.1276,-.0147],[-.002,.1276,-.0143]],
+        [0,1,0],'#519fd3',paint);
+    });
+    bind(indexedPin,0,0,0,angle-pinTurn*Math.PI/4);
+  }
+  function preview(id,bind,angle,flip=false,notch=3,pinTurn=null){
+    if(id==='heart'||id==='fitting'){
+      heartPreview(bind,angle,flip,notch,pinTurn);return;
+    }
     if(id==='rollShoes'){
       if(flip && !soles)soles=build(m=>m.asset('pupilShoes',[1,1,1],[0,.084,0],null,Math.PI));
       bind(desk);

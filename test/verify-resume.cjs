@@ -18,7 +18,7 @@ function tab(localStorage){
       addEventListener:(k,f)=>listeners.set(id+'-'+k,f),querySelector:()=>el(id+'Child'),querySelectorAll:()=>[]});
     return nodes.get(id);
   }
-  const document={getElementById:el,hidden:false,addEventListener:noop,querySelectorAll:()=>[]};
+  const document={getElementById:el,hidden:false,addEventListener:(k,f)=>listeners.set('doc-'+k,f),querySelectorAll:()=>[]};
   const sandbox=vm.createContext({WORLD,RULES,MYSTERY,localStorage,sessionStorage:storage(),document,
     location:{protocol:'file:',search:'?muted=1'},URLSearchParams,performance,devicePixelRatio:1,innerWidth:960,innerHeight:600,
     window:{addEventListener:(k,f)=>listeners.set(k,f)},matchMedia:()=>({matches:false}),
@@ -27,9 +27,36 @@ function tab(localStorage){
   vm.runInContext(client.replace("  window.addEventListener('resize',sceneSize);",harness+"  window.addEventListener('resize',sceneSize);"),sandbox);
   return {el,click:id=>el(id).onclick(),hide:()=>listeners.get('pagehide')(),peek:sandbox.peek,coop:sandbox.coop,
     view:sandbox.studyView,captiveView:sandbox.captiveView,turn:sandbox.turn,
+    key:code=>listeners.get('doc-keydown')({code,key:code,target:{tagName:'BODY',dataset:{}},preventDefault:noop}),
+    drag:dx=>{
+      const down={pointerId:1,button:0,buttons:1,target:el('overlay'),clientX:30,clientY:31,preventDefault:noop};
+      el('overlay').onpointerdown(down);listeners.get('pointermove')({...down,clientX:30+dx});listeners.get('pointerup')(down);
+    },
     examine:item=>listeners.get('dialog-click')({target:{closest:()=>({dataset:{item}})}}),
     choose:action=>listeners.get('dialog-click')({target:{closest:()=>({dataset:{do:action}})}})};
 }
+test('the notebook heart and the interactive pin share a mark, including after a save and reload',()=>{
+  const s=RULES.create('solo',1000);
+  Object.assign(s.players.p1,{floor:2,x:19.5,z:3.74,yaw:Math.PI,pitch:-.28});
+  Object.assign(s.science,{notch:3,stand:true});
+  s.book='p1';s.bookDrop=null;s.items.heart=true;
+  Object.assign(s.mystery,{chestPin:true,stubDriver:true,bookFound:true});
+  const disk=storage(s),b=tab(disk);
+  b.click('continueSolo');b.click('bookBtn');b.examine('heart');
+  assert(!b.view().flip);b.choose('flipHeart');
+  assert(b.view().flip);assert.equal(b.view().notch,3);assert.equal(b.view().pinTurn,null);
+  b.choose('resetItem');assert(!b.view().flip);
+  b.choose('close');b.click('use');
+  assert.equal(b.view().study,'fitting');assert.equal(b.view().notch,3);
+  b.choose('lockPin');assert.match(b.el('fitLight').textContent,/헛돈다/);
+  assert(!b.peek().game.science.installed);
+  b.choose('pinLeft');b.key('ArrowRight');b.drag(73);b.choose('pinRight');
+  assert.match(b.el('pinReading').textContent,/오른쪽 아래/);
+  b.key('KeyE');assert.equal(b.peek().panel,'');assert(b.peek().game.science.installed);
+  b.hide();const a=tab(disk);a.click('continueSolo');
+  assert(a.peek().game.science.installed);assert.equal(a.peek().game.day,1);
+  a.click('bookBtn');assert.doesNotMatch(a.el('collected').innerHTML,/data-item="heart"/);
+});
 test('a legacy lockup resumes inside, remembers signals and never saves a pose inside solid geometry',()=>{
   const s=RULES.create('solo',100),p=s.players.p1;
   Object.assign(p,{x:14,z:9.6});s.mystery.keyTaken=true;

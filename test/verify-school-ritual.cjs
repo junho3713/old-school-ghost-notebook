@@ -79,7 +79,8 @@ function sealFirstDay(s){
   if(s.mode==='coop')go(s,'p2','mannequin');
   go(s,'p1','mannequin');
   if(s.mode==='solo')act(s,'p1');
-  act(s,'p1');assert.equal(s.science.installed,true);
+  assert.equal(r.context(s,'p1').kind,'fitting');
+  act(s,'p1','fit:'+r.pinMark(s));assert.equal(s.science.installed,true);
   const before=structuredClone(s.players);
   const result=act(s,'p1');
   assert(result.teleport);

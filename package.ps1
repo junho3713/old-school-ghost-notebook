@@ -11,7 +11,7 @@ $sourceFiles = @(
     'make_pianist_hair.py', 'make_classroom_props.py', 'make_curved_props.py', 'make_foyer.py', 'make_rooms.py', 'make_wing.py',
     'make_entrance.py', 'make_locker_coat.py', 'make_wall_fan.py', 'make_curtain.py', 'make_hydrant.py', 'make_globe.py',
     'make_evidence.py', 'make_ritual_tools.py', 'make_indoor_shoes.py', 'make_lockup.py', 'make_rescuer.py',
-    'accompanist-skin.png', 'AGENTS.md', 'package.json', 'test'
+    'make_cardiac.py', 'make_watch_lamp.py', 'accompanist-skin.png', 'AGENTS.md', 'package.json', 'test'
 ) | ForEach-Object { Join-Path $PSScriptRoot $_ }
 if (-not $DestinationPath) {
     $parentDir = Split-Path -Parent $PSScriptRoot
