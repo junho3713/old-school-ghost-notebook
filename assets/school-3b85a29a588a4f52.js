@@ -724,7 +724,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   const freshTape=()=>({track:16,motion:'',at:null});
   function newRoll(){
     const {roster}=w().nameTag;
-    return {pupil:roster[Math.floor(Math.random()*roster.length)],letters:['','',''],seen:false,released:false,retryAt:0,
+    return {pupil:roster[Math.floor(Math.random()*roster.length)],letters:['','',''],seen:false,vent:false,released:false,retryAt:0,
       registerAt:null,tape:freshTape(),tag:{open:false,at:null}};
   }
   function rollReady(s,p){
@@ -829,10 +829,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   function rollNotes(s){
     const r=s.mystery.roll;
     if(s.practice||!r)return '';
-    if(!r.seen && !r.trace && !r.shoes && r.tag?.at==null && r.tape?.at==null && !r.letters.some(Boolean) && !s.mystery.clockRead && !s.mystery.deskRead && !s.music.sealed)return '';
+    if(!r.seen && !r.vent && !r.trace && !r.shoes && r.tag?.at==null && r.tape?.at==null && !r.letters.some(Boolean) && !s.mystery.clockRead && !s.mystery.deskRead && !s.music.sealed)return '';
     const [a,b,c]=r.letters;
     if(r.released)return '마지막 출석 · 13번 '+r.letters.join('')+'　출석\n「네.」 작은 대답이 들리자 1-B 출석부에서 13번 옆의 ×가 ○로 바뀌었다.';
     const lines=['여백에 번진 글씨 · 13번　'+r.letters.map(v=>v||'□').join(' ')];
+    if(r.vent)lines.push('2-B 사물함　손전등을 끄자 쪽지에 「1-B　13번」이 비쳤다. 누군가 번호에 빨간 동그라미를 쳤다.');
     if(r.trace)lines.push(r.shoes?'복도 바닥에 찍힌 뒤축. 수첩에 본뜬 발자국을 실내화 밑창에 대 보자.':
       '하교 종이 멎자 젖은 발자국이 남았다. 뒤축에서 딱 한 줄이 비었다. 현관 분실 실내화장을 살펴보자.');
     if(r.shoes)lines.push('현관 13번 칸　왼쪽에 1-B, 오른쪽에 13. 이름을 지운 자리가 아직 젖어 있다.');
@@ -1622,7 +1623,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       s.bookDrop={floor:p.floor,x:p.x,z:p.z,room:room(p)};
     }
     p.trapped=true; p.knocks=0; p.caughtByBell=byBell;p.fitting=false;
-    s.lockup={id:p.id,caughtAt:now,knockAt:null,freedAt:null};
+    s.lockup={id:p.id,caughtAt:now,knockAt:null,firstKnockAt:null,drivenAt:null,freedAt:null};
     if(s.music.steadyBy===p.id) s.music.steadyBy=null;
     if(s.music.guardBy===p.id){s.music.guardBy=null;s.music.guardSince=0;}
     warpTo(p,S('rescue'),now);
@@ -1796,6 +1797,30 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     if(empty)Object.assign(g,{x:anchor.targetX,z:anchor.targetZ,yaw:0,neck:0,gaze:0,bow:0});
     Object.assign(g,{due:0,pursuing:null,stepAt:null,stoppedAt:null,strikeAt:null});
   }
+  function tickLocker(s,free,now){
+    const door=s.lockup;
+    if(!Number.isFinite(door?.firstKnockAt) || door.freedAt!=null)return;
+    const age=now-door.firstKnockAt,captive=s.players[door.id];
+    if(age<300 || age>=5400 || !captive?.trapped || captive.away)return;
+    // Light from outside can drive the visitor off but cannot erase the mark
+    // behind the grille. Only the captive can see it in the dark.
+    const roll=s.mystery.roll;
+    if(age>=2600 && !s.practice && !roll.released && captive.lamp===false)roll.vent=true;
+    if(s.mode!=='coop' || door.drivenAt!=null)return;
+    const cell=world().lockup,vent={x:cell.x,y:cell.eye,z:cell.z};
+    for(const p of free){
+      if(p.away || p.trapped || p.fitting || !p.lamp || p.floor!==cell.floor ||
+         p.z<=vent.z || room(p)!==S('rescue').room)continue;
+      // A reconnect can clear the away flag before the next accepted pose.
+      // Require fresh aim in this encounter, even on the captive's tick.
+      if(!(p.movedAt>=door.firstKnockAt && p.movedAt<=now && now-p.movedAt<=500))continue;
+      const dx=vent.x-p.x,dy=vent.y-1.59,dz=vent.z-p.z,d=Math.hypot(dx,dy,dz);
+      const ray=(Math.sin(p.yaw)*dx+Math.cos(p.yaw)*dz)*Math.cos(p.pitch)+dy*Math.sin(p.pitch);
+      if(d>6.3 || !(ray>=.972*d) || blockedReach(world().floors[cell.floor],p,vent,1.59,'rescue'))continue;
+      door.drivenAt=now;
+      return;
+    }
+  }
   function tick(s,now) {
     const dt=Math.max(0,Math.min((now-s.tickAt)/1000,.5));
     s.tickAt=now;
@@ -1804,6 +1829,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     const free=actors(s).filter(p=>!p.trapped);
     tickBell(s,free,now);
     tickCast(s,free,now,dt);
+    tickLocker(s,free,now);
     if(s.day!==2 || s.phase!=='active' || !s.music.startedAt || s.music.sealed) {s.music.cue=null;return;}
     const inMusic=free.filter(p=>!p.trapped && room(p)===S('piano').room);
     const music=s.music;
@@ -2166,6 +2192,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       if(action!=='use' && action!=='knock') return '2-B 폐교실에 갇혔다.';
       const door=s.lockup??={id:p.id,caughtAt:null,freedAt:null};
       if(s.mode==='coop' && door.knockAt!=null && now-door.knockAt<460)return '';
+      // Old saves with earlier knocks have already spent the encounter.
+      if(p.knocks===0 && door.firstKnockAt==null)door.firstKnockAt=now;
       door.knockAt=now;
       p.knocks++;
       if(s.mode==='solo' && p.knocks>=3) {release(s,p,now); return '잠금쇠가 열렸다.';}
@@ -5490,6 +5518,37 @@ function musicPullAngle(game,door,clock,sweep){
   }
   return sweep;
 }
+// Both pupils see the same visit from opposite sides of the steel. Only
+// the first knock in a capture can start it, even across a solo reload.
+function lockerVisit(game,clock,cell){
+  const e=game?.lockup;
+  if(!Number.isFinite(e?.firstKnockAt) || e.freedAt!=null || game.phase!=='active')return null;
+  const t=clock-e.firstKnockAt,held=game.players[e.id];
+  if(t<300 || t>=5400 || !held?.trapped || held.away)return null;
+  const ease=(lo,hi,v=t)=>{
+    const u=Math.min(1,Math.max(0,(v-lo)/(hi-lo)));
+    return u*u*(3-2*u);
+  };
+  const recoil=e.drivenAt==null?0:ease(0,450,clock-e.drivenAt);
+  const leave=Math.max(recoil,ease(4330,5400));
+  if(leave>=1)return null;
+  const advance=ease(330,1540),snap=ease(1790,2140),near=snap*(1-leave);
+  const nod=ease(970,1570),gaze=ease(1370,1450),tip=ease(2700,3510);
+  const breath=Math.sin(t*.0053),sway=.006*Math.sin(t*.007);
+  const x=cell.x-.048+.49*(1-advance)+.114*(1-snap)+sway-.16*leave;
+  const z=cell.z+.552+.87*(1-advance)+.39*(1-snap)+.52*leave;
+  const helper=game.players[e.id==='p1'?'p2':'p1'];
+  const clearance=!helper || helper.floor!==cell.floor || helper.away || helper.trapped?
+    1:ease(.52,.98,Math.hypot(x-helper.x,z-helper.z));
+  const fade=ease(300,810)*(1-leave)*clearance;
+  if(fade<=0)return null;
+  return {x,z,fade,near,recoil,
+    bend:(.16*nod+.32*snap+.006*breath)*(1-leave),
+    tilt:.48*(1-nod)+.27*nod-.17*snap-.39*tip+.40*recoil,
+    look:-.61*(1-nod)+.13-.12*tip+.45*recoil,
+    nod:.077-.42*near+.013*breath-.20*recoil,
+    iris:.19*(1-gaze)-.12*gaze+.15*ease(2370,2440)-.08*tip};
+}
 function createSchoolRenderer(canvas) {
   const gl = canvas.getContext('webgl', {alpha:false, antialias:true, powerPreference:'low-power'});
   if (!gl) throw new Error('WebGL을 시작할 수 없습니다. 브라우저의 그래픽 가속 설정을 확인해 주세요.');
@@ -5564,6 +5623,7 @@ function createSchoolRenderer(canvas) {
     uniform mediump vec4 keyAction;
     uniform mediump vec4 basinShape, washMotion;
     uniform vec4 pianistPose,castPose;
+    uniform mediump vec4 ventPose;
     uniform lowp float spareTorch;
     uniform vec3 pianistLook, eyeCentres[2];
     varying mediump vec4 figurePoint;
@@ -5695,6 +5755,14 @@ function createSchoolRenderer(canvas) {
         localPos.yz=pin+down*(localPos.yz-pin);
         localNormal.yz=down*localNormal.yz;
       }
+      if(ventPose.y>0.){
+        // Hinge from the waist. The hem and feet stay on the boards when
+        // the face tips down to the middle opening of the Blender door.
+        mat2 stoop=turnY(-ventPose.x*smoothstep(.81,1.08,pos.y));
+        vec2 waist=vec2(.96,0.);
+        localPos.yz=waist+stoop*(localPos.yz-waist);
+        localNormal.yz=stoop*localNormal.yz;
+      }
       if(surface.x>18.5&&surface.x<21.5){
         if(surface.x<19.5){
           localPos=vec3(pos.x*basinShape.x,basinShape.z,pos.z*basinShape.y);
@@ -5761,6 +5829,7 @@ function createSchoolRenderer(canvas) {
     uniform mediump vec4 sealSlip; // moving sheet's centre, cosine and sine in desk space
     uniform mediump vec2 traceTime;
     uniform mediump vec4 lockerLight; // inside, captive beam, knock, outside beam
+    uniform mediump vec4 ventPose; // waist, visibility, distance blend, recoil
     uniform mediump vec4 stallInk; // left and right prints, failed rhythm, tally
     uniform mediump vec2 bailTurn;
     uniform mediump vec4 keyAction;
@@ -6081,7 +6150,28 @@ function createSchoolRenderer(canvas) {
         }
         vec3 paint=shadeFigure(m,dye,figurePoint.xyz,normalize(normal),view,fixture,world,lamp*cone,d2,figurePoint.w);
         paint+=partnerLight(normalize(normal))*(dye*(.31+.69*figurePoint.w)+.018);
-        if(spareTorch<-.5){
+        if(ventPose.y>0.){
+          // Project the actual five slots onto her skin. The eyes catch
+          // light from the yard even with both torches switched off.
+          if(ventPose.y<1.){
+            // The shadow frays from the feet up, following the body rather
+            // than the pixel grid. Eyes are the last part to leave.
+            float ragged=texture2D(tex,(vec2(1.018,3.018)+.96*fract(q.xy*vec2(2.4,.26)))/4.).r;
+            float edge=q.y*.408+.16*ragged+.066*sin(q.x*131.+q.y*7.)+.032*sin(q.x*306.);
+            if(edge+.025<1.-ventPose.y)discard;
+            paint*=.32+.68*smoothstep(.0,.09,edge+ventPose.y-1.);
+          }
+          float along=${WORLD.lockup.depth.toFixed(3)}/max(${WORLD.lockup.depth.toFixed(3)},world.z-${(WORLD.lockup.z-WORLD.lockup.depth).toFixed(3)});
+          float atDoor=mix(${WORLD.lockup.eye.toFixed(3)},world.y-${WORLD.floorHeight.toFixed(3)},along);
+          float band=1.-smoothstep(.010,.024,abs(mod(atDoor-1.494+.025,.050)-.025));
+          float grille=band*(1.-smoothstep(.107,.135,abs(atDoor-1.494)));
+          float key=smoothstep(1.28,1.58,q.y);
+          paint*=vec3(.53,.64,.68)*(.25+.75*key);
+          paint+=dye*key*(vec3(.086,.143,.157)+vec3(.48,.41,.32)*grille*lockerLight.y);
+          paint+=vec3(.016,.030,.044)*ventPose.z*key;
+          if(m<22.5 && q.z>.13)paint+=vec3(.38,.44,.48)*smoothstep(.09,.44,dye.r);
+          paint+=ventPose.w*dye*vec3(.14,.24,.32);
+        }else if(spareTorch<-.5){
           // This is the same figure seen at the piano. Only her shoulders
           // and face reach the window, never the posed fingers at the keys.
           if(world.z<7.202 || world.y<1.05 || (q.x>.182 && q.y<1.15))discard;
@@ -6769,6 +6859,13 @@ function createSchoolRenderer(canvas) {
           float vents=1.-smoothstep(.11,.16,abs(h-1.494));
           float spill=lockerLight.w*(.35+.65*edge*vents);
           color+=base*(vec3(.088,.16,.19)*(.7+.45*vents+lockerLight.z)+vec3(.94,.84,.60)*spill);
+          if(m<-.5 && h<1.34 && h>1.22)color+=base*vec3(.31,.28,.23);
+          if(lockerLight.x>1. && vents>0.){
+            vec2 uv=vec2(u,h-1.468);
+            float mist=texture2D(tex,(vec2(1.015,3.015)+fract(uv*5.5)*.96)/4.).g;
+            float cover=1.-smoothstep(.035,.143,length(uv*vec2(.76,1.26))+.052*(mist-.5));
+            color+=vec3(.16,.22,.24)*(lockerLight.x-1.)*cover*mist;
+          }
         }
         if(m>2.5 && m<3.5 && world.z>.91){
           vec2 uv=vec2(u+.07*world.z,h);
@@ -7006,6 +7103,7 @@ function createSchoolRenderer(canvas) {
   uniforms.rollInk=gl.getUniformLocation(program,'rollInk');
   uniforms.dutyGlass=gl.getUniformLocation(program,'dutyGlass');
   uniforms.spareTorch=gl.getUniformLocation(program,'spareTorch');
+  uniforms.ventPose=gl.getUniformLocation(program,'ventPose');
   for(const key of ['eye','offset','basis','scale','spin','tex','labels','lamp','direction','power[0]','basinShape','washMotion','stallPlanes[0]','mirrorInk','mirrorState','attendance','pianistPose','pianistLook','eyeCentres[0]']) uniforms[key]=gl.getUniformLocation(program,key);
   if(SCHOOL_PROPS.eyeCentres?.length===6)gl.uniform3fv(uniforms['eyeCentres[0]'],SCHOOL_PROPS.eyeCentres);
   const attributes=['pos','norm','col','uv','surface'].map(name=>gl.getAttribLocation(program,name));
@@ -7291,6 +7389,38 @@ function createSchoolRenderer(canvas) {
     lc.font='bold '+(text.length>9?24:text.length>6?29:38)+'px Malgun Gothic, sans-serif';
     lc.fillText(text,x+128,y+42,224);
     for(const side of [12,244]){lc.beginPath();lc.arc(x+side,y+40,2.2,0,Math.PI*2);lc.fill();}
+    if(type==='lockerInk'){
+      lc.fillStyle='#d4c098';lc.fillRect(x,y,256,80);
+      lc.save();lc.translate(x+128,y+40);lc.rotate(-.04);
+      for(const v of [-25,-6,13,32]){
+        lc.fillStyle='#73665066';lc.fillRect(-128,v,256,1.4);
+      }
+      for(let j=0;j<680;j++){
+        lc.fillStyle=j%2?'#382d1526':'#eed2a633';
+        lc.fillRect(j*83.72%256-128,j*j*4.79%78-39,1+j%5,.6+j%2);
+      }
+      lc.lineJoin=lc.lineCap='round';
+      const ink=(color,w,...pts)=>{
+        lc.strokeStyle=color;lc.lineWidth=w;lc.beginPath();lc.moveTo(pts[0],pts[1]);
+        for(let j=2;j<pts.length;j+=2)lc.lineTo(pts[j],pts[j+1]);
+        lc.stroke();
+      };
+      const dark='#281d16',red='#82190b';
+      ink(dark,6,-95,-6,-80,-18,-84,19);
+      ink(dark,5,-66,-1,-47,-3);
+      ink(dark,5,-29,-17,-33,19);
+      ink(dark,5,-32,-17,-20,-19,-9,-17,-6,-11,-13,-5,-27,0,-12,0,-5,4,-8,12,-21,18,-34,19);
+      ink(dark,6,32,-8,47,-18,41,19);
+      ink(dark,6,65,-16,89,-18,71,0,85,1,89,10,80,18,66,20,61,18);
+      const loop=[];
+      for(let k=0;k<66;k++){
+        const a=k*.19;
+        loop.push(60+(48+.064*k)*Math.cos(a),-2+(26+.069*k)*Math.sin(a)-6*Math.cos(a));
+      }
+      ink(red,3,...loop,109,6,115,19);
+      ink(red,2,103,21,105,34);
+      lc.restore();
+    }
     if(type==='scratched'){
       lc.fillStyle='#c3b291';lc.fillRect(x,y,256,80);
       lc.save();lc.translate(x+126,y+40);lc.rotate(-.028);
@@ -9426,9 +9556,9 @@ function createSchoolRenderer(canvas) {
   doorBuilder.asset('lockupDoor');
   doorBuilder.label(0,1.21,.0366,.28,.084,'분 실 물','paper',0);
   const cellDoor=doorBuilder.finish();
-  const cellNotes=['세 번 두드려','빛을 깜빡여'].map(text=>{
+  const cellNotes=['세 번 두드려','빛을 깜빡여','1-B　13번'].map((text,i)=>{
     const m=meshBuilder();m.set(0,0,Math.PI);
-    m.label(0,1.285,.0086,.22,.085,text,'scratched',0);
+    m.label(0,1.285,.0086,.22,.085,text,i===2?'lockerInk':'scratched',0);
     return m.finish();
   });
   const cellBounds={x1:cell.x-.31,x2:cell.x+.31,z1:cell.z-.06,z2:cell.z+.58,y1:.07,y2:1.8};
@@ -9448,8 +9578,10 @@ function createSchoolRenderer(canvas) {
         beam=Math.max(0,Math.min(1,(dot-.65)*3.5))/(1+d*d*.085);
       }
     }
-    gl.uniform4f(uniforms.lockerLight,camera.locked?1:0,captive?.lamp&&!captive.away?1:0,hit,beam);
-    if(camera.floor!==cell.floor || Math.abs(camera.x-cell.x)>16 || !inView(cellBounds,rise))return;
+    const visitor=game && (camera.locked || viewRoom?.id==='empty2')?lockerVisit(game,clock,cell):null;
+    const mist=visitor?visitor.near*visitor.fade:0;
+    gl.uniform4f(uniforms.lockerLight,camera.locked?1+mist:0,captive?.lamp&&!captive.away?1:0,hit,beam);
+    if(camera.floor!==cell.floor || Math.abs(camera.x-cell.x)>16 || !inView(cellBounds,rise))return visitor;
     let yaw=hit ? -.078*hit*Math.sin(dt*.046) : 0;
     if(event?.freedAt!=null){
       const t=Math.max(0,(clock-event.freedAt)/2200);
@@ -9462,7 +9594,20 @@ function createSchoolRenderer(canvas) {
     const x=cell.x+cell.hinge*(1-Math.cos(yaw))-.034*Math.sin(yaw);
     const z=cell.z+cell.hinge*Math.sin(yaw)+.034*(1-Math.cos(yaw));
     bind(cellDoor,x,rise,z,yaw);
-    if(camera.locked)bind(cellNotes[game.mode==='solo'?0:1],x,rise,z,yaw);
+    if(camera.locked){
+      const r=game.mystery?.roll,ink=r?.vent && !r.released && !camera.lamp;
+      bind(cellNotes[ink?2:game.mode==='solo'?0:1],x,rise,z,yaw);
+    }
+    return visitor;
+  }
+  function drawVisitor(a){
+    gl.uniform4f(uniforms.ventPose,a.bend,a.fade,a.near,a.recoil);
+    gl.uniform4f(uniforms.pianistPose,a.look,.31,.2,a.nod);
+    gl.uniform3f(uniforms.pianistLook,a.iris,.045,a.tilt);
+    gl.uniform1f(uniforms.spareTorch,-1);
+    bind(actors.shadow,a.x,rise,a.z,Math.PI);
+    gl.uniform1f(uniforms.spareTorch,0);
+    gl.uniform4f(uniforms.ventPose,0,0,0,0);
   }
   const actors={model:actor('model'),sheet:actor('sheet'),shadow:actor('shadow'),heart:actor('heart')}, pickups={};
   const gateLeaves=[-1,1].map(side=>{
@@ -10199,7 +10344,7 @@ function createSchoolRenderer(canvas) {
       lightsUploaded=true;
     }
     viewRoom=WORLD.floors[floor].rooms.find(r=>r.z1===0 && x>r.x1 && x<r.x2 && z<r.z2-.06);
-    prepareLockup(camera,game,gameNow??game?.tickAt??0);
+    const visitor=prepareLockup(camera,game,gameNow??game?.tickAt??0);
     const nearby=WORLD.stairAt(x,z,4.0),other=floor===1?2:1;
     // The only opening between stories is the stairwell. Stay conservative
     // while the eye crosses the floor slab on the upper run.
@@ -10292,6 +10437,7 @@ function createSchoolRenderer(canvas) {
         }
       }
       const ghost=game?.music?.shadow;
+      if(visitor && figureVisible(visitor.x,visitor.z,'empty2'))drawVisitor(visitor);
       if(ghost)drawAccompanist(game,camera,gameNow??game.tickAt,figureVisible(ghost.x,ghost.z,'music'));
       if(game?.music?.sealed)bind(sealMesh,piano.x,rise,piano.z,piano.yaw);
       else if(game?.music?.progress===3 && game.mystery?.sealLeft && game.mystery?.sealRight && x<9)
@@ -10901,6 +11047,37 @@ function createWashroomAudio(context, world, destination=context.destination) {
     connectShot(source,gain,.87*pan);source.start();
   }
   let lastLockerCue='', latchClip;
+  let ventBreath,breathAt=null,stopBreath;
+  function breathSound(clock){
+    const e=game?.lockup;
+    if(!sound || document.hidden || !game || game.phase!=='active' || panel==='pause' || readingSolo() ||
+       !e || e.id!==seat || !own()?.trapped || e.drivenAt!=null || !Number.isFinite(e.firstKnockAt)){
+      stopBreath?.();stopBreath=null;return;
+    }
+    // A single filtered exhale as the face reaches the vent. A late
+    // reconnect must not play it over the closing latch.
+    const age=clock-e.firstKnockAt;
+    if(breathAt===e.firstKnockAt || age<2010 || age>2350 || audioCtx?.state!=='running' ||
+       !audioCtx.createBufferSource)return;
+    breathAt=e.firstKnockAt;
+    if(!ventBreath){
+      const rate=audioCtx.sampleRate;
+      ventBreath=audioCtx.createBuffer(1,Math.ceil(.98*rate),rate);
+      const out=ventBreath.getChannelData(0);
+      let rumble=0,hiss=0,wind=0;
+      for(let i=0;i<out.length;i++){
+        const t=i/rate,air=Math.random()*2-1;
+        rumble+=.036*(air-rumble);hiss+=(.24-.16*t)*(air-hiss);
+        wind+=.0019*(air-wind);
+        const attack=Math.min(1,t*15),end=Math.min(1,(out.length-i)/(.32*rate));
+        const pressure=.69+.25*Math.sin(t*12)+Math.min(.22,Math.abs(wind)*6);
+        out[i]=(hiss-.7*rumble)*attack*end*end*pressure;
+      }
+    }
+    const source=audioCtx.createBufferSource(),gain=audioCtx.createGain();
+    source.buffer=ventBreath;gain.gain.value=.26;
+    stopBreath=connectShot(source,gain,-.1);source.start();
+  }
   function lockerSound(clock){
     const event=game.lockup;
     if(!event){lastLockerCue='';return;}
@@ -11050,6 +11227,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
     source.start();
   }
   function ambient(t) {
+    if(stopBreath || game?.lockup?.firstKnockAt!=null)breathSound(game?gameTime(t):0);
     if (!game || game.phase!=='active') {themeTrack?.silence();pianoTrack?.leave();return;}
     modelStep(t);paneSound(t);
     if(panel!=='pause' && !readingSolo() && !document.hidden)washroomSound(t);
@@ -11212,7 +11390,9 @@ function createWashroomAudio(context, world, destination=context.destination) {
     const cell=WORLD.lockup;
     // Let a slight upward glance clear a louvre instead of permanently hiding the other face.
     const peek=Math.max(-.028,Math.min(.036,(camera.pitch-.035)*.34));
-    return {...camera,locked:true,x:cell.x,z:cell.z-cell.depth,floor:cell.floor,eyeHeight:cell.eye+peek};
+    const portrait=Math.max(0,Math.min(1,(innerHeight/innerWidth-1.35)*1.32));
+    const lean=portrait*Math.min(1,Math.max(0,(-camera.pitch-.23)*3.7));
+    return {...camera,locked:true,x:cell.x,z:cell.z-cell.depth-.081*lean,floor:cell.floor,eyeHeight:cell.eye+peek};
   }
   function showDay(){
     clearTimeout(dayTimer);
@@ -12412,11 +12592,34 @@ function createWashroomAudio(context, world, destination=context.destination) {
     }else if(hall)call='종이 멎을 때까지 움직이지 마.';
     setText($('bellCall'),call);
   }
+  function lockerHint(clock){
+    const e=game.lockup;
+    if(!Number.isFinite(e?.firstKnockAt) || e.freedAt!=null)return '';
+    const age=clock-e.firstKnockAt,driven=e.drivenAt!=null,roll=game.mystery.roll;
+    if(age<300 || !game.players[e.id]?.trapped)return '';
+    if(e.id!==seat){
+      if(driven && clock-e.drivenAt<2250)return '형체가 물러난다. 가운데 철문을 열자.';
+      if(!driven && age<5400 && WORLD.roomAt(camera.floor,camera.x,camera.z)?.id==='empty2')
+        return '누가 철문 앞에 서 있다. 통풍구를 손전등으로 비춰 보자.';
+      return '';
+    }
+    if(!game.practice && !roll.released){
+      if(roll.vent && !camera.lamp)return camera.pitch<-.37?'빨간 동그라미가 수첩에 옮겨졌다.':'통풍구 아래 쪽지가 바뀌었다. 내려다보자.';
+      if(!roll.vent && age<5400){
+        if(!camera.lamp)return '철문 아래서 종이 긁는 소리가 난다.';
+        return driven?'얼굴이 사라졌다. 손전등을 끄고 쪽지를 보자.':'「눈이 마주치면 손전등을 꺼.」';
+      }
+    }
+    if(driven && clock-e.drivenAt<2000)return '바깥에서 비친 불빛에 얼굴이 물러났다.';
+    return '';
+  }
   function hud(force=false) {
     if(!game||!own()||departure)return;
     const t=performance.now();if(!force && t<hudAt)return;hudAt=t+140;
     setText($('chapter'),game.practice?'음악실 봉인 연습':game.day+'일차');
     setText($('motionLabel'),own().trapped?'시선':'이동');
+    $('aim').hidden=own().trapped;
+    $('use').classList.toggle('inLocker',own().trapped);
     if(game.book!==seat)lastPage='';
     $('bookBtn').classList.toggle('newPage',game.book===seat && lastPage!==RULES.notes(game,seat));
     const a=game.science.sealed,b=game.music.sealed;
@@ -12435,7 +12638,8 @@ function createWashroomAudio(context, world, destination=context.destination) {
     const knockAge=clock-(game.lockup?.knockAt??-Infinity);
     const helper=own().trapped && other && !other.trapped && other.floor===WORLD.lockup.floor &&
       Math.hypot(other.x-WORLD.lockup.x,other.z-WORLD.lockup.z)<2.2;
-    setText($('partner'),other&&peerAway?'동료 연결이 끊겼다. 괴담은 계속된다.':
+    const warning=lockerHint(clock);
+    setText($('partner'),other&&peerAway?'동료 연결이 끊겼다. 괴담은 계속된다.':warning?warning:
       other?.fitting && !game.science.installed?(RULES.pinSupported(game,other.id)?
         '동료가 핀을 맞추고 있다. 불빛을 유지하자.':'동료가 핀을 맞추고 있다. 모형의 얼굴을 비추자.'):
       other?.trapped && knockAge>=0 && knockAge<1450?'똑, 똑. 2-B 분실물 사물함이 울린다.':
