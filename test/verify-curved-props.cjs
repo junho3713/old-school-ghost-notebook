@@ -10,6 +10,7 @@ test('Blender prop exports keep smooth shading, occlusion and deliberate hard ed
   const pack=vm.runInNewContext(props+';SCHOOL_PROPS');
   const curved=new Set(['pupilDesk','dutyPC','dutyChair','phoneLamp','beamScale','janitor','linkLock','medChest',
     'chair','stockBottle','apothecary','flask','microscope','firstAid','pianoSeat',
+    'cabinetKey','specimenPin','paintDriver',
     'testRack','bedRail','enamelTray','drawerPull','lockerPull','rolledDoor','paConsole','journal','gauze',
     'entryBench','hallClock','lockerCoat','wallFan','schoolCurtain','fireCabinet','deskGlobe']);
   for(const [name,blocks] of Object.entries(pack.models)){
@@ -54,8 +55,9 @@ test('Blender prop exports keep smooth shading, occlusion and deliberate hard ed
 // visible floors, for WebGL 1 with and without 32-bit element buffers.
 function frameDigest(wide){
   const buffers={},hash=createHash('sha256');
-  let wideCalls=0;
+  let wideCalls=0,counts=[];
   const capture=(start,count,idx)=>{
+    counts.push(count/3);
     const src=buffers.array.data;
     assert.equal(count%3,0);
     const vertices=new Float32Array(count*13);
@@ -99,6 +101,24 @@ function frameDigest(wide){
     renderer.draw({floor,x,z,yaw,pitch:-.18,lamp:true},game,[],'normal',1500);
   }
   assert.ok(power?.length && power.every(v=>v===0),'every building light starts off, even with the flashlight enabled');
+  const {spots}=require('../world.js');
+  game.mystery.keyRevealed=true;
+  for(const [id,triangles] of [['stallKey',3166],['chestPin',2848],['stubDriver',2928]]){
+    const {x,z,floor,yaw,targetY,targetX,targetZ}=spots[id];
+    const pitch=Math.atan2(targetY-1.59,Math.hypot(targetX-x,targetZ-z));
+    const look=angle=>{
+      counts=[];
+      renderer.draw({x,z,floor,yaw:angle,pitch,lamp:true},game,[],'normal',1500);
+      return counts.includes(triangles);
+    };
+    assert.ok(look(yaw),id+' should be visible from the pickup position');
+    assert.ok(!look(yaw+Math.PI),id+' should be culled behind the player');
+    game.mystery[id==='stallKey'?'keyTaken':id]=true;
+    assert.ok(!look(yaw),id+' should leave the scene after collection');
+    counts=[];
+    renderer.draw({x:0,z:.21,floor:1,yaw:Math.PI,pitch:-.62,eyeHeight:.17,study:id,turn:.3},game);
+    assert.deepEqual(counts,[2,triangles],id+' must reuse only the desk and original model');
+  }
   assert.equal(wideCalls>0,wide);
   return hash.digest('hex');
 }

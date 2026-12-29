@@ -81,21 +81,35 @@ const server = http.createServer(async (req,res)=>{
   const player=room.seats.get(body.token);
   if(!player) return json(res,403,{error:'참가 정보가 만료되었습니다.'});
   if(route==='/api/leave') {
-    rooms.delete(room.code);
+    // The other player may still be waiting for the final poll.
+    room.seats.delete(body.token);
+    if(!states.has(room.state.phase) || !room.seats.size)rooms.delete(room.code);
     return json(res,200,{ok:true});
   }
   room.seen=now;
   player.seen=now;
   const away=peerAway(room,player.id,now);
-  // Retried input packets must not apply a knock, a switch, or a key twice.
-  if(Number.isSafeInteger(body.seq) && body.seq<=player.seq) {
-    return json(res,200,{state:view(room.state,player.id),notice:'',teleport:false,peerAway:away});
+  const reply=result=>json(res,200,{state:view(room.state,player.id),...result,peerAway:away,lastSeq:player.seq});
+  const sequenced=Number.isSafeInteger(body.seq);
+  if(sequenced && body.seq<=player.seq) {
+    // Replay only the input result, never the old view or the action. A warp,
+    // phase change or newer command invalidates the old investigation dialog.
+    const last=player.last;
+    if(body.seq===player.seq && last && last.phase===room.state.phase &&
+        last.warp===room.state.players[player.id].warp)return reply(last.result);
+    return reply({notice:'',teleport:false});
   }
-  if(Number.isSafeInteger(body.seq)) player.seq=body.seq;
   const pose=body.pose && typeof body.pose==='object' ? body.pose : null;
-  const action=typeof body.action==='string' && body.action.length<=32 ? body.action : '';
+  const action=typeof body.action==='string' && body.action.length<=32 && room.seats.size===2 ? body.action : '';
   const result=rules.step(room.state,player.id,pose,action,now);
-  return json(res,200,{state:view(room.state,player.id),...result,peerAway:away});
+  if(sequenced){
+    player.seq=body.seq;
+    // A retried investigation needs its original text. Pickups are already in
+    // the snapshot and must not announce themselves a second time.
+    player.last={phase:room.state.phase,warp:room.state.players[player.id].warp,
+      result:result.examined?result:{notice:'',teleport:Boolean(result.teleport)}};
+  }
+  return reply(result);
 });
 const cleanup=setInterval(()=>{
   for(const [code,room] of rooms) {

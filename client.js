@@ -219,6 +219,7 @@
   function setPanel(name) {
     if(panel==='pause' || name==='pause' || readingSolo() || (!session && (name==='journal'||name==='inspect')))lastTime=0;
     keys.clear();padPointers.clear();drag=null; panel=name;
+    if(name!=='inspect')study=null;
     if(name==='pause'||name==='home'||name==='end'||readingSolo()){pianoTrack?.silence();themeTrack?.silence();washroomTrack?.silence();heardWash=false;}
     if(name && document.pointerLockElement === canvas) document.exitPointerLock();
     $('home').hidden = name!=='home'; $('hud').hidden = !game || name==='home';
@@ -427,6 +428,11 @@
       else if(lightNotice)toast(lightNotice);
       if(panel==='piano' && (game.music.sealed || !game.music.startedAt))closePanel(false);
       if(panel==='piano')pianoStatus();
+      if(panel==='inspect' && study){
+        const item=MYSTERY.evidence(game,seat).find(f=>f.key===inspected);
+        if(!item)journal();
+        else setText($('itemLead'),item.lead);
+      }
       if(panel==='journal')journalText();
       if(game.phase==='won'||game.phase==='lost')ending();hud(true);
     }catch(e){if(epoch===generation && [403,404,410].includes(e.status)){home();party('방이 닫혔습니다. 새 방에서 다시 만날 수 있습니다.');}
@@ -447,8 +453,8 @@
     if(previousDay!==game.day){enterSecondDay();return;}
     if(switchRoom && !result?.teleport && game.phase==='active')roomSwitchChange(switchRoom,previousLight);
     if(result?.teleport||own().floor!==camera.floor||own().warp!==camera.warp)copyPose(own());
-    if(before!==own().trapped && own().trapped){setPanel('');toast(captureHint());}
-    if(result.examined && !panel)inspect(result);
+    if(before!==own().trapped && own().trapped){setPanel('');toast([result.notice,captureHint()].filter(Boolean).join(' '));}
+    else if(result.examined && !panel)inspect(result);
     else if(result?.notice)toast(result.notice);
     if(game.phase==='won'||game.phase==='lost')ending();hud(true);
   }
@@ -460,7 +466,30 @@
     if(c.kind==='piano' && !game.music.sealed){command('use');piano();return;}
     command(own().trapped?'knock':'use');
   }
-  let inspected='',tapeHiss;
+  let inspected='',tapeHiss,study=null;
+  function resetStudy(){
+    const sheet=inspected.startsWith('seal');
+    study={sheet,turn:inspected==='chestPin'?.83:sheet?.04:-.19,
+      tilt:sheet?1.32:inspected==='chestPin'?.53:inspected==='stallKey'?1.12:.82};
+  }
+  function turnItem(dx,dy){
+    if(!study || panel!=='inspect')return;
+    study.turn+=dx;
+    study.tilt=Math.max(study.sheet?.64:.23,Math.min(1.54,study.tilt+dy));
+  }
+  function inspectItem(key){
+    if(panel!=='journal')return;
+    const item=MYSTERY.evidence(game,seat).find(f=>f.key===key);
+    if(!item)return;
+    inspected=key;resetStudy();
+    modal('inspect',item.title,'<div class="evidenceLine">'+escapeHtml(item.from)+'</div>'+
+      '<p>'+escapeHtml(item.note)+'</p><p class="evidenceBack" id="itemLead">'+escapeHtml(item.lead)+'</p>'+
+      '<div class="turnHint">물건을 드래그하거나 방향키로 돌려 보세요.</div>'+
+      '<div class="row"><button data-do="turnLeft" aria-label="왼쪽으로 돌리기">↶</button>'+
+      '<button data-do="turnRight" aria-label="오른쪽으로 돌리기">↷</button>'+
+      '<button data-do="resetItem">원위치</button><button data-do="openNotes">수첩으로</button></div>','evidence specimen');
+    dlg.scrollTop=0;
+  }
   function playTape(){
     if(!sound||document.hidden||audioCtx?.state!=='running'||!audioCtx.createBufferSource)return;
     if(!tapeHiss){
@@ -481,10 +510,11 @@
     for(const dt of [1.51,1.94]){tone(117,.07,.18,dt,'triangle');tone(261,.033,.09,dt+.014);}
   }
   function inspect(result){
+    study=null;
     inspected=result.examined;
     const [line,title,note]={
       deskMemo:['1-A　/　김서윤','접힌 당번 쪽지','번호를 본 뒤에는 손전등도 꺼. 문을 한 박자씩 세 번 두드리고, 안에서 두 번 답할 때까지 가만히 있어.'],
-      broadcastLog:['숙직실　/　교구 대출','숙직 일지','황동 핀은 해골 표본 옆, 복도 쪽 실험대 끝에. 이젤 수리에 쓴 일자드라이버는 창가 작업대에.'],
+      broadcastLog:['숙직실　/　교구 대출','숙직 일지','황동 핀은 복도 쪽 실험대 끝에 두었다. 해골 표본에서 먼 쪽이다. 이젤 수리에 쓴 일자드라이버는 창가 작업대에.'],
       rollBook:['1-B　/　결석 13번','출석부의 빈칸'],
       rollTape:['1-C　/　방송반','마지막 호명'],
       rollTag:['2-A　/　분실물','헤진 실내화 주머니']
@@ -500,6 +530,14 @@
   function closeUp(){
     const spot=WORLD.spots[inspected],small=innerWidth<=680;
     const cropX=small?1:.61,cropY=small?.54:1;
+    if(study){
+      const {tilt,turn,sheet}=study;
+      const size=sheet?.426:inspected==='chestPin'?.227:.32;
+      const d=size*Math.max(1,innerHeight*cropY/(innerWidth*cropX));
+      const h=sheet?.006:inspected==='stallKey'?.011:.036;
+      return {floor:1,x:0,z:d*Math.cos(tilt),eyeHeight:h+d*Math.sin(tilt),
+        yaw:Math.PI,pitch:-tilt,lamp:false,cropX,cropY,study:inspected,turn};
+    }
     const angle=inspected==='rollTape'?Math.PI+.16:inspected==='rollTag'?.26:-.12;
     const d=Math.max(inspected==='rollTag'?.41:.335,.365*innerHeight*cropY/(innerWidth*cropX));
     const tilt=inspected==='deskMemo'||inspected==='broadcastLog'?1.31:1.075;
@@ -586,6 +624,10 @@
     $('bookBtn').classList.toggle('newPage',false);
     $('reflect').hidden=!question;
     setText($('journalText'),notes);
+    const collected=$('collected'),items=MYSTERY.evidence(game,seat);
+    collected.hidden=!items.length;
+    const buttons=items.map(i=>'<button data-item="'+i.key+'">'+escapeHtml(i.title)+'</button>').join('');
+    if(collected.innerHTML!==buttons)collected.innerHTML=buttons;
     const {sealLeft,sealRight}=game.mystery;
     const rubbing=$('sealRubbing');
     rubbing.hidden=game.day!==2 || game.book!==seat || !(sealLeft || sealRight);
@@ -604,7 +646,8 @@
     const past='<details id="past" hidden><summary>접어 둔 기록</summary><div id="oldEntries" class="noteBody"></div></details>';
     const scraps='<div id="sealRubbing" class="sealRubbing" role="img" hidden><i id="leftScrap" aria-hidden="true"></i><i id="rightScrap" aria-hidden="true"></i></div>';
     const extra='<details id="extraCase" hidden><summary id="extraTitle"></summary><div id="extraText" class="noteBody"></div></details>';
-    modal('journal','괴담 수첩',question+scraps+'<div class="noteBody" id="journalText" aria-live="polite"></div>'+extra+past+'<div class="row"><button id="giveBook" data-do="give">곁의 동료에게 건네기</button></div>','notebook',reflect);
+    const tray='<div id="collected" role="group" aria-label="수집한 물건 자세히 보기" hidden></div>';
+    modal('journal','괴담 수첩',question+tray+scraps+'<div class="noteBody" id="journalText" aria-live="polite"></div>'+extra+past+'<div class="row"><button id="giveBook" data-do="give">곁의 동료에게 건네기</button></div>','notebook',reflect);
     dlg.scrollTop=0;
     showReflection(false);
     journalText();
@@ -724,11 +767,15 @@
   dlg.addEventListener('submit',e=>{if(e.target.id==='joinForm'){e.preventDefault();enterRoom(true);}});
   dlg.addEventListener('click',e=>{
     const b=e.target.closest('button,[data-room]');if(!b)return;
+    if(b.dataset.item){inspectItem(b.dataset.item);return;}
     if(b.dataset.note){keyNote(b.dataset.note);return;}
     if(b.dataset.syllable!==undefined){typeName(+b.dataset.syllable);return;}
     if(b.dataset.floor){mapFloor=Number(b.dataset.floor);selectedRoom=WORLD.floors[mapFloor].rooms[0].id;openMap(false);return;}
     if(b.dataset.room){selectedRoom=b.dataset.room;openMap(false);return;}
     switch(b.dataset.do){
+      case 'turnLeft':turnItem(-.52,0);break;
+      case 'turnRight':turnItem(.52,0);break;
+      case 'resetItem':if(study)resetStudy();break;
       case 'close':closePanel();break;case 'home':home();break;case 'create':enterRoom(false);break;case 'solo':newSolo();break;
       case 'openNotes':
         journal();
@@ -760,6 +807,10 @@
   });
   function look(dx,dy,scale){camera.yaw-=dx*scale;camera.pitch=Math.max(-1.25,Math.min(1.25,camera.pitch-dy*scale));}
   document.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas&&isPlaying())look(e.movementX,e.movementY,.0023);});
+  $('overlay').onpointerdown=e=>{
+    if(!study||panel!=='inspect'||drag||e.target!==$('overlay')||e.button!==0)return;
+    e.preventDefault();drag={id:e.pointerId,x:e.clientX,y:e.clientY};
+  };
   canvas.onpointerdown=e=>{
     if(!isPlaying() || e.button!==0 || drag || document.pointerLockElement===canvas)return;
     wakeAudio();canvas.focus({preventScroll:true});
@@ -769,6 +820,11 @@
   // Drag events bubble to the window even after the pointer leaves the canvas.
   // A pointer lock supplies its own relative mouse events when granted.
   window.addEventListener('pointermove',e=>{
+    if(study && panel==='inspect' && e.pointerId===drag?.id){
+      if(!e.buttons){drag=null;return;}
+      turnItem((e.clientX-drag.x)*.012,(e.clientY-drag.y)*.008);
+      drag.x=e.clientX;drag.y=e.clientY;return;
+    }
     if(!isPlaying()||document.pointerLockElement===canvas||e.pointerId!==drag?.id)return;
     if(!e.buttons){drag=null;return;}
     look(e.clientX-drag.x,e.clientY-drag.y,.004);drag.x=e.clientX;drag.y=e.clientY;
@@ -802,6 +858,12 @@
     if(panel==='piano' && /^[1-7]$/.test(e.key) && !e.repeat){keyNote(Object.keys(noteHz)[Number(e.key)-1]);return;}
     if(!game||game.phase!=='active')return;
     if(panel){
+      if(panel==='inspect' && study && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)){
+        e.preventDefault();
+        turnItem(e.code==='ArrowLeft'?-.13:e.code==='ArrowRight'?.13:0,
+          e.code==='ArrowUp'?.075:e.code==='ArrowDown'?-.075:0);
+        return;
+      }
       if(!e.repeat && panel==='inspect' && e.code==='KeyN')journal();
       else if(!e.repeat && ((e.code==='KeyN'&&panel==='journal')||(e.code==='KeyM'&&panel==='map')||(e.code==='KeyE'&&panel==='inspect'))){e.preventDefault();closePanel();}
       return;
@@ -874,7 +936,7 @@
       const result=await post('sync',{code:saved.code,token:saved.token});
       if(generation!==epoch || panel!=='home')return;
       if(!result.state?.players[saved.seat])return;
-      session={code:saved.code,token:saved.token};seq=Date.now()*10;seat=saved.seat;game=result.state;copyPose(own());
+      session={code:saved.code,token:saved.token};seq=result.lastSeq??Date.now()*10;seat=saved.seat;game=result.state;copyPose(own());
       if(game.phase==='waiting')party();else if(game.phase==='active'){setPanel('');hud(true);toast('협동 방에 다시 연결했습니다.');}else ending();
     }catch{}
   }

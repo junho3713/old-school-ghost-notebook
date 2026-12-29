@@ -1,4 +1,5 @@
 /* Portable meshes for the sheets players find, the medicine locker and its key. */
+const sealTear=[.49,.56,.50,.54,.45,.48,.42,.53,.51,.55,.48];
 function makeInvestigationProps(world,meshBuilder,signTexture,mat){
   const {paper,metal,wood,paint,glass}=mat;
   function build(model){const m=meshBuilder();model(m);return m.finish();}
@@ -9,71 +10,15 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
     m.asset('nightLog');m.top('log',.018,.0297,0,.282,.233,'#f8f3e5');
   });
   const key=build(m=>{
-    const bronze='#9c8051';
-    const ring=(i,j)=>{
-      const t=i*Math.PI/14,v=j*Math.PI/4;
-      const n=[Math.cos(v)*Math.cos(t),Math.sin(v),Math.cos(v)*Math.sin(t)];
-      return [[-.043+.032*Math.cos(t)+.007*n[0],.014+.007*n[1],.035*Math.sin(t)+.007*n[2]],n];
-    };
-    for(let i=0;i<28;i++)for(let j=0;j<8;j++){
-      const quad=[ring(i,j),ring(i+1,j),ring(i+1,j+1),ring(i,j+1)];
-      m.face(quad.map(q=>q[0]),quad.map(q=>q[1]),bronze,metal);
-    }
-    m.box(.051,.014,0,.135,.013,.014,bronze,metal);
-    m.box(.11,.014,.015,.013,.014,.037,bronze,metal);
-    m.box(.087,.014,.012,.012,.014,.026,bronze,metal);
-    m.beam([-.07,.013,0],[-.096,.013,-.034],.004,'#797464',metal);
-    m.box(-.111,.012,-.055,.077,.012,.045,'#985446',paint);
-    m.top('infirmaryTag',-.111,.0186,-.055,.071,.042);
-    m.box(.034,.021,0,.105,.003,.004,'#dbc797',metal);
+    m.asset('cabinetKey');
+    m.top('infirmaryTag',-.139,.0119,-.009,.074,.044);
   });
-  // Smooth elliptical sections with a separate normal on each shoulder.
-  function turned(m,stations,height,colors,material){
-    const count=24;
-    const ring=([x,ry,rz])=>Array.from({length:count},(_,i)=>{
-      const a=i*Math.PI*2/count;return [x,height+ry*Math.cos(a),rz*Math.sin(a)];
-    });
-    const rings=stations.map(ring);
-    for(let i=0;i<count;i++){
-      const j=(i+1)%count;
-      for(let k=1;k<rings.length;k++){
-        const normal=(row,l)=>{
-          const a=l*Math.PI*2/count,dy=Math.cos(a)/stations[row][1],dz=Math.sin(a)/stations[row][2];
-          const [dx,sy,sz]=rings[k][l].map((v,h)=>v-rings[k-1][l][h]);
-          const nx=-(sy*dy+sz*dz)/dx,len=Math.hypot(nx,dy,dz);
-          return [nx/len,dy/len,dz/len];
-        };
-        const finish=material===paint?colors[i%6===0?1:0]:colors[0];
-        m.face([rings[k-1][i],rings[k-1][j],rings[k][j],rings[k][i]],
-          [normal(k-1,i),normal(k-1,j),normal(k,j),normal(k,i)],finish,material);
-      }
-      const end=rings.length-1;
-      m.face([[stations[0][0],height,0],rings[0][j],rings[0][i]],[-1,0,0],colors[0],material);
-      m.face([[stations[end][0],height,0],rings[end][i],rings[end][j]],[1,0,0],colors[0],material);
-    }
-  }
-  const pin=build(m=>{
-    const brass=['#c9a35e'];
-    turned(m,[[-.102,.036,.036],[-.092,.043,.043],[-.065,.043,.043],[-.057,.022,.022],
-      [.081,.020,.020],[.089,.014,.014],[.099,.014,.014],[.105,.019,.019],[.139,.012,.012]],.0397,brass,metal);
-    // The screwdriver engages a dark slot across the broad brass head.
-    m.box(-.1028,.0397,0,.0018,.008,.060,'#50402e',paint);
-    for(let k=0;k<5;k++)m.box(-.089+k*.005,.0796,0,.002,.001,.020,'#85683e',metal);
-  });
-  const driver=build(m=>{
-    turned(m,[[-.143,.011,.012],[-.141,.022,.023],[-.136,.031,.033],[-.129,.036,.038],
-      [-.114,.039,.041],[-.089,.040,.041],[-.060,.039,.040],[-.048,.037,.038],[-.028,.030,.032],
-      [-.014,.027,.030],[-.009,.033,.034],[-.006,.034,.034],[0,.033,.033],[.005,.027,.028]],
-      .0397,['#a84c34','#893e30'],paint);
-    // Dried cobalt on the handle matches the stain in the model's slot.
-    m.round(-.087,.078,.004,.018,.003,.014,'#26558a',paint);
-    m.round(-.063,.079,-.008,.008,.003,.007,'#294e75',paint);
-    turned(m,[[.005,.022,.023],[.021,.020,.020],[.026,.009,.009],[.119,.009,.009],
-      [.131,.005,.015],[.158,.002,.016]],.0397,['#bcbdb0'],metal);
-  });
+  const cobalt={'#34485d':'#2478c5'};
+  const pin=build(m=>m.asset('specimenPin',undefined,undefined,cobalt));
+  const driver=build(m=>m.asset('paintDriver',undefined,undefined,cobalt));
   // Both pieces sample one ink impression, split along an irregular common tear.
   const sealUV=signTexture('봉','tornSeal');
-  const seam=[.49,.56,.50,.54,.45,.48,.42,.53,.51,.55,.48];
+  const seam=sealTear;
   function sealHalf(side){
     return build(m=>{
       function vertex(u,v){
@@ -176,6 +121,13 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
     const {floor,targetX:x,targetZ:z}=S[id];
     return {id,floor,x,z,yaw,model,bounds:{x1:x-.29,x2:x+.29,z1:z-.29,z2:z+.29,y1:.81,y2:.94}};
   });
+  // Expand the key bounds along its slide path so it cannot vanish mid-answer.
+  function findBounds({targetX:x,targetZ:z},y,slide=0){
+    return {x1:x-.25,x2:x+.25,z1:z-.25-slide,z2:z+.25,y1:y-.01,y2:y+.1};
+  }
+  for(const find of finds)find.bounds=findBounds(S[find.id],find.y);
+  const keyBounds=findBounds(S.stallKey,.002,.43);
+  const joined=finds.filter(f=>f.day===2);
   function draw(camera,game,bind,now,heart,cloth,inView){
     const floor=camera.floor;
     const mystery=game?.mystery,rise=(floor-1)*world.floorHeight;
@@ -186,7 +138,8 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
     }
     for(const find of finds){
       const spot=S[find.id];
-      if(mystery && game.day===find.day && spot.floor===floor && !mystery[find.id])
+      if(mystery && game.day===find.day && spot.floor===floor && !mystery[find.id] &&
+          (!inView||inView(find.bounds,rise)))
         bind(find.mesh,spot.targetX,rise+find.y,spot.targetZ,find.yaw);
     }
     if(floor===1){
@@ -194,9 +147,9 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
       // Its hinge stays at the left edge of the centre compartment.
       bind(lockerDoor,cabinet.x-cabinet.d/2-.022,0,cabinet.z-.35,cabinet.yaw-(mystery?.cabinetOpen?1.62:0));
       if(mystery?.cabinetOpen&&!game.items.heart)bind(heart,cabinet.x-.12,1.043,cabinet.z,cabinet.yaw);
-      if(mystery?.keyRevealed&&!mystery.keyTaken){
+      if(mystery?.keyRevealed&&!mystery.keyTaken&&(!inView||inView(keyBounds))){
         const spot=S.stallKey,progress=Math.max(0,Math.min(1,(now-(mystery.answerAt||0))/620));
-        bind(key,spot.targetX,.008,spot.targetZ-.43*(1-progress),-.32);
+        bind(key,spot.targetX,.002,spot.targetZ-.43*(1-progress),-.32);
       }
       if(mystery&&!game.items.cloth && game.day===1){
         const spot=S[mystery.ragSpot];
@@ -211,7 +164,22 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
       for(let i=0;i<2;i++)bind(chalk[notes[i]]||chalk['…'],spot.targetX+.014,rise+spot.targetY,spot.targetZ+.18-i*.32,Math.PI/2);
     }
   }
-  return {draw};
+  const desk=build(m=>m.top('maple1',0,-.003,0,1.42,.79,'#dcceb6',0,-2));
+  function preview(id,bind,angle){
+    if(id==='sealPair'){
+      bind(desk);
+      for(const part of joined){
+        const shift=part.id==='sealLeft'?-.08:.08;
+        bind(part.mesh,shift*Math.cos(angle),0,-shift*Math.sin(angle),angle);
+      }
+      return;
+    }
+    const model=id==='stallKey'?key:finds.find(f=>f.id===id)?.mesh;
+    if(!model)return;
+    bind(desk);
+    bind(model,0,0,0,angle);
+  }
+  return {draw,preview};
 }
 
 // All printed surfaces occupy the lower part of the existing signs atlas.
@@ -688,6 +656,38 @@ function makeSchoolPrints(c,cast){
     }
     text('VU',142,102,24,ink);text('LEVEL',143,125,11,ink);
     frame(3,3,282,174,'#63422f',7);
+  });
+  tile('seal',928,1332,288,156,'#e6cf97',()=>{
+    const vermilion='#932918';
+    c.save();c.scale(2,1);
+    for(let i=0;i<180;i++){
+      const x=rand()*144,y=rand()*156;
+      line(x,y,x+rand()*6,y-.7,'#824c2326',.55);
+    }
+    for(const [x,y] of [[2,140],[137,50],[122,149],[20,4]]){
+      for(let j=0;j<9;j++)circle(x,y,rand()*20,'#72371109');
+    }
+    frame(7,7,130,142,brown,1.7);frame(10,10,124,136,'#8847299e',.6);
+    text('교내 방송',39,20,11,ink,49);
+    text('숙직',28,135,11,ink,25);
+    c.save();c.translate(50,133);c.rotate(-.28);
+    frame(-8,-8,16,16,vermilion,.85);
+    c.beginPath();c.moveTo(-14,5);c.bezierCurveTo(-2,-16,12,0,-1,-1);
+    c.lineTo(-9,10);c.lineTo(5,-5);c.lineTo(1,5);c.lineTo(12,1);
+    c.strokeStyle='#2b2a24';c.lineWidth=1.15;c.stroke();c.restore();
+    text('2-B',108,134,18,'#3b271e',36,'Georgia,serif');
+    c.translate(72,77);c.rotate(-.072);
+    circle(0,0,42,vermilion,2.6);circle(0,0,39,vermilion,.7);
+    text('封',0,2,57,vermilion,62,'Batang,serif');
+    for(let k=0;k<600;k++)rect(rand()*90-45,rand()*90-45,rand()*1.1,rand()*1.4,'#eddaa28f');
+    c.restore();
+    // Crease follows the seam where the two pieces join in the notebook.
+    const edge=sealTear;
+    for(let j=1;j<edge.length;j++){
+      const x=2+284*edge[j-1],y=2+(j-1)*15.2,z=2+284*edge[j];
+      line(x-1,y,z-1,y+15.2,'#4c270d64',1.7);
+      line(x+1,y,z+1,y+15.2,'#ffeab580',1.4);
+    }
   });
   tile('mix',1216,1152,768,336,'#404945',()=>{
     for(let i=0;i<11;i++){

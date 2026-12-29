@@ -5,7 +5,7 @@
   const ragSpots=['ragRack','ragStall1','ragStall2'];
   const canRead=(s,p,key)=>p && !p.trapped && root.RULES.canInspect(s,p,key);
   const finds={
-    chestPin:{day:1,room:'science',name:'황동 조각',notice:'표본 번호가 새겨진 황동 고정핀을 챙겼다.'},
+    chestPin:{day:1,room:'science',name:'황동 조각',notice:'푸른 물감 자국이 남은 황동 고정핀을 챙겼다.'},
     stubDriver:{day:1,room:'art',name:'물감 묻은 공구',notice:'물감이 묻은 짧은 일자드라이버를 챙겼다.'},
     sealLeft:{day:2,room:'empty2',name:'접힌 붉은 종이',notice:'왼쪽 도장 아래에 숙직 선생님의 서명과 「마지막 교내 방송」이 보인다.'},
     sealRight:{day:2,room:'broadcast',name:'찢긴 방송 기록',notice:'방송 조정대에서 오른쪽 부적 조각을 찾았다. 날짜 밑에 「2-B」라고 적혀 있다.'}
@@ -274,6 +274,41 @@
       default:return Boolean(finds[key] && c[key]);
     }
   }
+  // Only recorded finds are available for re-examination. The second night
+  // uses a new set of evidence even though day-one flags survive a save.
+  function evidence(s,id){
+    if(s.book!==id || s.practice || s.phase!=='active')return [];
+    const c=s.mystery,items=[];
+    const add=(key,title,from,note,lead)=>items.push({key,title,from,note,lead});
+    if(s.day===1){
+      const fitted=s.science.installed;
+      if(c.keyTaken)add('stallKey','03번 열쇠','화장실　/　세 번째 칸',
+        '낡은 가죽표에 십자가가 그려진 약병과 숫자 03이 찍혀 있다. 아래에 작은 글씨로 「숙직 일지 참조」.',
+        c.cabinetOpen?'약품장 문을 연 열쇠다. 문에 붙어 있던 교구 보관표에도 같은 그림이 있었다.':
+        c.broadcastRead?'일지에 그려진 침대 맞은편 약품장. 문에 같은 약병 그림이 있는지 보자.':'밤새 학교를 지키는 선생님은 어디에서 일지를 썼을까?');
+      if(c.chestPin)add('chestPin','황동 핀','과학실　/　복도 쪽 실험대',
+        '둥근 머리를 옆으로 돌려 보니 깊은 일자 홈이 있다. 나사산 위로 파란 물감이 한 줄 남았다.',
+        fitted?'핀을 끝까지 돌리자 모형 안에서 심장 소리가 멎었다.':
+        c.stubDriver?'드라이버 끝에도 같은 파란색이 묻어 있다. 두 개를 함께 쓴 흔적이다.':
+        '십자드라이버로는 헛돌겠다. 파란 물감을 쓰던 사람에게 일자 공구가 있었을까?');
+      if(c.stubDriver)add('stubDriver','일자드라이버','미술실　/　창가 작업대',
+        '손바닥 안에 쏙 들어오는 짧은 자루. 납작한 날과 손잡이에 파란 물감이 굳어 있다.',
+        fitted?'모형 가슴 안에 겨우 들어갔다. 긴 자루였다면 돌릴 수 없었을 거야.':
+        c.chestPin?'황동 핀 머리의 홈과 날의 폭이 같다. 가슴 안쪽처럼 좁은 곳에서도 돌릴 수 있겠다.':
+        c.broadcastRead?'숙직 일지에 함께 적힌 황동 핀에도 이 날이 들어갈까?':'누가 이 공구를 빌려 갔을까? 교구 대출 기록이 숙직 일지에 남아 있을지도 모른다.');
+    }else if(c.sealLeft && c.sealRight){
+      add('sealPair','맞댄 부적','2-B　/　숙직실',
+        '찢긴 자국이 꼭 맞는다. 서로 다른 방에 있던 종이 위로 한 글자가 이어졌다. 봉할 봉, 封.',
+        s.music.sealed?'피아노 위에 부적을 붙인 뒤로는 아무 소리도 들리지 않았다.':
+        s.music.progress===3?'건반이 잠잠해졌다. 뚜껑에 번진 도장 위에 이 종이를 포개자.':'뒷면의 그림에는 건반 위에 뚜껑이 닫혀 있다. 연주부터 멈춰야 한다.');
+    }else if(c.sealLeft)add('sealLeft','부적 왼쪽','2-B　/　칠판 앞 책상',
+      '「마지막 교내 방송」. 붉은 도장 아래에 숙직 선생님의 서명이 남았다.',
+      '그날 밤 방송을 내보낸 곳에 원고의 뒷장이 남아 있을까?');
+    else if(c.sealRight)add('sealRight','부적 오른쪽','숙직실　/　방송 조정대',
+      '도장 밑에 「2-B」가 선명하다. 삐뚤어진 글씨로 「칠판 앞에 남겨 둔 책상」.',
+      '접힌 틈에 나뭇가루가 끼었다. 창문에 판자를 댄 교실이 있었지.');
+    return items;
+  }
   // Only the reader at the actual writing can see an undiscovered fragment.
   function view(s,id){
     const p=s.players[id],m=s.mystery;
@@ -285,7 +320,7 @@
     return {...s,mystery:{...m,roll:{...rest,letters:revealed},visibleChalk,visibleMirror},
       music:{...s.music,pattern:complete && s.book===id?s.music.pattern:[]}};
   }
-  root.MYSTERY={create,recorded,targets,label,use,tick,view,mirrorVisible,mirrorText,chalkVisible,chalkText,finds,missingSeal,
+  root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,mirrorVisible,mirrorText,chalkVisible,chalkText,finds,missingSeal,
     newRoll,rollNotes,rollLead,rollReady,callName};
   if(typeof module!=='undefined' && module.exports)module.exports=root.MYSTERY;
 })(globalThis);

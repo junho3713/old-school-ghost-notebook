@@ -122,6 +122,20 @@ function createSchoolRenderer(canvas) {
   const hall=WORLD.floors[2].rooms.find(r=>r.id==='corridor2');
   const zones=[...WORLD.floors[1].rooms,...WORLD.floors[2].rooms];
   const powerSlots=Math.ceil(zones.length/4);
+  // The Blender rod leans left and follows the 1:7 slope of the printed scale.
+  // Its bearing, like the rest of the furniture, is baked into floor coordinates.
+  const metro=WORLD.floors[2].props.find(p=>p.type==='metronome'),metroBase=.83;
+  const mx=Math.sin(metro.yaw),mz=Math.cos(metro.yaw),bearingDepth=.088-.005/7;
+  const bearing=[metro.x+mx*bearingDepth,metroBase+.088,metro.z+mz*bearingDepth];
+  const axis=[7*mx,1,7*mz],centreArm=-Math.atan2(.034,Math.hypot(.287,.041));
+  const vec3Text=values=>values.map(v=>v.toFixed(8)).join(',');
+  function pendulumAngle(m,time){
+    if(!m?.startedAt || m.sealed || m.progress===3 || m.steadyBy || time<m.hushUntil)return centreArm;
+    const i=m.round-1,score=ELISE_SCORE;
+    const elapsed=(time-m.due+score.roundDurationsMs[i])*.001*score.rates[i];
+    // Each half swing spans two of the pianist's 300 ms presses.
+    return centreArm+.49*Math.sin((i*score.recordingSeconds+elapsed)*Math.PI/.60);
+  }
   // Emit the fixed floor plan once. Each fragment samples the lamps in its
   // own room, including rooms seen through a doorway from farther away.
   function lightingLayout(plan,floor){
@@ -160,6 +174,7 @@ function createSchoolRenderer(canvas) {
     uniform vec3 offset;
     uniform vec4 basis;
     uniform vec2 scale, spin;
+    uniform vec2 pendulumTurn;
     uniform mediump vec4 basinShape, washMotion;
     uniform vec4 pianistPose;
     uniform vec3 pianistLook, eyeCentres[2];
@@ -170,6 +185,10 @@ function createSchoolRenderer(canvas) {
     mat2 turnY(float a){
       float c=cos(a),s=sin(a);
       return mat2(c,-s,s,c);
+    }
+    vec3 swingArm(vec3 v){
+      vec3 axis=normalize(vec3(${vec3Text(axis)}));
+      return v+pendulumTurn.x*cross(axis,v)+pendulumTurn.y*(axis*dot(axis,v)-v);
     }
     void main(){
       vec3 localPos=pos;
@@ -189,7 +208,11 @@ function createSchoolRenderer(canvas) {
       if(surface.y < -4.5){
         float joint=-surface.y-4.;
         material.y=0.;
-        if(joint<2.5 || joint>3.5){
+        if(joint>5.5){
+          vec3 bearing=vec3(${vec3Text(bearing)});
+          localPos=bearing+swingArm(pos-bearing);
+          localNormal=swingArm(norm);
+        }else if(joint<2.5 || joint>3.5){
           if(joint>3.5){
             vec3 centre=joint<4.5?eyeCentres[0]:eyeCentres[1];
             mat2 glance=turnY(pianistLook.x), lift=turnY(-pianistLook.y);
@@ -254,6 +277,7 @@ function createSchoolRenderer(canvas) {
     varying float depth;
     uniform sampler2D tex, labels, mirrorInk, contactMap, complexionTexture, knitTexture, hairTexture, foyerInk;
     uniform mediump vec3 eye, direction;
+    uniform mediump vec3 study; // cosine, sine, object type (0 during play)
     uniform float lamp;
     uniform vec4 power[${powerSlots}];
     uniform mediump vec4 basinShape,washMotion,stallPlanes[3];
@@ -601,6 +625,29 @@ function createSchoolRenderer(canvas) {
         vec2 cell=vec2(mod(atlasIndex,4.),floor(atlasIndex/4.));
         base*=texture2D(tex,(cell+.008+fract(coords)*.984)/4.,m>29.5?-1.:0.).rgb;
       }
+      if(study.z>.5){
+        // The notebook has its own grazing desk light and contact shading.
+        vec3 N=normalize(normal), V=normalize(eye-world);
+        vec3 L=normalize(vec3(-.56,.81,.36));
+        float diffuse=max(dot(N,L),0.);
+        float polish=m>2.5 && m<3.5 ? 1. : .15;
+        float gloss=pow(max(dot(N,normalize(V+L)),0.),mix(13.,38.,polish));
+        float edge=pow(1.-clamp(dot(N,V),0.,1.),3.);
+        vec3 shade=base*(vec3(.44,.47,.51)+vec3(.83,.76,.65)*diffuse);
+        shade+=vec3(.99,.87,.68)*polish*gloss+vec3(.41,.59,.66)*edge*polish;
+        if(world.y<-.001){
+          vec2 q=world.xz-vec2(.009,-.007);
+          q=vec2(dot(q,vec2(study.x,-study.y)),dot(q,study.yx));
+          vec2 span=study.z>3.5?vec2(study.z>4.5?.157:.077,.181):vec2(study.z<1.5?.155:.121,.014);
+          if(study.z>2.5 && study.z<3.5)span.y+=.015*(1.-smoothstep(-.01,.035,q.x));
+          if(study.z<1.5)q.x+=.025;
+          vec2 gap=max(abs(q)-span,0.);
+          float ao=1.-smoothstep(0.,.045,length(gap));
+          shade*=.76-.43*ao;
+        }
+        float fade=smoothstep(.14,.36,length(world.xz));
+        gl_FragColor=vec4(mix(shade,vec3(.055,.092,.113),fade),1.);return;
+      }
       if(m>15.5 && m<16.5){
         // The floor darkens where water settles beneath the porcelain and at the drain.
         float sinkZ=min(abs(world.z-3.),abs(world.z-4.52));
@@ -766,6 +813,8 @@ function createSchoolRenderer(canvas) {
   if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
   gl.useProgram(program);
   const uniforms={};
+  uniforms.pendulumTurn=gl.getUniformLocation(program,'pendulumTurn');
+  uniforms.study=gl.getUniformLocation(program,'study');
   for(const key of ['eye','offset','basis','scale','spin','tex','labels','lamp','direction','power[0]','basinShape','washMotion','stallPlanes[0]','mirrorInk','mirrorState','attendance','pianistPose','pianistLook','eyeCentres[0]']) uniforms[key]=gl.getUniformLocation(program,key);
   if(SCHOOL_PROPS.eyeCentres?.length===6)gl.uniform3fv(uniforms['eyeCentres[0]'],SCHOOL_PROPS.eyeCentres);
   const attributes=['pos','norm','col','uv','surface'].map(name=>gl.getAttribLocation(program,name));
@@ -993,6 +1042,7 @@ function createSchoolRenderer(canvas) {
   bakeContacts();
   const labelCanvas=artboard(2048,2048), lc=labelCanvas.getContext('2d'), labelIndex=new Map();
   function signTexture(text,type='room'){
+    if(type==='tornSeal')return printUV('seal');
     const key=type+text;if(labelIndex.has(key))return labelIndex.get(key);
     const i=labelIndex.size, x=(i%8)*256,y=Math.floor(i/8)*80;
     if(y>=640)throw Error('School sign rows overlap the prop atlas');
@@ -1003,21 +1053,6 @@ function createSchoolRenderer(canvas) {
     lc.font='bold '+(text.length>9?24:text.length>6?29:38)+'px Malgun Gothic, sans-serif';
     lc.fillText(text,x+128,y+42,224);
     for(const side of [12,244]){lc.beginPath();lc.arc(x+side,y+40,2.2,0,Math.PI*2);lc.fill();}
-    if(type==='tornSeal'){
-      lc.save();lc.translate(x,y);lc.scale(2.56,.8);
-      lc.fillStyle='#e3c68b';lc.fillRect(0,0,100,100);
-      lc.strokeStyle='#b29464';lc.lineWidth=.6;
-      for(let j=0;j<55;j++){
-        const px=(j*37)%98,py=(j*23)%97;
-        lc.beginPath();lc.moveTo(px,py);lc.lineTo(px+2,py-.4);lc.stroke();
-      }
-      lc.strokeStyle='#934334';lc.lineWidth=1.3;lc.strokeRect(6,6,88,88);
-      lc.lineWidth=2.1;
-      lc.beginPath();lc.arc(50,48,30,0,Math.PI*2);lc.stroke();
-      lc.fillStyle='#9d3529';lc.font='bold 46px Batang, serif';lc.fillText('封',50,50);
-      lc.beginPath();lc.moveTo(35,80);lc.lineTo(64,79);lc.stroke();
-      lc.restore();
-    }
     if(type==='chalkMark'){
       lc.clearRect(x,y,256,80);
       lc.save();lc.translate(x+128,y+43);lc.scale(text.length===1?1.76:1,1);lc.rotate(-.035);
@@ -1218,7 +1253,11 @@ function createSchoolRenderer(canvas) {
           normal[1]=(ay*cp+az*sp)/length;normal[2]=(az*cp-ay*sp)/length;
         }
         const pilot=name==='fireCabinet' && mat===6;
-        const index=corner(p,normal,tint,mat,pilot?.78:0,null,.17+.83*ao);
+        // Joint 6 is the nickel arm and the ribbed brass slider only. The
+        // bearing, winding key and brass case trim must stay on the table.
+        const arm=name==='pendulum' && (hex==='#b7bcaf' ||
+          mat===STEEL && p[0]>-.044 && p[0]<.01 && p[1]-offset[1]>.215 && p[1]-offset[1]<.262 && p[2]>.05);
+        const index=corner(p,normal,tint,mat,arm?-10:pilot?.78:0,null,.17+.83*ao);
         cache.set(key,index);
         return index;
       }
@@ -1860,7 +1899,7 @@ function createSchoolRenderer(canvas) {
         break;
       }
       case 'metronome':{
-        const base=.83;
+        const base=metroBase;
         m.asset('pendulum',[1,1,1],[0,base,0]);
         m.print('scale',[[-.018,base+.383,.023],[.018,base+.383,.023],
           [.069,base+.069,.068],[-.069,base+.069,.068]],[0,.146,.989]);
@@ -3255,6 +3294,12 @@ function createSchoolRenderer(canvas) {
     gl.uniform2f(uniforms.scale,1.48*height/width,1.48);
     gl.uniform3f(uniforms.eye,x,y,z);gl.uniform4f(uniforms.basis,sy,cy,cp,sp);
     gl.uniform3f(uniforms.direction,sy*cp,sp,cy*cp);gl.uniform1f(uniforms.lamp,camera.lamp?1:0);
+    if(camera.study){
+      const kind=({stallKey:1,chestPin:2,stubDriver:3,sealPair:5})[camera.study]||4;
+      gl.uniform3f(uniforms.study,Math.cos(camera.turn),Math.sin(camera.turn),kind);
+      investigation.preview(camera.study,bind,camera.turn);return;
+    }
+    gl.uniform3f(uniforms.study,0,0,0);
     let changed=!lightsUploaded;
     for(let i=0;i<zones.length;i++){
       const on=game?.lights?.[zones[i].id]===true?1:0;
@@ -3288,6 +3333,10 @@ function createSchoolRenderer(canvas) {
     }else gl.uniform3f(uniforms.attendance,0,0,0);
     const now=performance.now()*.001;
     if(viewWashroom){updateWashroom(game,now,gameNow);prepareMirror(game,camera);}
+    if(floor===2 || nearStairs){
+      const angle=pendulumAngle(game?.music,clock);
+      gl.uniform2f(uniforms.pendulumTurn,Math.sin(angle),1-Math.cos(angle));
+    }
     bind(yardMesh);
     if(nearStairs)bind(plans[other].opaque,0,(other-1)*rise);
     bind(plans[floor].opaque,0,floorBase);bind(stairsMesh);

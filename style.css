@@ -107,6 +107,18 @@ body:has(#overlay:not([hidden]) .evidence) :is(header,#hud,.vignette){visibility
 .keyboardDialog #pianoInfo {text-wrap:pretty}
 .notebook button:focus-visible {outline-color:#703829}
 .notebook .close:hover {background:#c3bfa7;color:#272e22}
+#collected {display:flex;align-items:center;gap:.38rem;flex-wrap:wrap;padding-bottom:.8rem;margin-bottom:.6rem;border-bottom:1px solid #71594255}
+#collected::before {content:'자세히 보기';font:700 .8rem var(--sans);color:#74422e;margin-right:.3rem}
+#collected button {background:#d6c8a5;border:1px solid #6a503a8c;color:#493727;font:700 .88rem var(--serif);padding:.46rem .56rem}
+#collected button:is(:hover,:focus-visible) {background:#583525;color:#f7edcf}
+#overlay:has(.specimen) {cursor:grab;touch-action:none}
+#overlay:has(.specimen):active {cursor:grabbing}
+#dialog.specimen {cursor:auto;touch-action:pan-y}
+.specimen .turnHint {font-size:.83rem;line-height:1.6;color:#61543e;word-break:keep-all}
+.specimen .row {margin-top:.65rem;gap:.38rem}
+.specimen .row button {min-width:42px;min-height:42px;padding:.5rem .65rem}
+.specimen .row button[data-do^="turn"] {font-size:1.28rem}
+.specimen .row button:hover {background:#81432e}
 .notebook button#reflect {
   padding:.42rem .7rem;min-height:38px;white-space:nowrap;font-size:.88rem;
   color:#324537;background:transparent;border:1px solid #626b55;

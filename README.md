@@ -42,6 +42,7 @@ Node.js 22 이상이 필요합니다. Codex로 화면을 확인할 때는 [무�
 | 손전등 켜기 · 끄기 | F |
 | 배경음과 효과음 켜기 · 끄기 | 오른쪽 위 음향 버튼 |
 | 수첩 읽기 | N |
+| 습득물 살펴보기 | 수첩 위쪽의 물건을 선택한 뒤 드래그 또는 방향키로 돌리기 |
 | 층별 배치도 | M |
 
 첫날 현관의 괘종시계를 살펴보세요. 03번 열쇠를 챙긴 뒤 누군가 복도에 있으면 예비 방송이 한 번 나옵니다. 3.6초 뒤부터 10초간 두 층 복도에서 발소리를 내면 2-B에 갇힙니다. 방 안에서는 걸어도 되고, 복도에서도 시선을 돌리거나 손전등을 쓸 수 있습니다. 마이크는 사용하지 않습니다. 무음일 때도 화면에서 방송과 종료 신호를 확인할 수 있습니다.
@@ -85,6 +86,8 @@ Render 대시보드에서 **New → Blueprint**를 선택하고 이 저장소를
 | 현관의 나무 벤치, 괘종시계, 사물함 통풍구와 교복 | `make_entrance.py`와 `make_locker_coat.py`로 만들고 `school-props.blend`에서 편집합니다. 벤치 나뭇결과 시계 문자판은 `mystery-art.js`에서 그립니다. |
 | 교실의 벽걸이 선풍기, 주름 커튼, 소화전과 지구본 | `make_wall_fan.py`, `make_curtain.py`, `make_hydrant.py`, `make_globe.py`로 만듭니다. 지구본의 지도와 소화전의 글씨는 게임에서 `mystery-art.js`를 통해 입힙니다. |
 | 수첩의 현재 기록, 이전 기록과 선택형 질문 | `rules.js`의 `journalPages`, `scoreLine`, `reflection`이 발견 상태와 수첩 소지자를 확인합니다. |
+| 습득물과 부적 맞추기 | `mystery.js`의 `evidence`가 이번 밤에 주운 물건을 수첩 소지자에게 보여 줍니다. 조각을 둘 다 모으면 한 장으로 볼 수 있습니다. |
+| 03번 열쇠, 표본 고정핀, 일자드라이버 | `make_ritual_tools.py`의 Blender 컬렉션 `cabinetKey`, `specimenPin`, `paintDriver`를 현장과 수첩에서 함께 사용합니다. 재질은 학교 공용 팔레트의 기존 색상과 표면 조합을 사용하세요. |
 | 합판 의자, 침대 난간, 실험 기구, 약병, 피아노 방석, 철제 문과 손잡이, 책과 거즈 | `make_curved_props.py`가 곡면과 모서리를 만들고 `school-props.blend`에 저장합니다. |
 | 상판, 눈금, 악보, 라벨, 석고 소묘 | `mystery-art.js`의 `makeSchoolPrints`가 시작할 때 한 번 그립니다. 소묘 세 장은 내보낸 석고상 메시를 사용합니다. |
 | 서령고 방탈출 화장실에서 가져온 세면대·변기·칸 문과 원본을 불러오는 코드 | `washroom-fittings.blend`, `make_washroom.py` |

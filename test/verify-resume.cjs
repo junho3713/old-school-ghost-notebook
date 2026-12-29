@@ -23,11 +23,41 @@ function tab(localStorage){
     location:{protocol:'file:',search:'?muted=1'},URLSearchParams,performance,devicePixelRatio:1,innerWidth:960,innerHeight:600,
     window:{addEventListener:(k,f)=>listeners.set(k,f)},matchMedia:()=>({matches:false}),
     createSchoolRenderer:()=>({draw:noop}),requestAnimationFrame:noop,setTimeout:noop,clearTimeout:noop});
-  const harness='globalThis.peek=()=>({game,soloClock,panel});globalThis.coop=()=>{game=RULES.create("coop");session={};};';
+  const harness='globalThis.peek=()=>({game,soloClock,panel});globalThis.coop=()=>{game=RULES.create("coop");session={};};globalThis.studyView=closeUp;';
   vm.runInContext(client.replace("  window.addEventListener('resize',sceneSize);",harness+"  window.addEventListener('resize',sceneSize);"),sandbox);
   return {el,click:id=>el(id).onclick(),hide:()=>listeners.get('pagehide')(),peek:sandbox.peek,coop:sandbox.coop,
+    view:sandbox.studyView,
+    examine:item=>listeners.get('dialog-click')({target:{closest:()=>({dataset:{item}})}}),
     choose:action=>listeners.get('dialog-click')({target:{closest:()=>({dataset:{do:action}})}})};
 }
+test('only collected tools can be turned, reset and read without moving the player',()=>{
+  const s=RULES.create('solo',500);
+  s.book='p1';s.mystery.bookFound=true;s.mystery.keyTaken=true;
+  const b=tab(storage(s));b.click('continueSolo');b.click('bookBtn');
+  const pose=JSON.stringify(b.peek().game.players.p1);
+  assert.match(b.el('collected').innerHTML,/stallKey/);
+  assert.doesNotMatch(b.el('collected').innerHTML,/chestPin/);
+  b.examine('chestPin');assert.equal(b.peek().panel,'journal');
+  b.examine('stallKey');assert.equal(b.peek().panel,'inspect');
+  const v=b.view();assert.equal(v.study,'stallKey');
+  b.choose('turnRight');assert.notEqual(b.view().turn,v.turn);
+  b.choose('resetItem');assert.equal(b.view().turn,v.turn);
+  b.choose('openNotes');assert.equal(b.peek().panel,'journal');
+  assert.equal(JSON.stringify(b.peek().game.players.p1),pose);
+});
+test('the notebook joins either first fragment and retires day-one records',()=>{
+  for(const first of ['sealLeft','sealRight']){
+    const s=RULES.create('coop',1000);
+    s.phase='active';s.book='p1';s.mystery.keyTaken=true;s.day=2;
+    const read=id=>MYSTERY.evidence(s,id).map(x=>x.key);
+    assert.deepEqual(read('p1'),[]);
+    s.mystery[first]=true;
+    assert.deepEqual(read('p1'),[first]);assert.deepEqual(read('p2'),[]);
+    s.mystery.sealLeft=s.mystery.sealRight=true;
+    assert.deepEqual(read('p1'),['sealPair']);
+    s.book='p2';assert.deepEqual(read('p1'),[]);assert.deepEqual(read('p2'),['sealPair']);
+  }
+});
 test('pause and unloading flush the lamp and preserve the saved clock after reloading',()=>{
   const disk=storage(),a=tab(disk);
   assert(a.el('continueSolo').hidden);

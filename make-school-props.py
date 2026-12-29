@@ -27,12 +27,13 @@ from make_curtain import curtain
 from make_hydrant import hydrant
 from make_globe import globe
 from make_evidence import EVIDENCE, evidence
+from make_ritual_tools import TOOLS, ritual_tools
 
 ASSETS = ("grand", "mannequin", "heart", "shroud", "notebook", "washbasin", "toilet", "stallDoor", "tapHandle", "basinPlug", "pianist")
 ASSETS += ("pendulum", "firstAid", "paConsole", "microscope", "plasterStudy") + KIT + FOYER + ROOMS + WING
 ASSETS += ENTRANCE
 CAMPUS = ("wallFan", "schoolCurtain", "fireCabinet", "deskGlobe")
-ASSETS += CAMPUS + EVIDENCE
+ASSETS += CAMPUS + EVIDENCE + TOOLS
 MATERIALS = {
     "Ebonised pearwood": ("302d2c", 2), "Polished lid": ("423c37", 2),
     "Walnut edge": ("705443", 2), "Burr walnut": ("866148", 2),
@@ -596,6 +597,8 @@ def export():
                 surface={0:23 if figure=="pianist" else 26,3:29,4:27,9:25,7:25}.get(surface,28)
             entry=["#"+color,surface]
             if entry not in palette:
+                if len(palette)>=256:
+                    raise ValueError(f"Material {mat.name} exceeds the 8-bit palette. Reuse a color/surface pair.")
                 palette.append(entry)
             material_indices[key]=palette.index(entry)
             if figure=="pianist" and (mat.name in ("Ash skin","Accompanist complexion","Chapped lips") or mat.name.startswith("Orbital complexion ")):
@@ -644,11 +647,14 @@ def export():
     (OUT/'school-props.js').write_text('/* Blender export; positions are signed tenths of a millimetre. */\nconst SCHOOL_PROPS='+payload+';\n',encoding='utf-8',newline='\n')
 
 
-if "--append-evidence" in sys.argv:
-    if any(name in bpy.data.collections for name in EVIDENCE):
-        raise ValueError("This file already contains the attendance props")
-    evidence(globals())
-    finish(EVIDENCE)
+if "--append-evidence" in sys.argv or "--append-tools" in sys.argv:
+    pending=[(names,fn) for names,fn in ((EVIDENCE,evidence),(TOOLS,ritual_tools))
+             if not any(name in bpy.data.collections for name in names)]
+    if not pending:
+        raise ValueError("This file already contains the investigation props")
+    for names,fn in pending:
+        fn(globals())
+        finish(names)
     bpy.context.preferences.filepaths.save_version=0
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'school-props.blend'),compress=True)
 elif "--export-only" not in sys.argv:
@@ -671,6 +677,7 @@ elif "--export-only" not in sys.argv:
     entrance(globals())
     campus(globals())
     evidence(globals())
+    ritual_tools(globals())
     finish(name for name in ASSETS if name not in ("pianist", "mannequin"))
     for area in bpy.context.screen.areas:
         if area.type=='VIEW_3D':

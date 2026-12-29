@@ -383,13 +383,19 @@
     if(key==='washEntry')return result(key,s.washroom?.entryOpen===false?'미닫이문 열기':'미닫이문 닫기');
     if(key==='book')return result(key,'괴담 수첩 줍기');
     if(key==='give')return result(key,'동료에게 수첩 건네기');
+    if(key==='metronome'){
+      const m=s.music;
+      if(!m.startedAt || m.sealed || m.progress===3)return result(key,'멈춘 메트로놈 살펴보기');
+      if(m.steadyBy==='stand')return result(key,'고정된 추 확인하기');
+      if(m.steadyBy)return result(key,m.steadyBy===id?'메트로놈 놓기':'동료가 잡은 추 살펴보기');
+      return result(key,s.mode==='solo'?'메트로놈 추 고정하기':'메트로놈 추 붙잡기');
+    }
     if(!key)return result(null,'','');
     const handleLabel=s.music.sealed?'음악실 문 살피기':s.music.startedAt?'음악실 문틈 살피기':'음악실 문고리 잡기';
     const labels={musicDoor:handleLabel,musicRearDoor:handleLabel,east2:'비상계단 빗장 풀기',washKnock:'문 두드리기',
       rescue:'동료 구출하기',
       exit:(s.science.sealed && s.music.sealed)?'현관문 열고 탈출하기':'현관 봉인 확인',
       mannequin:s.science.sealed?'봉인된 모형 살펴보기':s.mode==='solo' && !s.science.stand?'손전등 받침대 설치':!s.science.installed?(s.items.heart && s.mystery.chestPin && s.mystery.stubDriver?'심장 모형 끼워 고정하기':'빈 가슴 살피기'):(s.items.cloth?'하얀 천 덮어 봉인하기':'인체모형 살피기'),
-      metronome:s.music.sealed?'멈춘 메트로놈 살펴보기':s.music.steadyBy===id?'메트로놈 놓기':s.mode==='solo'?'메트로놈 추 고정하기':'메트로놈 박자 붙잡기',
       piano:s.music.sealed?'봉인된 피아노 살펴보기':s.music.progress===3?(mystery().missingSeal(s)?'뚜껑의 도장 자국 살피기':'피아노 뚜껑에 부적 붙이기'):'피아노 건반 살펴보기'};
     return result(key,labels[key] || '',key==='piano' && !s.music.sealed && s.music.progress<3 && s.music.startedAt?'piano':'use');
   }
@@ -441,7 +447,7 @@
     if(c.broadcastRead){
       (s.items.heart?filed:entries).push('','숙직 일지에 눌린 글씨','「흰 커튼을 친 침대 두 개. 맞은편 약품장의 ‘교구 보관’ 칸에 심장 모형을 넣었다. 열쇠는 1-A 당번에게 인계.」');
       (c.chestPin && c.stubDriver?filed:entries).push('','공구 대출 기록',
-        '「황동 핀은 해골 표본이 있는 방, 복도 쪽 실험대 끝에 두었다.」',
+        '「황동 핀은 복도 쪽 실험대 끝에 두었다. 해골 표본에서 먼 쪽이다.」',
         '「짧은 일자드라이버는 이젤 수리로 대출. 창가 작업대 위에 파란 물감이 묻은 채로 방치됨.」');
     }
     if(s.items.heart || c.broadcastRead || s.science.stand || c.chestPin)entries.push('','모형 그림 옆의 경고',
@@ -643,16 +649,24 @@
         if(s.mode==='coop' && (!other || !looking(s,other))) return '손을 뻗자 모형의 눈이 움직인다. 동료의 불빛이 닿지 않는다.';
         if(!g.installed) {
           if(!s.items.heart) return '가슴의 빈 홈에 뭔가 끼웠던 자국이 있다.';
-          if(!s.mystery.chestPin)return '심장이 홈에서 미끄러진다. 표본 번호가 새겨진 황동 고정핀이 빠져 있다.';
+          if(!s.mystery.chestPin)return '심장이 홈에서 미끄러진다. 파란 물감 자국이 끊긴 자리에 황동 고정핀이 빠져 있다.';
           if(!s.mystery.stubDriver)return '핀 머리에 일자 홈이 있다. 짧은 드라이버가 있어야 가슴 안에서 돌릴 수 있다.';
           g.installed=true;return '황동 핀을 돌리자 심장이 맞물렸다. 어깨에 걸린 흰 실밥이 떨린다.';
         }
         if(!s.items.cloth) return '모형의 어깨에 흰 실밥이 걸려 있다.';
         return returnForSecondDay(s,now);
       case 'metronome':
-        if(!m.startedAt || m.sealed) return '메트로놈이 고요하다. 문고리 쪽에서만 작은 진동이 느껴진다.';
+        if(m.sealed)return '추도 피아노도 잠잠하다. 아래층에서 빗장이 풀렸다.';
+        if(!m.startedAt)return '메트로놈이 고요하다. 문고리 쪽에서만 작은 진동이 느껴진다.';
+        if(m.progress===3)return '추는 멎었다. 피아노 뚜껑에 붉은 자국이 번진다.';
+        if(m.steadyBy==='stand')return '추는 가운데에 단단히 고정돼 있다. 손을 떼도 건반이 떨리지 않는다.';
         if(m.steadyBy===id) {m.steadyBy=null;return '메트로놈을 놓았다.';}
-        m.steadyBy=s.mode==='solo'?'stand':id; return '메트로놈의 박자를 붙잡았다.';
+        if(m.steadyBy)return '동료가 추를 잡고 있다. 지금은 내가 건반을 칠 수 있다.';
+        if(s.mode==='solo'){
+          m.steadyBy='stand';
+          return '딸깍. 추를 가운데에 고정했다. 이제 두 손이 자유롭다.';
+        }
+        m.steadyBy=id; return '추를 붙잡았다. 이 자리에 있는 동안 동료가 건반을 칠 수 있다.';
       case 'piano':{
         if(m.sealed) return '낡은 피아노가 잠들었다.';
         if(!m.startedAt) return '건반은 움직이지 않는다. 문고리만 박자에 맞춰 떨린다.';

@@ -1,0 +1,89 @@
+'use strict';
+const {test,before,after}=require('node:test');
+const assert=require('node:assert/strict');
+const {spawn}=require('node:child_process');
+const {once}=require('node:events');
+const {route,face}=require('./verify-school-ritual.cjs');
+const world=require('../world.js');
+let server,url;
+before(async()=>{
+  // Accelerate the test server's clock only. The room, routes and captures
+  // all use the real HTTP handlers and the game's shared movement rules.
+  server=spawn(process.execPath,['-e',"let now=Date.now();Date.now=()=>now+=500;require('./server.cjs')"],{
+    cwd:require('node:path').resolve(__dirname,'..'),windowsHide:true,
+    env:{...process.env,HOST:'127.0.0.1',PORT:'0'}
+  });
+  const [line]=await once(server.stdout,'data');
+  url='http://127.0.0.1:'+String(line).match(/localhost:(\d+)/)[1]+'/api/';
+});
+after(()=>server?.kill());
+async function api(method,body={},status=200){
+  const res=await fetch(url+method,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const result=await res.json();
+  assert.equal(res.status,status,method+' '+(result.error||''));
+  return result;
+}
+async function join(){
+  const host=await api('create'),guest=await api('join',{code:host.code});
+  return [host,guest].map(({code,token})=>({code,token}));
+}
+async function walk(who,id,key,lamp=true){
+  const p=(await api('sync',who)).state.players[id],target=world.spots[key];
+  for(const {x,z,floor} of route(p,target,false)){
+    const res=await api('sync',{...who,pose:{x,z,floor,lamp,warp:p.warp}});
+    if(!lamp && res.state.players[id].trapped)return;
+    assert(!res.teleport);
+  }
+  await api('sync',{...who,pose:{x:target.x,z:target.z,floor:target.floor,lamp,warp:p.warp,...face(target,target)}});
+}
+test('a retry recovers the lost investigation reply with a fresh team snapshot',async()=>{
+  const [a,b]=await join();
+  await walk(a,'p1','book');await api('sync',{...a,action:'use'});
+  await walk(a,'p1','deskMemo');
+  const request={...a,seq:8,action:'use'};
+  const original=await api('sync',request);
+  assert.equal(original.examined,'deskMemo');
+  await api('sync',{...b,seq:1,pose:{...world.spawn,lamp:false}});
+  const retry=await api('sync',request);
+  assert.equal(retry.examined,original.examined);
+  assert.equal(retry.notice,original.notice);
+  assert.equal(retry.state.players.p2.lamp,false);
+  assert.equal(retry.state.lastEvent,original.state.lastEvent);
+  assert.equal((await api('sync',{...a,seq:7})).examined,undefined);
+});
+test('a reconnect learns its own last accepted sequence and a retried correction stays authoritative',async()=>{
+  const [a,b]=await join();
+  const request={...a,seq:2007,pose:{...world.spawn,floor:2}};
+  assert((await api('sync',request)).teleport);
+  assert((await api('sync',request)).teleport);
+  const resumed=await api('sync',a);
+  assert.equal(resumed.lastSeq,request.seq);
+  assert.equal((await api('sync',b)).lastSeq,0);
+  const next=await api('sync',{...a,seq:resumed.lastSeq+1,pose:{...world.spawn,lamp:false}});
+  assert.equal(next.state.players.p1.lamp,false);
+  assert.equal((await api('sync',{...a,seq:request.seq,pose:world.spawn})).state.players.p1.lamp,false);
+});
+test('the second player sees the ending even if the first one already went home',async()=>{
+  const [a,b]=await join();
+  for(const [who,id] of [[a,'p1'],[b,'p2']]){
+    await walk(who,id,'mannequin',false);
+    let result=await api('sync',who);
+    for(let i=0;i<50 && !result.state.players[id].trapped;i++)result=await api('sync',who);
+    assert(result.state.players[id].trapped);
+  }
+  assert.equal((await api('sync',b)).state.phase,'lost');
+  await api('leave',b);
+  assert.equal((await api('sync',a)).state.phase,'lost');
+  assert.equal((await api('sync',{...a,action:'restart'})).state.phase,'lost','no orphaned one-player co-op restart');
+  await api('sync',b,403);
+  await api('leave',a);
+  await api('sync',a,404);
+});
+test('an explicit exit before the ending still closes a waiting or active room',async()=>{
+  const {code,token}=await api('create');
+  await api('leave',{code,token});
+  await api('join',{code},404);
+  const [a,b]=await join();
+  await api('leave',a);
+  await api('sync',b,404);
+});
