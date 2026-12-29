@@ -19,6 +19,7 @@ $sourceFiles = @(
     'key-warning.js',
     'make_trace_board.py', 'trace-print.js',
     'make_vermilion.py','make_mirror_fingers.py','make_music_pull.py',
+    'make_linen.py',
     'slip-ink.js','slip.css',
     'web-build.cjs','web-load.js','model-codec.js','launch.html','launch.css','prepare-pages.cjs',
     'accompanist-skin.png', 'AGENTS.md', 'package.json', 'test'

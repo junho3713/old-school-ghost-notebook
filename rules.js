@@ -647,6 +647,7 @@
       s.items.heart&&!s.science.installed&&'심장 모형',c.stubDriver&&'일자드라이버',
       c.chestPin&&!s.science.installed&&'황동 핀'].filter(Boolean);
     if(held.length)entries.push('소지품　'+held.join(' · '));
+    if(s.items.cloth)entries.push('흰 천의 자수　피아노 옆에 붉은 꽃무늬가 있다. 한가운데가 지그재그로 갈라졌다.');
     if(s.science.installed)entries.push('가슴을 닫자 모형의 어깨에 걸린 흰 실밥이 떨렸다.');
     else if(s.items.heart){
       entries.push('심장 뒷면　둥근 금속판 한쪽에 파란 물감이 말라붙었다. 가운데 구멍에서 자국이 뚝 끊긴다.');
@@ -714,6 +715,10 @@
     if(c.pullRead)entries.push('','문고리 옆 연습 쪽지',mystery().pullWarning,mystery().pullLead(s));
     if(s.practice)entries.push('','연습용 덧글','문고리를 잡고 메트로놈의 추를 고정한다. 세 음을 순서대로 누른 뒤 뚜껑에 부적을 붙인다. 건반은 숫자 1~7, 인장은 부적 뒷면 그림 순서로 누른다.');
     else{
+      if(s.items.cloth){
+        const log=c.sealLeft && c.sealRight?filed:entries;
+        log.push('','흰 천의 자수','피아노 옆에 갈라진 붉은 꽃. 방송 원고에 찍힌 반쪽 도장과 꽃잎 모양이 같다.');
+      }
       entries.push('','악보에 남은 흔적',
         chalk.length?'칠판에 적혀 있던 두 음　'+chalk.join(' · '):'앞의 두 칸에서 분필 가루가 묻어난다. 「피아노 뒤 칠판, 창문에 가까운 쪽은 아직 안 지웠어.」',
         ...(chalk.length?[last?'칠판의 셋째 칸에도 거울의 음이 붉게 남았다. 왼쪽부터 차례로 읽는다.':'셋째 칸에는 물이 떨어지는 수도와 거울 그림. 어제 03이 보인 곳이다.']:[]),
@@ -982,7 +987,7 @@
       case 'musicDoor': case 'musicRearDoor':return openMusic(s,id,key,now);
       case 'rescue': if(other?.trapped) {release(s,other,now); return '동료를 구출했다.';} return '';
       case 'mannequin':
-        if(g.sealed) return '천 아래가 고요하다.';
+        if(g.sealed) return s.practice || m.sealed?'천 아래가 고요하다.':'천 아래가 고요하다. 수놓은 피아노 옆에 붉은 부적이 두 조각으로 갈라져 있다.';
         if(s.mode==='solo' && !g.stand) {g.stand=true;g.watched=true;g.due=0;return '예비 손전등을 받침대에 고정했다.';}
         if(s.mode==='coop' && (!other || !looking(s,other))) return '손을 뻗자 모형의 눈이 움직인다. 동료의 불빛이 닿지 않는다.';
         if(!g.installed) {

@@ -12,6 +12,16 @@ function atExit(released=false){
   Object.assign(s.players.p1,{floor:1,x:q.x,z:q.z,yaw:q.yaw,pitch:-.21});
   return s;
 }
+function atModel(mode='solo'){
+  const s=RULES.create(mode,1000),q=WORLD.spots.mannequin;
+  if(mode==='coop')RULES.addPlayer(s,s.tickAt);
+  Object.assign(s.items,{heart:true,cloth:true});
+  Object.assign(s.science,{installed:true,stand:mode==='solo'});
+  for(const p of Object.values(s.players))
+    Object.assign(p,{floor:q.floor,x:q.x,z:q.z,yaw:q.yaw,pitch:-.3});
+  assert.equal(RULES.context(s,'p1').target,'mannequin');
+  return s;
+}
 function browser({saved=atExit(),room,reduced=false}={}){
   const nodes=new Map(),events=new Map(),storage=new Map(),draws=[],requests=[];
   if(saved)storage.set(slot,JSON.stringify(saved));
@@ -38,7 +48,7 @@ function browser({saved=atExit(),room,reduced=false}={}){
     },
     requestAnimationFrame(fn){assert(!next);next=fn;},
     createSchoolRenderer:()=>({draw(view,game,peers,quality,clock){
-      draws.push({ms:view.departureMs,phase:game?.phase,peers:peers.length,quality,clock});
+      draws.push({ms:view.departureMs,shroud:view.shroudMs,phase:game?.phase,peers:peers.length,quality,clock});
     }})};
   const insert="  window.addEventListener('resize',sceneSize);";
   const hook='globalThis.qa={peek:()=>({panel,game}),ending,sync};';
@@ -50,6 +60,73 @@ function browser({saved=atExit(),room,reduced=false}={}){
     choose(action){events.get('dialogclick')({target:{closest:()=>({dataset:{do:action}})}});},
     hide(hidden){document.hidden=hidden;emit('visibilitychange');}};
 }
+
+test('a real science seal saves the entrance first, then shows both captions over 3.8 seconds',()=>{
+  const b=browser({saved:atModel()});
+  b.document.pointerLockElement=b.el('scene');b.key('KeyE');
+  const saved=JSON.parse(b.storage.get(slot));
+  assert.equal(saved.day,2);assert.equal(saved.players.p1.floor,1);assert(saved.science.sealed);
+  assert.equal(b.document.pointerLockElement,null);
+  assert(b.el('hud').hidden && b.el('pause').hidden && b.el('dayNotice').hidden);
+  assert.match(b.el('dialog').innerHTML,/흰 천 아래/);
+  b.key('KeyE',true);b.key('KeyM');b.key('KeyW');b.el('pause').onclick();b.emit('pointerlockchange');
+  for(let i=0;i<456;i++)b.frame(1000+i*1000/120);
+  assert.equal(b.peek().panel,'shroud');assert.equal(b.draws.length,114);
+  assert.equal(b.draws[0].shroud,0);assert(b.draws.every(d=>d.shroud<3800 && !d.peers));
+  assert.match(b.el('shroudCaption').textContent,/피아노와 두 조각으로 찢긴 부적/);
+  assert.equal(b.peek().game.players.p1.z,saved.players.p1.z);
+  b.frame(4800);
+  assert.equal(b.draws.at(-1).shroud,undefined);assert.equal(b.peek().panel,'');
+  assert(!b.el('hud').hidden && !b.el('pause').hidden && !b.el('dayNotice').hidden);
+  assert.equal(b.el('dayTitle').textContent,'2일차');
+  const resumed=browser({saved});resumed.frame(1000);
+  assert.equal(resumed.peek().panel,'');assert.equal(resumed.draws[0].shroud,undefined);
+});
+
+test('shroud hides with the page, supports all skips and respects reduced motion',()=>{
+  for(const action of ['Space','KeyE','Escape','skipShroud']){
+    const b=browser({saved:atModel()});b.key('KeyE');b.frame(100);b.frame(700);
+    b.hide(true);b.frame(9000);b.hide(false);b.frame(10000);
+    assert.deepEqual(b.draws.map(d=>d.shroud),[0,600,600]);
+    if(action==='skipShroud')b.choose(action);else b.key(action);
+    b.key('Escape',true);b.frame(10001);
+    assert.equal(b.peek().panel,'');assert.equal(b.draws.at(-1).shroud,undefined);
+    assert.equal(b.el('dayTitle').textContent,'2일차');
+  }
+  const b=browser({saved:atModel(),reduced:true});b.key('KeyE');b.frame(100);
+  assert.equal(b.peek().panel,'');assert.equal(b.draws[0].shroud,undefined);
+  assert.equal(b.el('dayTitle').textContent,'2일차');
+});
+
+test('no cloth, music practice and a fresh exploration never trigger a seal shot',()=>{
+  const saved=atModel();saved.items.cloth=false;
+  const b=browser({saved});b.key('KeyE');b.frame(100);
+  assert.equal(b.peek().game.day,1);assert.equal(b.peek().panel,'');
+  b.choose('musicPractice');b.frame(500);
+  assert(b.peek().game.practice && b.peek().game.day===2);
+  const fresh=browser({saved:null});fresh.frame(500);
+  assert(b.draws.concat(fresh.draws).every(d=>d.shroud===undefined));
+});
+
+test('a peer seal keeps syncing entrance poses and never replays on reconnect or while paused',async()=>{
+  for(const state of ['active','paused','stale']){
+    const room=atModel('coop'),b=browser({room});await flush();
+    if(state==='paused')b.key('Escape');
+    RULES.step(room,'p2',null,'use',room.tickAt+(state==='stale'?2300:100));
+    assert.equal(room.day,2);
+    await b.sync();b.frame(100);await flush();b.frame(1000);await flush();
+    if(state==='active'){
+      assert.deepEqual(b.draws.map(d=>d.shroud),[0,900]);
+      assert.equal(b.requests.at(-1).packet.pose.floor,1);
+      assert(b.requests.every(r=>!r.packet.pose || !('shroudMs' in r.packet.pose)));
+      b.frame(3900);await flush();
+    }else assert(b.draws.every(d=>d.shroud===undefined));
+    assert.equal(b.peek().panel,state==='paused'?'pause':'');
+    assert.equal(b.el('dayTitle').textContent,'2일차');
+    const rejoined=browser({room});await flush();rejoined.frame(100);await flush();
+    assert.equal(rejoined.draws[0].shroud,undefined);
+  }
+});
 
 test('solo wins immediately, draws 6.6 seconds at 30 fps and holds the last frame',()=>{
   const b=browser();

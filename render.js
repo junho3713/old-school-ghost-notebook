@@ -301,6 +301,21 @@ function rollReflection(r,reader,localCount,clock){
   return {distance,fade,hand:clamp(lift/680),fright,palm,
     ink:localCount==null?0:r.released?clamp(1-lift/1400):remaining>0?clamp(1-(3800-remaining)/415):1};
 }
+// The server has already put both players at the entrance. Use a local
+// insert at the original stand so a wandering cast cannot put us in a wall.
+function shroudPose(ms,spot,aspect){
+  function ease(a,b){
+    const t=Math.max(0,Math.min(1,(ms-a)/(b-a)));
+    return t*t*(3-2*t);
+  }
+  const settle=ease(310,1560),read=ease(1140,3030);
+  const azimuth=.32-.25*settle-.09*read;
+  const radius=.99+.63*settle-1.02*read+Math.max(0,.64-aspect)*.88*read;
+  const pulse=Math.exp(-(((ms-1540)/84)**2))+.45*Math.exp(-(((ms-1770)/96)**2));
+  return {floor:2,x:spot.targetX+radius*Math.sin(azimuth),z:spot.targetZ+radius*Math.cos(azimuth),
+    yaw:Math.PI+azimuth,pitch:-.072-.122*settle+.104*read,eyeHeight:1.584-.204*settle-.224*read,
+    lamp:true,lift:1-settle,pulse};
+}
 // Local presentation clock only. Winning, saving and both players' last
 // positions remain authoritative even when a player skips the walk.
 function departurePose(ms,gate,returned){
@@ -439,6 +454,7 @@ function createSchoolRenderer(canvas) {
     uniform mediump vec4 keyAction;
     uniform mediump vec4 basinShape, washMotion;
     uniform vec4 pianistPose,castPose;
+    uniform mediump vec2 drape;
     uniform mediump vec4 ventPose;
     uniform lowp float spareTorch;
     uniform vec3 pianistLook, eyeCentres[2];
@@ -469,7 +485,22 @@ function createSchoolRenderer(canvas) {
         material.x=23.;
       }
       // This mesh uses the otherwise unused emission slot for its Blender joint tags.
-      if(surface.y < -95.5){
+      if(surface.y < -16.5 && surface.y> -18.5){
+        if(surface.y> -17.5){
+          // The crown comes to rest first. The hem is still billowing
+          // when the linen takes the impression of the nose and sockets.
+          float slack=clamp((1.926-pos.y)*.64,0.,1.);
+          float lift=drape.x;
+          float drop=lift*(1.14+slack*.88);
+          localPos.y+=drop;
+          localPos.xz*=1.+lift*(.42+.13*sin(18.*pos.y+7.*lift));
+          localPos.x+=lift*slack*.062*sin(pos.y*5.+lift*8.);
+          vec2 chest=(pos.xy-vec2(.046,1.25))*vec2(7.,8.);
+          float breath=.052*drape.y*exp(-dot(chest,chest))*smoothstep(.0,.2,pos.z);
+          localPos.z+=breath;
+          localNormal.xy+=breath*chest*vec2(14.,16.);
+        }
+      }else if(surface.y < -95.5){
         // Flex at the metacarpals. The middle finger hits first and the
         // two outer fingers remain crooked. Keep the cuff under the silver.
         float fingers=smoothstep(.118,.165,-pos.x);
@@ -625,7 +656,7 @@ function createSchoolRenderer(canvas) {
       gl_Position=vec4((delta.z*basis.x-delta.x*basis.y)*scale.x,
         (delta.y*basis.z-ahead*basis.w)*scale.y,1.0004*depth-.085,depth);
       world=p; normal=n; tint=colour; coords=mapping; style=material;
-      if(surface.y< -19.5 && abs(figurePoint.w-keyAction.x)<.25 && keyAction.z<.5)
+      if(surface.y< -19.5 && surface.y> -90.5 && abs(figurePoint.w-keyAction.x)<.25 && keyAction.z<.5)
         tint*=vec3(1.,1.-keyAction.y*9.,1.-keyAction.y*17.);
     }`;
   const frag = `
@@ -809,6 +840,7 @@ function createSchoolRenderer(canvas) {
       if(keyAction.z>.5){
         gl_FragColor=vec4(toneAndFog(keySurface()),1.);return;
       }
+      bool linen=style.y< -16.5 && style.y> -18.5;
       if(style.y< -95.5){
         // Cold light from the silver returns through the thin fingers. Keep
         // the sleeve dark, without lighting any other part of the restroom.
@@ -1432,6 +1464,17 @@ function createSchoolRenderer(canvas) {
         vec2 cell=vec2(mod(atlasIndex,4.),floor(atlasIndex/4.));
         base*=texture2D(tex,(cell+.008+fract(coords)*.984)/4.,m>29.5?-1.:0.).rgb;
       }
+      if(linen){
+        // Sample the same stitches in rest space on both versions of the
+        // cloth. No decal geometry to intersect the pleats during the drop.
+        vec3 p=figurePoint.xyz;
+        bool folded=style.y< -17.5;
+        vec2 patchUV=vec2(.5)+(folded?p.xz/vec2(.193,.161):vec2(p.x,1.11-p.y)/vec2(.245,.208));
+        if((folded?p.y>.05:p.z>.14) && max(abs(patchUV.x-.5),abs(patchUV.y-.5))<.5){
+          vec3 thread=texture2D(labels,(vec2(854.5,302.5)+vec2(207.,175.)*patchUV)/2048.).rgb;
+          base=thread*(.78+.27*base);
+        }
+      }
       if(study.z< -1.5){
         // Raking light along the brass rims on the raised lid. The room
         // switches and the player's actual torch remain untouched.
@@ -1576,6 +1619,9 @@ function createSchoolRenderer(canvas) {
       vec3 toSurface=ray*inversesqrt(dist2);
       float angle=dot(toSurface,direction);
       float cone=smoothstep(.88,.972,angle)*(.32+.68*smoothstep(.955,.994,angle));
+      if(linen && style.y> -17.5){
+        cone=max(cone,.78*smoothstep(.68,.968,angle));
+      }
       // Spread the hand-held beam across the two close-up paper clues.
       // This still multiplies by the actual torch state below.
       if(study.z<-.5)cone=smoothstep(.69,.89,angle)*(.43+.26*smoothstep(.88,1.,angle));
@@ -1622,7 +1668,10 @@ function createSchoolRenderer(canvas) {
       }
       illumination+=vec3(1.,.925,.776)*lamp*cone*(.39+.61*max(0.,dot(n,-toSurface)))*2.18/(1.+dist2*.075);
       illumination+=partnerLight(n);
-      float emission=(m>9.5 && m<10.5 && style.y>2.5)?1.75:abs(style.y)*fixture.w;
+      if(linen && style.y> -17.5){
+        illumination+=vec3(.21,.32,.44)*lamp*max(0.,dot(n,vec3(.81,.54,.18)));
+      }
+      float emission=linen?0.:(m>9.5 && m<10.5 && style.y>2.5)?1.75:abs(style.y)*fixture.w;
       vec3 color=base*(illumination+vec3(emission));
       if(departure.z!=0. && world.z>14.){
         vec3 bulb=vec3(9.02,2.76,21.45);
@@ -1916,6 +1965,7 @@ function createSchoolRenderer(canvas) {
   uniforms.keyGlint=gl.getUniformLocation(program,'keyGlint');
   uniforms.mirrorTouch=gl.getUniformLocation(program,'mirrorTouch');
   uniforms.glassBeat=gl.getUniformLocation(program,'glassBeat');
+  uniforms.drape=gl.getUniformLocation(program,'drape');
   uniforms.rollInk=gl.getUniformLocation(program,'rollInk');
   uniforms.dutyGlass=gl.getUniformLocation(program,'dutyGlass');
   uniforms.spareTorch=gl.getUniformLocation(program,'spareTorch');
@@ -2187,6 +2237,7 @@ function createSchoolRenderer(canvas) {
   // Last column of the lower four label rows, before the six seal backs.
   const slipX=1067,slipY=242;
   lc.save();lc.translate(slipX,slipY);drawMusicDoorSlip(lc);lc.restore();
+  lc.save();lc.translate(854,302);drawShroudLabel(lc);lc.restore();
   function signTexture(text,type='room'){
     if(type==='sealBack'){
       const [x,y]=sealRect(text);
@@ -2194,7 +2245,8 @@ function createSchoolRenderer(canvas) {
     }
     if(type==='tornSeal')return printUV('seal');
     const key=type+text;if(labelIndex.has(key))return labelIndex.get(key);
-    const n=labelIndex.size,i=n<24?n:n+Math.floor((n-24)/5);
+    // The lower four rows leave two columns for the linen and music slip.
+    const n=labelIndex.size,i=n<24?n:n+Math.floor((n-24)/4)*2;
     const x=(i%6)*256,y=Math.floor(i/6)*80;
     const sx=213/256;
     if(y>=640)throw Error('School sign rows overlap the prop atlas');
@@ -2597,6 +2649,8 @@ function createSchoolRenderer(canvas) {
         const grip=name==='rescuer' && p[0]>.09 && p[1]>1.282 && p[1]<1.43 && p[2]>.125 &&
           (hex==='#39756b'||hex==='#1e2325'||hex==='#b5c2c0'||hex==='#272929');
         let joint=name==='mirrorFingers'?-96:grip?-11:arm?-10:pilot?.78:0;
+        if(mat===FABRIC && name==='vigilLinen')joint=-17;
+        if(mat===FABRIC && name==='foldedLinen')joint=-18;
         if(name==='yardLamp' && hex==='#eae2bf')joint=3;
         if(name==='grand'){
           if(hex==='#e6ddc5')joint=-20-Math.round(p[0]/WORLD.keybed.step+25.5);
@@ -3688,23 +3742,8 @@ function createSchoolRenderer(canvas) {
         for(let i=0;i<3;i++)B(-.255+i*.042,.811,zLow+.065,.034,.017,.022,['#964637','#363634',cream][i],CHALK);
         break;
       }
-      case 'cloth':{
-        // A hem and one turned corner distinguish the folded rag at floor level.
-        B(-.004,y+.005,.001,.268,.009,.168,'#aaa89a',FABRIC);
-        const grid=[];
-        for(let j=0;j<=3;j++)for(let i=0;i<=6;i++){
-          const corner=Math.max(0,(i-4)/2)*Math.max(0,(j-1)/2);
-          grid.push([(i-3)*.047-.045*corner,y+.015+.004*Math.sin(i*2.12+j*.54)+.033*corner,
-            (j-1.5)*.059+.004*Math.sin(i*1.7)-.038*corner]);
-        }
-        for(let j=0;j<3;j++)for(let i=0;i<6;i++){
-          const k=j*7+i;
-          m.face([grid[k],grid[k+7],grid[k+8],grid[k+1]],[.05*Math.sin(i*2.12),1,.025],
-            i===5?'#c5c3b1':'#dad7c3',FABRIC);
-        }
-        for(let i=0;i<6;i++)m.beam(grid[i],grid[i+1],.0018,'#abae9f',FABRIC);
-        break;
-      }
+      case 'cloth':
+        m.asset('foldedLinen',[1,1,1],[0,y,0]);break;
       case 'heart':
         m.asset('cardiacInsert',[1.55,1.55,1.55],[0,y,0]);break;
       case 'notebook':
@@ -4335,7 +4374,7 @@ function createSchoolRenderer(canvas) {
       return m.finish();
     }
     if(kind==='sheet'){
-      m.asset('shroud');
+      m.asset('vigilLinen');
       return m.finish();
     }
     if(kind==='lens'){
@@ -5041,6 +5080,9 @@ function createSchoolRenderer(canvas) {
   function draw(camera,game,peers=[],quality,gameNow){
     const leaving=Number.isFinite(camera.departureMs) && game?.phase==='won' && !game.practice;
     const escape=leaving?departurePose(camera.departureMs,gate,game.mystery.roll?.released):null;
+    const ritual=Number.isFinite(camera.shroudMs) && game?.day===2 && game.science.sealed && game.phase==='active'
+      ?shroudPose(camera.shroudMs,WORLD.spots.mannequin,canvas.width/Math.max(1,canvas.height)):null;
+    if(ritual)camera=ritual;
     if(escape)camera=escape;
     viewEye=camera;
     const {x,z,yaw,pitch=0,floor=1}=camera;
@@ -5058,7 +5100,7 @@ function createSchoolRenderer(canvas) {
     gl.uniform2f(uniforms.scale,1.48*height/width,1.48);
     gl.uniform3f(uniforms.eye,x,y,z);gl.uniform4f(uniforms.basis,sy,cy,cp,sp);
     gl.uniform3f(uniforms.direction,sy*cp,sp,cy*cp);
-    gl.uniform1f(uniforms.lamp,camera.lamp?(camera.locked?.26:1):0);
+    gl.uniform1f(uniforms.lamp,ritual?.49:camera.lamp?(camera.locked?.26:1):0);
     if(escape){
       const flicker=escape.ms>1120 && escape.ms<1270 || escape.ms>1470 && escape.ms<1530;
       gl.uniform3f(uniforms.departure,flicker?.24:1,escape.ms*.001,escape.returned?1:-1);
@@ -5230,20 +5272,30 @@ function createSchoolRenderer(canvas) {
           throughStairwell(camera,y,b,rise,rise,WORLD.stairs);
       };
       const model=WORLD.spots.mannequin;
-      const modelX=game?.science?.x??model.targetX, modelZ=game?.science?.z??model.targetZ;
+      const modelX=ritual?model.targetX:game?.science?.x??model.targetX;
+      const modelZ=ritual?model.targetZ:game?.science?.z??model.targetZ;
       if(figureVisible(modelX,modelZ,'science')){
         const unit=game?.science,fixed=unit?.stand && !unit.sealed;
-        const yaw=unit?.yaw||0;
-        gl.uniform4f(uniforms.castPose,unit?.neck||0,unit?.bow||0,unit?.gaze||0,.4*(unit?.bow||0));
+        const yaw=ritual?0:unit?.yaw||0;
+        const bare=ritual?ritual.lift>.26:!unit?.sealed;
+        if(ritual)gl.uniform4f(uniforms.castPose,0,0,0,0);
+        else gl.uniform4f(uniforms.castPose,unit?.neck||0,unit?.bow||0,unit?.gaze||0,.4*(unit?.bow||0));
         if(fixed)gl.uniform1f(uniforms.spareTorch,1);
-        bind(unit?.sealed?actors.sheet:actors.model,modelX,rise,modelZ,yaw);
+        if(bare)bind(actors.model,modelX,rise,modelZ,yaw);
+        if(unit?.sealed){
+          if(ritual)gl.uniform2f(uniforms.drape,ritual.lift,ritual.pulse);
+          bind(actors.sheet,modelX,rise,modelZ,yaw);
+          if(ritual)gl.uniform2f(uniforms.drape,0,0);
+        }
         if(fixed){
           gl.uniform1f(uniforms.spareTorch,0);
           actors.watch??=actor('watch');
           bind(actors.watch,modelX,rise,modelZ,yaw);
         }
-        if(game?.science?.installed && !game.science.sealed){
+        if(unit?.installed && bare){
           bind(actors.heart,modelX,rise,modelZ,yaw);
+        }
+        if(unit?.installed && !unit.sealed){
           actors.snag??=actor('snag');actors.fray??=actor('fray');
           bind(actors.snag,modelX,rise,modelZ,yaw);
           const time=(gameNow??game.tickAt)*.001;

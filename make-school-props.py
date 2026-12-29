@@ -34,6 +34,7 @@ from make_trace_board import TRACE, trace_board
 from make_vermilion import INK, vermilion
 from make_mirror_fingers import MIRROR_FINGERS, mirror_fingers
 from make_music_pull import PULL, music_pull
+from make_linen import LINEN, linen
 from make_ritual_tools import TOOLS, ritual_tools
 from make_indoor_shoes import indoor_shoes
 from make_lockup import lockup
@@ -67,6 +68,7 @@ ASSETS += TRACE
 ASSETS += INK
 ASSETS += MIRROR_FINGERS
 ASSETS += PULL
+ASSETS += LINEN
 MATERIALS = {
     "Ebonised pearwood": ("302d2c", 2), "Polished lid": ("423c37", 2),
     "Walnut edge": ("705443", 2), "Burr walnut": ("866148", 2),
@@ -707,6 +709,11 @@ if "--append-evidence" in sys.argv or any(flag in sys.argv for flag in ("--appen
         finish(names)
     bpy.context.preferences.filepaths.save_version=0
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'school-props.blend'),compress=True)
+elif "--fit-linen" in sys.argv:
+    linen(globals())
+    finish(LINEN)
+    bpy.context.preferences.filepaths.save_version=0
+    bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'school-props.blend'),compress=True)
 elif "--fit-pull" in sys.argv:
     music_pull(globals())
     finish(PULL)
@@ -798,6 +805,7 @@ elif "--export-only" not in sys.argv:
     vermilion(globals())
     mirror_fingers(globals())
     music_pull(globals())
+    linen(globals())
     finish(name for name in ASSETS if name not in ("pianist", "mannequin"))
     for area in bpy.context.screen.areas:
         if area.type=='VIEW_3D':

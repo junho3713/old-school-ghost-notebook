@@ -4,8 +4,8 @@
   const canvas = $('scene'), dlg = $('dialog'), keys = new Set(), padPointers = new Map();
   let renderer, game = null, seat = 'p1', camera = {...WORLD.title};
   let panel = 'home', session = null, generation = 0, syncing = false, pending = [], retryPacket=null, seq=0, peerAway=false;
-  const departureDuration=6600;
-  let departure=null;
+  const departureDuration=6600,shroudDuration=3800;
+  let departure=null,shroud=null;
   let soloClock = Date.now(), hudAt = 0, frameAt = 0, stepAt = 0, lastTime = 0, lastFoot = 0;
   const previewMuted=new URLSearchParams(location.search).get('muted')==='1';
   const soundKey='old-school-sound';
@@ -416,6 +416,7 @@
   }
   function ambient(t) {
     if(stopBreath || game?.lockup?.firstKnockAt!=null)breathSound(game?gameTime(t):0);
+    if(shroud)return;
     if (!game || game.phase!=='active') {themeTrack?.silence();pianoTrack?.leave();return;}
     modelStep(t);paneSound(t);
     if(panel!=='pause' && !readingSolo() && !document.hidden)washroomSound(t);
@@ -440,6 +441,7 @@
   }
   function setPanel(name) {
     invalidateScene();
+    if(name!=='shroud')shroud=null;
     if(panel==='pause' || name==='pause' || readingSolo() || (!session && (name==='journal'||name==='inspect')))lastTime=0;
     keys.clear();padPointers.clear();drag=null; panel=name;
     if(name!=='inspect')study=null;
@@ -454,10 +456,11 @@
       pending=pending.filter(a=>!a.startsWith('wipe:'));
       wiping=null;
     }
-    if(name==='pause'||name==='home'||name==='end'||name==='departure'||readingSolo()){pianoTrack?.silence();themeTrack?.silence();washroomTrack?.silence();heardWash=false;}
+    const cinematic=!!departure||!!shroud;
+    if(name==='pause'||name==='home'||name==='end'||cinematic||readingSolo()){pianoTrack?.silence();themeTrack?.silence();washroomTrack?.silence();heardWash=false;}
     if(name && document.pointerLockElement === canvas) document.exitPointerLock();
-    $('home').hidden = name!=='home'; $('hud').hidden = !game || name==='home' || !!departure;
-    $('pause').hidden = !game || !!departure; $('overlay').hidden = !name || name==='home';
+    $('home').hidden = name!=='home'; $('hud').hidden = !game || name==='home' || cinematic;
+    $('pause').hidden = !game || cinematic; $('overlay').hidden = !name || name==='home';
     $('hud').inert=!$('overlay').hidden;
     if(!$('overlay').hidden){dlg.className='';dlg.focus({preventScroll:true});}
   }
@@ -590,12 +593,26 @@
     notice.hidden=false;
     dayTimer=setTimeout(()=>{notice.hidden=true;},3600);
   }
-  function enterSecondDay(){
+  function enterSecondDay(liveSeal){
     pending=[];modelCell='';lastPeers={};heardWash=false;
     washroomTrack?.silence();
     copyPose(own());
     clearTimeout(toastTimer);$('toast').textContent='';
     if(game.phase!=='active'){ending();return;}
+    // The new day is already saved. Keep syncing the entrance pose while the
+    // renderer briefly looks back at the covered model in the science room.
+    if(liveSeal && game.day===2 && game.science.sealed && !game.practice && panel!=='pause' &&
+        !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+      shroud={elapsed:0,last:null};
+      clearTimeout(dayTimer);$('dayNotice').hidden=true;
+      setPanel('shroud');dlg.className='departure shroud';
+      dlg.innerHTML='<span id="modalTitle">과학실 봉인</span><p id="shroudCaption" role="status">흰 천 아래에서 심장이 마지막으로 뛰었다.</p><button data-do="skipShroud" aria-keyshortcuts="Space E Escape">건너뛰기 <span aria-hidden="true">›</span></button>';
+      dlg.setAttribute('aria-labelledby','modalTitle');
+      return;
+    }
+    showSecondDay();
+  }
+  function showSecondDay(){
     if(panel==='pause')pause();else setPanel('');
     showDay();
     hud(true);
@@ -687,11 +704,15 @@
       const previous=game,wasTrapped=own().trapped,wasConnected=netFail===0;
       game=result.state;netFail=0;
       const teleported=result.teleport||own().warp!==camera.warp;
+      const continuous=wasConnected && game.tickAt-previous.tickAt<2000;
       if(teleported){copyPose(own());pending=[];}
-      if(teleported || !wasConnected || game.tickAt-previous.tickAt>=2000){washroomTrack?.silence();heardWash=false;}
-      if(previous.day!==game.day){enterSecondDay();return;}
+      if(teleported || !continuous){washroomTrack?.silence();heardWash=false;}
+      if(previous.day!==game.day){
+        enterSecondDay(previous.day===1 && previous.phase==='active' && continuous);
+        return;
+      }
       let lightNotice='';
-      if(previous.phase==='active' && game.phase==='active' && !teleported && wasConnected && game.tickAt-previous.tickAt<2000){
+      if(previous.phase==='active' && game.phase==='active' && !teleported && continuous){
         const room=WORLD.roomAt(camera.floor,camera.x,camera.z);
         lightNotice=roomSwitchChange(room,previous.lights?.[room?.id]);
       }
@@ -757,7 +778,7 @@
     const hadSurname=game.mystery?.roll?.letters[0];
     const result=RULES.step(game,seat,pose(),action,soloClock);
     checkpoint(Boolean(action||result.teleport));
-    if(previousDay!==game.day){enterSecondDay();return;}
+    if(previousDay!==game.day){enterSecondDay(previousDay===1 && action==='use');return;}
     if(switchRoom && !result?.teleport && game.phase==='active')roomSwitchChange(switchRoom,previousLight);
     if(result?.teleport||own().floor!==camera.floor||own().warp!==camera.warp)copyPose(own());
     if(before!==own().trapped && own().trapped){setPanel('');toast([result.notice,captureHint()].filter(Boolean).join(' '));}
@@ -1730,7 +1751,7 @@
     journalText();
   }
   function pause(){
-    if(!game||game.phase!=='active')return;
+    if(!game||game.phase!=='active'||shroud)return;
     flushSolo();
     const status=session?'방 코드 <strong>'+escapeHtml(session.code)+'</strong> · 동료의 탐사는 계속됩니다.':
       game.practice?'음악실 연습은 탐사 기록에 저장되지 않습니다.':saveStatus;
@@ -1802,7 +1823,7 @@
     return '';
   }
   function hud(force=false) {
-    if(!game||!own()||departure)return;
+    if(!game||!own()||departure||shroud)return;
     const t=performance.now();if(!force && t<hudAt)return;hudAt=t+140;
     setText($('chapter'),game.practice?'음악실 봉인 연습':game.day+'일차');
     setText($('motionLabel'),own().trapped?'시선':'이동');
@@ -1918,6 +1939,7 @@
   $('quality').onclick=()=>{quality=quality==='normal'?'low':'normal';$('quality').textContent='화질 '+(quality==='normal'?'기본':'저사양');sceneSize();};
   dlg.addEventListener('submit',e=>{if(e.target.id==='joinForm'){e.preventDefault();enterRoom(true);}});
   dlg.addEventListener('click',e=>{
+    if(shroud){showSecondDay();lockMouse();return;}
     const b=e.target.closest('button,[data-room]');if(!b)return;
     if(b.dataset.item){inspectItem(b.dataset.item);return;}
     if(b.dataset.slip){chooseSlip(b.dataset.slip);return;}
@@ -2083,12 +2105,21 @@
   document.addEventListener('visibilitychange',()=>{
     lastTime=0;invalidateScene();
     if(departure)departure.last=null;
+    if(shroud)shroud.last=null;
     if(document.hidden){
       keys.clear();padPointers.clear();drag=null;silenceOutput();heardWash=false;
       if(game?.mode==='solo' && isPlaying())pause();
     }else enableOutput();
   });
   document.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && e.repeat)return;
+    if(shroud && e.key!=='Tab'){
+      if(e.code==='Space'||e.code==='KeyE'||e.key==='Escape'){
+        e.preventDefault();
+        if(!e.repeat){showSecondDay();if(e.key!=='Escape')lockMouse();}
+      }
+      return;
+    }
     if(departure && (panel==='departure'||e.repeat) && (e.code==='Space'||e.code==='KeyE'||e.key==='Escape')){
       e.preventDefault();
       if(!e.repeat)showConclusion();
@@ -2219,6 +2250,13 @@
   function drawFrame(t) {
     requestAnimationFrame(drawFrame);if(document.hidden){lastTime=t;return;}
     const elapsed=Math.max(0,t-(lastTime||t));lastTime=t;
+    if(shroud){
+      const before=shroud.elapsed;
+      shroud.elapsed+=Math.max(0,t-(shroud.last??t));shroud.last=t;
+      if(shroud.elapsed>=shroudDuration)showSecondDay();
+      else if(before<1600 && shroud.elapsed>=1600)
+        $('shroudCaption').textContent='천 끝에 피아노와 두 조각으로 찢긴 부적이 수놓여 있다.';
+    }
     if(departure){
       if(panel==='end' && frameAt)return;
       if(panel==='departure'){
@@ -2236,13 +2274,17 @@
     if(game && t>stepAt){stepAt=t+(game.phase==='waiting'?650:session?125:100);if(session && ['active','waiting'].includes(game.phase))sync();else if(!session && game.phase==='active'&&panel!=='pause'&&!readingSolo())command('');hud();}
     ambient(t);
     const handling=panel==='inspect' && (inspected==='rollBook'||study?.keyMotion||study?.printAt!=null||study?.sliding||drag?.paper);
-    const frameRate=departure||wiping||instrument||deck||calling||handling?30:game&&!panel?(quality==='low'?30:60):(game?20:12);
+    const frameRate=departure||shroud||wiping||instrument||deck||calling||handling?30:game&&!panel?(quality==='low'?30:60):(game?20:12);
     if(t+.5<frameAt)return;
     // Carry the fraction of a refresh forward on e.g. 75 and 144 Hz panels.
     // After a stall, start a new interval instead of submitting catch-up frames.
     const interval=1000/frameRate;
     if(!frameAt || t-frameAt>=interval)frameAt=t;
     frameAt+=interval;
+    if(shroud){
+      renderer.draw({...camera,shroudMs:shroud.elapsed},game,[],quality,gameTime(t));
+      return;
+    }
     if(departure){
       renderer.draw({...camera,departureMs:departure.elapsed},game,[],quality,gameTime(t));
       return;

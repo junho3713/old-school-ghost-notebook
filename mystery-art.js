@@ -1312,3 +1312,91 @@ function drawMusicDoorSlip(c){
   }
   c.beginPath();c.restore();
 }
+
+// Woven warning on the shroud hem, 208 x 176. The torn flower is one seal
+// split across two scraps, independent of the order of the three stamps.
+function drawShroudLabel(c){
+  const ink='#1d2430',blue='#414957',brass='#c5965a',red='#912719',silk='#ffe7b8';
+  let seed=194404;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  function line(color,width,...p){
+    c.beginPath();c.moveTo(p[0],p[1]);
+    for(let i=2;i<p.length;i+=2)c.lineTo(p[i],p[i+1]);
+    if(width){c.strokeStyle=color;c.lineWidth=width;c.stroke();}
+    else{c.fillStyle=color;c.fill();}
+  }
+  function disc(x,y,r,color){
+    c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=color;c.fill();
+  }
+  c.save();c.beginPath();c.rect(0,0,208,176);c.clip();
+  c.fillStyle='#e7d5af';c.fillRect(0,0,208,176);
+  c.lineJoin=c.lineCap='round';
+  for(const [x,y,r] of [[11,51,33],[55,163,17],[197,119,37],[128,9,25]]){
+    for(let i=0;i<36;i++)disc(x+(rand()-.5)*r,y+(rand()-.5)*r,rand()*r*.65,'#6b32100d');
+  }
+  // Open lid, prop stick, bent rim, three legs and the pedal lyre.
+  line(ink,0,22,80,20,41,24,34,36,29,86,24,98,29,116,48,113,55,87,77,82,77);
+  line(blue,0,26,68,25,40,35,33,83,28,101,42,90,46,82,42,61,49);
+  line(brass,2,24,75,86,66,112,51);
+  line(ink,4,104,57,94,85);
+  for(const [x,y,h] of [[28,111,29],[88,115,30],[110,91,35]]){
+    line(ink,0,x-6,y,x+5,y,x+2,y+h,x-3,y+h);
+    line(brass,1.8,x-4,y+6,x+3,y+6);
+    disc(x,y+h+1,3.6,ink);disc(x-1,y+h,1.6,brass);
+  }
+  line(ink,4,54,112,59,133,68,133,71,113);
+  line(brass,2.5,60,134,57,137,65,136);
+  line(ink,0,21,77,79,74,92,79,110,81,117,85,117,98,95,117,18,112,18,103,22,94);
+  line('#755034',0,26,81,80,79,109,86,96,94,27,90);
+  for(let i=0;i<7;i++)line(brass,1,34+i*7,82,42+i*8,90);
+  line(ink,0,38,91,40,71,74,73,77,93);
+  line(brass,1.7,42,76,70,78);
+  line(blue,3,98,101,113,89);
+  line(brass,1.4,21,109,92,114);
+  // Oversized ivory fronts keep the alternating groups legible at a distance.
+  line('#fff1cb',0,27,92,91,96,90,110,22,106);
+  for(let i=1;i<11;i++){
+    const x=27+64*i/11,y=92+4*i/11;
+    line(ink,1.15,x,y,x-4+3*i/11,y+14);
+    if(![3,7,10].includes(i))line(ink,3.6,x,y,x-2,y+7);
+  }
+  // The two embroidered pieces have matching edges and a clear strip
+  // of unstitched flax between them. The seal continues across the gap.
+  const seam=[0,-6,4,-4,5,-5,4,-5,4,-3,0];
+  for(const side of [-1,1]){
+    c.save();c.translate(158+side*6,86+side*3);c.rotate(side*.063);
+    const cut=seam.flatMap((x,i)=>[x,-52+i*10.4]);
+    line(red,0,side*27,-52,...cut,side*27,52);c.clip();
+    line(silk,1.8,0,-46,side*22,-46,side*22,46,0,46);
+    line('#ffc984',1,...cut);
+    disc(0,0,20,silk);disc(0,0,17,red);
+    for(let i=0;i<5;i++){
+      const a=i*Math.PI*.4;
+      disc(8*Math.sin(a),-8*Math.cos(a),5.4,silk);
+    }
+    disc(0,0,4,'#652416');
+    for(const end of [-1,1]){
+      line(silk,2.4,0,end*25,side*13,end*33,0,end*40);
+      disc(side*16,end*40,1.7,silk);
+    }
+    c.restore();
+  }
+  for(let i=0;i<6;i++){
+    const x=139+rand()*44;
+    line('#762919a6',rand()*1.8+.5,x,137,x+.7,140+rand()*11);
+  }
+  for(let x=1;x<208;x+=2)line('#fff5c917',.8,x,0,x+1,176);
+  for(let y=0;y<176;y+=2)line('#45291715',.9,0,y,208,y+1);
+  for(let i=0;i<900;i++){
+    const x=208*rand(),y=176*rand();
+    line(i%3?'#fff4cc35':'#331c1b29',.75,x,y,x+1+rand()*3,y+.8);
+  }
+  for(const [x,y,w,h] of [[10,10,188,0],[10,166,188,0],[10,10,0,156],[198,10,0,156]]){
+    for(let k=0;k<w+h-4;k+=7){
+      const u=x+(w?k:0),v=y+(h?k:0);
+      line('#775533',1.7,u,v,u+(w?4:1),v+(h?4:1));
+      if(rand()<.09)line('#967757',.8,u,v,u+rand()*8-4,v+rand()*7);
+    }
+  }
+  c.beginPath();c.restore();
+}

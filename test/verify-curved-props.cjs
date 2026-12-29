@@ -13,7 +13,7 @@ test('Blender prop exports keep smooth shading, occlusion and deliberate hard ed
     'cabinetKey','specimenPin','paintDriver','pupilShoes','lockupDoor','rescuer','cardiacInsert','watchLamp',
     'dispensaryDoor','specimenTray','paneHand','feltEraser','chalkStub','traceBoard','vermilionKit','mirrorFingers',
     'testRack','bedRail','enamelTray','drawerPull','lockerPull','rolledDoor','paConsole','journal','gauze','musicRose','musicBail',
-    'entryBench','hallClock','lockerCoat','wallFan','schoolCurtain','fireCabinet','deskGlobe']);
+    'entryBench','hallClock','lockerCoat','wallFan','schoolCurtain','fireCabinet','deskGlobe','vigilLinen','foldedLinen']);
   for(const [name,blocks] of Object.entries(pack.models)){
     if(name in pack.figureAttributes)continue;
     const [points,faces]=blocks.map(s=>Buffer.from(s,'base64'));
