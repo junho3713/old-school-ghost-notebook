@@ -14,6 +14,7 @@ $sourceFiles = @(
     'make_cardiac.py', 'make_watch_lamp.py', 'make_dispensing.py', 'make_stall_latch.py', 'make_keybed.py', 'make_tape.py', 'cabinet-card.js', 'mirror-print.js', 'stall-print.js',
     'make_seal_stamps.py', 'seal-print.js',
     'make_pane_hand.py', 'pane-print.js',
+    'make_chalk.py', 'chalk-paths.js', 'music-board.js',
     'accompanist-skin.png', 'AGENTS.md', 'package.json', 'test'
 ) | ForEach-Object { Join-Path $PSScriptRoot $_ }
 if (-not $DestinationPath) {

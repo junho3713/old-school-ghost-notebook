@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm'),test=require('node:test');
 const WORLD=require('../world.js'),RULES=require('../rules.js');
-const source=['school-props','mystery-art','render']
+const source=['school-props','chalk-paths','music-board','mystery-art','render']
   .map(f=>fs.readFileSync(require.resolve('../'+f+'.js'),'utf8')).join('\n');
 const names=['pos','norm','col','uv','surface','placement','finishAndHeight'];
 

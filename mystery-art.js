@@ -164,11 +164,9 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
       bind(heart,tx,1.044,z,yaw,.094*pulse);
     }
   }
-  const chalk={};
-  for(const note of ['도','레','미','파','솔','라','시','…']){
-    chalk[note]=build(m=>m.label(0,0,0,.30,.18,note,'chalkMark',.035));
-  }
   const S=world.spots;
+  const musicBoard=makeMusicBoard(S.chalkCode,build,mat.chalk);
+  const boardBounds={x1:.27,x2:.56,z1:S.chalkCode.targetZ-.36,z2:S.chalkCode.targetZ+.43,y1:1.13,y2:1.79};
   const shoeSpot=S.rollShoes;
   const shoes=build(m=>{
     m.asset('pupilShoes');
@@ -293,13 +291,8 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
         const spot=S[mystery.ragSpot];
         if(spot)bind(cloth,spot.targetX,.010,spot.targetZ,-.24);
       }
-    }else if(game?.day===2){
-      const spot=S.chalkCode;
-      let notes=mystery.chalkNotes;
-      if(!notes.length && MYSTERY.chalkVisible(game,camera)){
-        notes=mystery.visibleChalk ?? game.music.pattern.slice(0,2);
-      }
-      for(let i=0;i<2;i++)bind(chalk[notes[i]]||chalk['…'],spot.targetX+.014,rise+spot.targetY,spot.targetZ+.18-i*.32,Math.PI/2);
+    }else if(camera.x<10 && (!inView||inView(boardBounds,rise))){
+      musicBoard(game,camera,now,bind,rise);
     }
   }
   const desk=build(m=>m.top('maple1',0,-.003,0,1.42,.79,'#dcceb6',0,-2));

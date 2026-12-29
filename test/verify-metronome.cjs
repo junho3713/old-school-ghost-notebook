@@ -84,7 +84,7 @@ test('WebGL carries a single rigid arm through hush, playback, hold and release'
       }
     }
   },{get:(obj,key)=>key in obj?obj[key]:noop});
-  const source=['school-props.js','mystery-art.js','render.js']
+  const source=['school-props.js','chalk-paths.js','music-board.js','mystery-art.js','render.js']
     .map(file=>fs.readFileSync(require.resolve('../'+file),'utf8')).join('\n');
   const renderer=vm.runInNewContext(source+'\ncreateSchoolRenderer({width:800,height:450,getContext:()=>gl})',
     {WORLD,ELISE_SCORE,gl,atob,performance,document:{createElement:()=>({getContext:()=>ctx})}});

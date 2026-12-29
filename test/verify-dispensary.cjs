@@ -31,7 +31,7 @@ test('two readers cannot collect the same heart and can still share directions f
   assert.notEqual(act('p1',t+100).examined,'loanCard');
 });
 test('03 key rotates, leaves, and the door swings around its fixed hinge before the tray slides out',()=>{
-  const src=fs.readFileSync(require.resolve('../mystery-art.js'),'utf8');
+  const src=['chalk-paths','music-board','mystery-art'].map(f=>fs.readFileSync(require.resolve('../'+f+'.js'),'utf8')).join('\n');
   const make=vm.runInNewContext(src+';makeInvestigationProps',{MYSTERY:M});
   const mesh=()=>{
     const assets=[];

@@ -140,7 +140,7 @@
   function create(){
     return {bookFound:false,clockRead:false,deskRead:false,paneAt:null,paneRead:false,broadcastRead:false,knocks:0,knockBy:null,responseAt:0,
       knockX:0,knockZ:0,scareAt:0,answerAt:0,keyRevealed:false,keyTaken:false,cabinetOpen:false,cabinetAt:null,
-      ragSpot:ragSpots[Math.floor(Math.random()*ragSpots.length)],chalkNotes:[],mirrorNote:'',mirrorRead:false,
+      ragSpot:ragSpots[Math.floor(Math.random()*ragSpots.length)],chalkAt:null,chalkNotes:[],mirrorAt:null,mirrorNote:'',mirrorRead:false,
       chestPin:false,stubDriver:false,sealLeft:false,sealRight:false,roll:newRoll()};
   }
   function mirrorVisible(s,p){
@@ -165,6 +165,8 @@
     glass.cleared=(glass.cleared|bit)&31;
     if(glass.cleared!==31)return '';
     glass.printAt=now;
+    // The last tap can drain long before a partner returns to the music room.
+    s.mystery.mirrorAt=now;
     s.mystery.mirrorNote=s.music.pattern[2];
     return '거울의 셋째 음 「'+s.mystery.mirrorNote+'」을 기록했다. '+
       (s.mystery.chalkNotes.length?'수첩에 세 음이 모두 모였다.':'두 칸이 남았다. 작은 칠판 그림이 보인다.');
@@ -239,7 +241,8 @@
     const labels={deskMemo:m.deskRead?'당번 쪽지 다시 읽기':'접힌 쪽지 펼치기',broadcastLog:m.broadcastRead?'숙직 일지 다시 읽기':'먹지 자국 살피기',
       heartCabinet:!m.cabinetOpen?(m.keyTaken?'03번 열쇠로 약품장 열기':'보관함 자물쇠 살피기'):
         cabinetMoving(s)?'움직이는 받침 살펴보기':s.items.heart?'교구 대출표 다시 보기':'심장 모형 꺼내기',
-      stallKey:'문 밑의 열쇠 줍기',chalkCode:m.chalkNotes.length?'칠판의 두 음 다시 읽기':'분필 자국 살피기',
+      stallKey:'문 밑의 열쇠 줍기',chalkCode:m.chalkNotes.length?
+        (m.mirrorNote?'칠판의 세 음 다시 읽기':'칠판의 두 음 다시 읽기'):'분필 자국 살피기',
       mirrorCode:s.lights.restroom||!p?.lamp?'김 서린 거울 살펴보기':
         s.day===2?(m.mirrorNote?'거울의 셋째 음 다시 읽기':'거울에 서린 김 닦기'):'거울의 붉은 글씨 읽기'};
     return labels[key];
@@ -285,6 +288,8 @@
     // from inside 1-A starts the shared encounter.
     if(s.day===1 && !s.practice && m.deskRead && m.paneAt==null &&
       Object.values(s.players).some(p=>facesPane(p)))m.paneAt=now;
+    if(s.day===2 && !s.practice && m.bookFound && m.chalkAt==null && !m.chalkNotes.length &&
+      Object.values(s.players).some(p=>!p.away && p.floor===2 && chalkVisible(s,p)))m.chalkAt=now;
     if(!m.knockBy || s.day!==1)return;
     const p=s.players[m.knockBy];
     const interrupted=!p || p.floor!==1 || p.trapped || p.lamp || s.lights.restroom;
@@ -373,7 +378,8 @@
       case 'chalkCode':
         if(!chalkVisible(s,p))return '';
         m.chalkNotes=s.music.pattern.slice(0,2);
-        return m.mirrorNote?'거울에서 읽은 음 앞에 두 음이 딱 들어맞는다.':'두 음 아래 누가 적어 뒀다. 「셋째 음은 어제 그 거울에. 물소리가 그치면 지워져.」';
+        return m.mirrorNote?'셋째 칸에 거울에서 읽은 음이 붉게 남았다. 세 음을 왼쪽부터 읽자.':
+          '셋째 칸에 세면대 그림이 떠오른다. 어제 03이 보였던 세면대에서 수도를 틀고 거울의 김을 닦아 보자.';
       case 'mirrorCode':
         if(!mirrorVisible(s,p))return '';
         if(!m.mirrorNote)return '누군가 손끝으로 유리를 긁었다. 흐린 자국을 따라 김을 닦아 보자.';

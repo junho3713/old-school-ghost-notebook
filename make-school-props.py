@@ -29,6 +29,7 @@ from make_globe import globe
 from make_evidence import EVIDENCE, evidence, TAG_PARTS, name_tag
 from make_seal_stamps import STAMPS, seal_stamps
 from make_pane_hand import PANE, pane_hand
+from make_chalk import CHALK, chalk
 from make_ritual_tools import TOOLS, ritual_tools
 from make_indoor_shoes import indoor_shoes
 from make_lockup import lockup
@@ -55,6 +56,7 @@ ASSETS += make_tape.TRANSPORT
 ASSETS += TAG_PARTS
 ASSETS += STAMPS
 ASSETS += PANE
+ASSETS += CHALK
 MATERIALS = {
     "Ebonised pearwood": ("302d2c", 2), "Polished lid": ("423c37", 2),
     "Walnut edge": ("705443", 2), "Burr walnut": ("866148", 2),
@@ -695,6 +697,11 @@ if "--append-evidence" in sys.argv or any(flag in sys.argv for flag in ("--appen
         finish(names)
     bpy.context.preferences.filepaths.save_version=0
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'school-props.blend'),compress=True)
+elif "--fit-chalk" in sys.argv:
+    chalk(globals())
+    finish(CHALK)
+    bpy.context.preferences.filepaths.save_version=0
+    bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'school-props.blend'),compress=True)
 elif "--fit-pane" in sys.argv:
     pane_hand(globals())
     finish(PANE)
@@ -749,6 +756,7 @@ elif "--export-only" not in sys.argv:
     watch_lamp(globals())
     dispensing(globals())
     stall_latch(globals())
+    chalk(globals())
     finish(name for name in ASSETS if name not in ("pianist", "mannequin"))
     for area in bpy.context.screen.areas:
         if area.type=='VIEW_3D':

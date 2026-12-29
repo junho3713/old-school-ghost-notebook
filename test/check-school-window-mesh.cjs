@@ -29,6 +29,8 @@ const gl = new Proxy({
 const context=vm.createContext({WORLD:W,atob,
   document:{createElement:()=>({getContext:()=>canvas2d})},gl});
 vm.runInContext(fs.readFileSync(require.resolve('../school-props.js'),'utf8')+
+  '\n'+fs.readFileSync(require.resolve('../chalk-paths.js'),'utf8')+
+  '\n'+fs.readFileSync(require.resolve('../music-board.js'),'utf8')+
   '\n'+fs.readFileSync(require.resolve('../mystery-art.js'),'utf8')+
   '\n'+fs.readFileSync(require.resolve('../render.js'),'utf8')+
   '\ncreateSchoolRenderer({getContext:()=>gl});',context);

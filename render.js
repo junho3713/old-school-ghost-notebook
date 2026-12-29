@@ -3179,8 +3179,10 @@ function createSchoolRenderer(canvas) {
         B(0,1.10,d/2+.045,w+.07,.07,.15,oak,WOOD);
         for(let i=0;i<4;i++)m.beam([-w*.22+.159*i,1.148,d/2+.068],[-w*.22+.159*i+.112,1.148,d/2+.065],.014,
           ['#e7daba','#bc7463','#e7daba','#d6b177'][i],CHALK);
-        B(w*.31,1.148,d/2+.066,.192,.028,.080,'#948771',FABRIC);
-        B(w*.31,1.181,d/2+.066,.184,.039,.078,'#724639',WOOD);
+        if(p.room!=='music'){
+          B(w*.31,1.148,d/2+.066,.192,.028,.080,'#948771',FABRIC);
+          B(w*.31,1.181,d/2+.066,.184,.039,.078,'#724639',WOOD);
+        }
         if(p.room==='music'){
           const z=d/2+.029,staff='#9ba899';
           for(let i=0;i<5;i++)B(0,1.68+i*.064,z,w*.81,.008,.004,staff);
@@ -4148,7 +4150,7 @@ function createSchoolRenderer(canvas) {
       bind(fluidMesh,WORLD.washroom.westFace+.341,0,WORLD.washroom.basinZ[i],Math.PI/2);
     }
   }
-  const investigation=makeInvestigationProps(WORLD,meshBuilder,signTexture,{paper:PAPER,metal:STEEL,paint:PAINT,wood:WOOD,glass:GLASS});
+  const investigation=makeInvestigationProps(WORLD,meshBuilder,signTexture,{paper:PAPER,metal:STEEL,paint:PAINT,wood:WOOD,glass:GLASS,chalk:CHALK});
   const tracks=meshBuilder();
   for(let step=0;step<13;step++){
     const side=step%2?-1:1;

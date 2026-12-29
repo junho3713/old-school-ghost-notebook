@@ -65,7 +65,7 @@ test('one WebGL action moves a whole ivory key on both cameras without re-upload
       }
     }
   },{get:(obj,k)=>k in obj?obj[k]:noop});
-  const src=['school-props','mystery-art','render'].map(source).join('\n');
+  const src=['school-props','chalk-paths','music-board','mystery-art','render'].map(source).join('\n');
   const renderer=vm.runInNewContext(src+'\ncreateSchoolRenderer({width:800,height:450,getContext:()=>gl})',
     {WORLD,ELISE_SCORE,gl,atob,performance,document:{createElement:()=>({getContext:()=>ctx})}});
   assert.equal(ivory.size,52);

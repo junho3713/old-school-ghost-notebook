@@ -336,11 +336,43 @@
     if(age>1160 || panel || WORLD.roomAt(camera.floor,camera.x,camera.z)?.id!=='class1a')return;
     tone(113,.076,.23,0,'triangle');tone(474,.041,.078);tone(917,.021,.096,.009);
   }
+  let chalkNoise,eraserNoise,lastRub=-Infinity;
+  function boardSound(now){
+    if(!sound || document.hidden || game.day!==2 || camera.floor!==2 || game.mystery.chalkAt==null || panel || netFail ||
+       audioCtx?.state!=='running' || !audioCtx.createBufferSource ||
+       WORLD.roomAt(2,camera.x,camera.z)?.id!=='music')return;
+    const {age,contact}=boardClock(game.mystery,now),felt=contact==='felt';
+    if(!contact || (now>=lastRub && now-lastRub<(felt?154:102)))return;
+    lastRub=now;
+    // Short, high-passed grains of chalk. The eraser uses the softer
+    // low-frequency component of the same rubbing noise.
+    if(!chalkNoise){
+      const rate=audioCtx.sampleRate;
+      chalkNoise=audioCtx.createBuffer(1,Math.ceil(.094*rate),rate);
+      eraserNoise=audioCtx.createBuffer(1,Math.ceil(.17*rate),rate);
+      const dry=chalkNoise.getChannelData(0),soft=eraserNoise.getChannelData(0);
+      let low=0,fast=0;
+      for(let i=0;i<soft.length;i++){
+        const n=Math.random()-.5;
+        low+=.089*(n-low);fast+=.55*(n-fast);
+        soft[i]=low*Math.sin(Math.PI*i/soft.length);
+        if(i<dry.length)dry[i]=(fast-low)*Math.sin(Math.PI*i/dry.length);
+      }
+    }
+    const source=audioCtx.createBufferSource(),gain=audioCtx.createGain();
+    source.buffer=felt?eraserNoise:chalkNoise;
+    source.playbackRate.value=.91+.17*Math.sin(age*.025);
+    const dx=WORLD.spots.chalkCode.targetX-camera.x,dz=WORLD.spots.chalkCode.targetZ-camera.z;
+    gain.gain.value=(felt?.41:.138)*(.83+.17*Math.sin(age*.019))/(1+.44*Math.hypot(dx,dz));
+    connectShot(source,gain,(dz*Math.sin(camera.yaw)-dx*Math.cos(camera.yaw))*.49);
+    source.start();
+  }
   function ambient(t) {
     if (!game || game.phase!=='active') {themeTrack?.silence();pianoTrack?.leave();return;}
     modelStep(t);paneSound(t);
     if(panel!=='pause' && !readingSolo() && !document.hidden)washroomSound(t);
     if (!sound || panel==='pause' || readingSolo() || document.hidden) {themeTrack?.silence();pianoTrack?.silence();return;}
+    boardSound(gameTime(t));
     const height=(camera.floor-1)*WORLD.floorHeight+WORLD.relativeHeight(camera.floor,camera.x,camera.z);
     const transmission=Math.min(1,Math.max(0,height/WORLD.floorHeight));
     const dx=WORLD.spots.piano.targetX-camera.x,dz=WORLD.spots.piano.targetZ-camera.z;
@@ -1357,7 +1389,7 @@
     const ctx=RULES.context(game,seat,pose());
     const door=ctx?.target==='washKnock' && game.day===1 && game.mystery.knockBy===seat;
     const opening=ctx?.target==='heartCabinet' && MYSTERY.cabinetMoving(game,clock);
-    $('use').classList.toggle('belowPrint',ctx?.target==='dutyPane');
+    $('use').classList.toggle('belowPrint',ctx?.target==='dutyPane'||ctx?.target==='chalkCode');
     $('use').hidden=!ctx?.label || game.phase!=='active'||opening||Boolean(door&&game.mystery.responseAt);
     if(ctx?.label)setText($('use').querySelector('span'),door?ctx.label+' ('+game.mystery.knocks+'/3)':ctx.label);
     setText($('lightBtn'),'손전등 '+(camera.lamp?'켬':'끔'));

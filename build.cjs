@@ -11,6 +11,8 @@ const parts = {
   RULES: 'rules.js',
   PROPS: 'school-props.js',
   MYSTERY_ART: 'mystery-art.js',
+  CHALK_PATHS: 'chalk-paths.js',
+  MUSIC_BOARD: 'music-board.js',
   MIRROR_PRINT: 'mirror-print.js',
   SEAL_PRINT: 'seal-print.js',
   PANE_PRINT: 'pane-print.js',

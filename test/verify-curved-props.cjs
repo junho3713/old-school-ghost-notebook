@@ -11,7 +11,7 @@ test('Blender prop exports keep smooth shading, occlusion and deliberate hard ed
   const curved=new Set(['pupilDesk','dutyPC','dutyChair','phoneLamp','beamScale','janitor','linkLock','medChest',
     'chair','stockBottle','apothecary','flask','microscope','firstAid','pianoSeat',
     'cabinetKey','specimenPin','paintDriver','pupilShoes','lockupDoor','rescuer','cardiacInsert','watchLamp',
-    'dispensaryDoor','specimenTray','paneHand',
+    'dispensaryDoor','specimenTray','paneHand','feltEraser','chalkStub',
     'testRack','bedRail','enamelTray','drawerPull','lockerPull','rolledDoor','paConsole','journal','gauze',
     'entryBench','hallClock','lockerCoat','wallFan','schoolCurtain','fireCabinet','deskGlobe']);
   for(const [name,blocks] of Object.entries(pack.models)){
@@ -105,7 +105,7 @@ function frameDigest(wide){
     drawArrays(mode,start,count){capture(start,count);}
   },{get:(obj,k)=>k in obj?obj[k]:()=>{}});
   const ctx=new Proxy({},{get:()=>()=>{}});
-  const renderer=vm.runInNewContext([props,load('mystery-art.js'),load('render.js'),
+  const renderer=vm.runInNewContext([props,load('chalk-paths.js'),load('music-board.js'),load('mystery-art.js'),load('render.js'),
     'createSchoolRenderer({width:960,height:540,getContext:()=>gl});'].join('\n'),
     {WORLD:require('../world.js'),atob,gl,performance:{now:()=>1500},
      document:{createElement:()=>({getContext:()=>ctx})}});
