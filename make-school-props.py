@@ -26,7 +26,7 @@ from make_wall_fan import wall_fan
 from make_curtain import curtain
 from make_hydrant import hydrant
 from make_globe import globe
-from make_evidence import EVIDENCE, evidence, TAG_PARTS, name_tag
+from make_evidence import EVIDENCE, evidence, TAG_PARTS, name_tag, REGISTER_TOOLS, register_tools
 from make_seal_stamps import STAMPS, seal_stamps
 from make_pane_hand import PANE, pane_hand
 from make_chalk import CHALK, chalk
@@ -57,6 +57,7 @@ ASSETS += TAG_PARTS
 ASSETS += STAMPS
 ASSETS += PANE
 ASSETS += CHALK
+ASSETS += REGISTER_TOOLS
 MATERIALS = {
     "Ebonised pearwood": ("302d2c", 2), "Polished lid": ("423c37", 2),
     "Walnut edge": ("705443", 2), "Burr walnut": ("866148", 2),
@@ -757,6 +758,7 @@ elif "--export-only" not in sys.argv:
     dispensing(globals())
     stall_latch(globals())
     chalk(globals())
+    register_tools(globals())
     finish(name for name in ASSETS if name not in ("pianist", "mannequin"))
     for area in bpy.context.screen.areas:
         if area.type=='VIEW_3D':

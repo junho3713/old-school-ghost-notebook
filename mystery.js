@@ -28,12 +28,16 @@
   function newRoll(){
     const {roster}=w().nameTag;
     return {pupil:roster[Math.floor(Math.random()*roster.length)],letters:['','',''],seen:false,released:false,retryAt:0,
-      tape:freshTape(),tag:{open:false,at:null}};
+      registerAt:null,tape:freshTape(),tag:{open:false,at:null}};
   }
   function rollReady(s,p){
     const r=s.mystery.roll;
     return s.day===2 && !s.practice && s.music.sealed && !r.released && r.letters.every(Boolean)
       && !p.lamp && s.book===p.id && s.tickAt>=r.retryAt;
+  }
+  function canReadRegister(s,p){
+    return s.phase==='active' && !s.practice && s.mystery.bookFound && p && !p.away &&
+      (p.lamp || s.lights.class1b) && canRead(s,p,'rollBook');
   }
   function register(s,p,key,now){
     const r=s.mystery.roll;
@@ -63,9 +67,15 @@
       if(s.book!==p.id)return '세 글자가 적힌 수첩을 들고 와야겠다.';
       return '내 불빛이 아이의 얼굴을 지운다. 손전등을 꺼 보자.';
     }
-    if(!p.lamp && !s.lights[w().spots[key].room])return '너무 어두워 글자를 알아볼 수 없다.';
-    r.letters[0]=r.pupil[0];
-    return '13번의 성은 「'+r.letters[0]+'」. 두 글자를 긁어 낸 자리에 1-C 방송반 도장이 찍혀 있다. 「출석 녹음은 번호 한 칸에 한 명.」';
+    if(!p.lamp && !s.lights.class1b)return '어두워서 이름이 안 보인다. 13번 줄을 비춰 보자.';
+    if(!canReadRegister(s,p))return '';
+    // A surname in an older save already counts as a completed inspection.
+    if(!r.letters[0]){
+      r.registerAt??=now;
+      r.letters[0]=r.pupil[0];
+    }
+    if(r.released)return '13번 옆의 결석 표시가 사라지고 빨간 동그라미가 그려져 있다. 「출석」';
+    return '13번은 「'+r.letters[0]+'」만 남았다. 빨간 화살표 끝에 카세트 도장이 찍혔다. 「1-C 방송반 · 출석 녹음 · 번호 한 칸에 한 명」';
   }
   function canTurnTag(s,p){
     return s.mystery.bookFound && !s.practice && canRead(s,p,'rollTag') && (p.lamp || s.lights.class2a);
@@ -112,10 +122,10 @@
     r.released=true;r.releasedAt=now;
     return '「네.」 거울 속 아이가 손을 들었다. 현관에서 신발 한 켤레가 사라졌다.';
   }
-  function rollLead(r){
+  function rollLead(r,withRule=true){
     const [first,middle,last]=r.letters;
-    if(!first)return '13번의 성은 1-B 출석부에 남아 있다. 바깥 창에서 가운데 책상을 찾아봐.';
-    if(!last)return '1-C 교실 맨 앞줄, 복도 쪽 책상에 녹음기를 뒀다. 번호 한 칸에 한 명. 13번을 다시 들어 봐.';
+    if(!first)return '1-B 교실 바깥 창가에 책상이 셋 있다. 가운데 책상에 놓인 출석부에서 13번의 성을 찾아봐.';
+    if(!last)return '1-C 교실 맨 앞줄, 복도 쪽 책상에 녹음기를 뒀다. '+(withRule?'번호 한 칸에 한 명. ':'')+'13번을 다시 들어 봐.';
     if(!middle)return '2-A 맨 앞줄, 바깥 창에서 두 번째 자리. 실내화 주머니의 붉은 끈을 들춰 봐.';
     return r.released?'13번은 출석했다.':'피아노가 멎으면 수첩을 들고 2층 음악실 앞 복도 서쪽 끝 전신거울로 가자. 손전등을 끄고 명찰의 화살표를 따라 이름을 읽어 봐.';
   }
@@ -124,12 +134,12 @@
     if(s.practice||!r)return '';
     if(!r.seen && !r.trace && !r.shoes && r.tag?.at==null && r.tape?.at==null && !r.letters.some(Boolean) && !s.mystery.clockRead && !s.mystery.deskRead && !s.music.sealed)return '';
     const [a,b,c]=r.letters;
-    if(r.released)return '마지막 출석 · 13번 '+r.letters.join('')+'　출석\n종이 멎고 한참 뒤에야, 작은 대답이 들렸다.';
+    if(r.released)return '마지막 출석 · 13번 '+r.letters.join('')+'　출석\n「네.」 작은 대답이 들리자 1-B 출석부에서 13번 옆의 ×가 ○로 바뀌었다.';
     const lines=['여백에 번진 글씨 · 13번　'+r.letters.map(v=>v||'□').join(' ')];
     if(r.trace)lines.push(r.shoes?'복도 바닥에 찍힌 뒤축. 수첩에 본뜬 발자국을 실내화 밑창에 대 보자.':
       '하교 종이 멎자 젖은 발자국이 남았다. 뒤축에서 딱 한 줄이 비었다. 현관 분실 실내화장을 살펴보자.');
     if(r.shoes)lines.push('현관 13번 칸　왼쪽에 1-B, 오른쪽에 13. 이름을 지운 자리가 아직 젖어 있다.');
-    if(a)lines.push('1-B 출석부　두 글자가 긁혀 나가고 성만 남았다.');
+    if(a)lines.push('1-B 출석부　성만 남고 이름 두 글자는 긁혀 있다. 손도 대지 않은 빨간 연필이 13번에 동그라미를 두 번 쳤다. 화살표는 「1-C 방송반」 카세트 도장을 가리켰다.');
     if(!a && !c && r.tape?.at!=null)lines.push('1-C 녹음기　번호 한 칸에 한 명. 13번 아래에만 붉은 줄이 두 개다.');
     if(c)lines.push('1-C 방송반 테이프　13번을 부르는 목소리, 끝 글자 하나. 책상을 두 번 두드리자 녹음기 뒤에 「2-A」가 새겨졌다.');
     if(b)lines.push('2-A 실내화 주머니　가운데 글자만 남았다. 거울 속 아이가 이름의 끝 칸부터 왼쪽으로 화살표를 그렸다.');
@@ -470,8 +480,9 @@
     const visibleChalk=chalkVisible(s,p)?s.music.pattern.slice(0,2):[];
     const visibleMirror=s.day===2 && mirrorVisible(s,p)?m.mirrorNote:'';
     const complete=m.chalkNotes.length===2 && Boolean(m.mirrorNote);
-    const {pupil,letters,...rest}=m.roll;
+    const {pupil,letters,registerGlyph,...rest}=m.roll;
     const revealed=s.book===id?letters:letters.map(v=>v?'■':'');
+    if(letters[0] && canReadRegister(s,p))rest.registerGlyph=letters[0];
     // A nearby reader can see the physical lining, even without the book.
     if(rest.tag?.open && canTurnTag(s,p))rest.tag={...rest.tag,glyph:letters[1]};
     return {...s,mystery:{...m,roll:{...rest,letters:revealed},visibleChalk,visibleMirror},

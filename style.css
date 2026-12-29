@@ -66,6 +66,9 @@ body:has(#overlay:not([hidden]) .evidence) :is(header,#hud,.vignette){visibility
 .registerSlip span{padding:0 .7em;font:600 .9rem var(--serif)}
 .registerSlip b{width:2.36em;height:2.05em;font-size:1.2em;border-left:1px solid #7764458a}
 .registerSlip .fresh{color:#8d3928;background:#af594512}
+.followingPencil .registerNote{position:relative}
+.followingPencil .registerNote p{visibility:hidden}
+.followingPencil .registerNote::before{content:"연필을 쥔 손이 보이지 않는다.";position:absolute;inset:0;color:#782f23;font:600 1.05rem/1.8 var(--serif);word-break:keep-all}
 .registerSlip .fresh::after{content:"";position:absolute;width:1.63em;height:1.47em;border:2px solid #8d3928ad;border-radius:54% 46%;transform:rotate(-16deg)}
 @media(max-height:600px),(max-width:680px){.registerSlip{margin-top:.5rem;font-size:.87rem}.evidence .row{margin-top:.72rem}}
 .evidence .dialogBody p{color:#2b2e23;font-size:clamp(1rem,1.4vw,1.28rem);word-break:keep-all;line-height:1.85}

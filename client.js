@@ -628,7 +628,7 @@
       else if(wiping)refreshGlass(packet.action);
       else if(calling)refreshCall(packet.action,teleported);
       else if(result.examined && !panel)inspect(result);
-      else if((deck||tagStudy) && teleported)closePanel(false);
+      else if((deck||tagStudy||panel==='inspect' && inspected==='rollBook') && teleported)closePanel(false);
       else if(deck && packet.action.startsWith('tape:'))refreshTape(result.notice);
       else if(result.notice && !(study?.fitting && packet.action.startsWith('fit:')) &&
         !(panel==='sealing' && packet.action.startsWith('seal:') && !game.music.sealed))toast(result.notice);
@@ -673,6 +673,7 @@
     if(session){if(action && pending.length<10)pending.push(action);sync();return;}
     const switchRoom=action==='use'?WORLD.roomAt(camera.floor,camera.x,camera.z):null;
     const previousLight=game.lights?.[switchRoom?.id],previousDay=game.day,before=own().trapped;
+    const hadSurname=game.mystery?.roll?.letters[0];
     const result=RULES.step(game,seat,pose(),action,soloClock);
     checkpoint(Boolean(action||result.teleport));
     if(previousDay!==game.day){enterSecondDay();return;}
@@ -685,7 +686,7 @@
     else if(study?.fitting && action.startsWith('fit:'))updateFit(result);
     else if(deck && action.startsWith('tape:'))refreshTape(result.notice);
     else if(tagStudy && action.startsWith('tag:'))refreshTag();
-    else if(result.examined && !panel)inspect(result);
+    else if(result.examined && !panel)inspect(result,!hadSurname);
     else if(result?.notice && !(panel==='sealing' && action.startsWith('seal:') && !game.music.sealed))toast(result.notice);
     if(game.phase==='won'||game.phase==='lost')ending();hud(true);
   }
@@ -770,6 +771,7 @@
     if(q===1||game.mystery.mirrorNote)endStroke();
   }
   let inspected='',tapeHiss,study=null,deck=null,tagStudy=null;
+  let registerStart=-Infinity;
   function resetStudy(){
     const sheet=inspected.startsWith('seal')||inspected==='loanCard';
     study={sheet,flip:false,compare:0,turn:inspected==='chestPin'?.83:sheet?.04:inspected==='heart'?0:-.19,
@@ -1032,7 +1034,7 @@
       eyeHeight:.832+h+d*Math.sin(tilt),yaw:yaw+Math.PI,pitch:-tilt,lamp:camera.lamp,
       cropX,cropY,tagElapsed:ms};
   }
-  function inspect(result){
+  function inspect(result,newSurname=false){
     if(result.examined==='loanCard'){showStudy(MYSTERY.loanCard(game));return;}
     if(result.examined==='rollShoes'){showStudy(MYSTERY.shoeRecord(game));return;}
     study=null;
@@ -1040,16 +1042,28 @@
     clearTimeout(toastTimer);$('toast').textContent='';
     if(inspected==='rollTape'){recorder(result);return;}
     if(inspected==='rollTag'){inspectTag(result);return;}
+    const roll=game.mystery.roll;
+    registerStart=inspected==='rollBook' && newSurname && roll.letters[0]?performance.now():-Infinity;
     const [line,title,note]={
       deskMemo:['1-A　/　김서윤','접힌 당번 쪽지','번호를 본 뒤에는 손전등도 꺼. 황동 고리 안의 칼금만큼 한 박자씩 세 번. 문에 손자국이 둘 생겨도 열쇠가 떨어질 때까지 꼼짝 마.\n\n내가 흰 천을 어디에 뒀는지, 등 뒤 복도 창에 붙어 있던 그 애가 알고 있어.'],
       broadcastLog:['숙직실　/　교구 대출','숙직 일지','황동 핀은 복도 쪽 실험대 끝에 두었다. 해골 표본에서 먼 쪽이다. 이젤 수리에 쓴 일자드라이버는 창가 작업대에.'],
-      rollBook:['1-B　/　결석 13번','출석부의 빈칸']
+      rollBook:roll.released?['1-B　/　출석 13번','돌아온 이름']:['1-B　/　결석 13번','출석부의 빈칸']
     }[inspected];
-    const part=inspected==='rollBook'?0:-1;
-    const slip=part<0?'':'<div class="registerSlip"><span>13번</span>'+game.mystery.roll.letters.map((v,i)=>
-      '<b'+(i===part?' class="fresh"':'')+'>'+escapeHtml(v==='■'?'·':v||'　')+'</b>').join('')+'</div>';
-    modal('inspect',title,'<div class="evidenceLine">'+line+'</div>'+slip+'<p>'+escapeHtml(result.notice)+'</p><p class="evidenceBack">'+escapeHtml(note||MYSTERY.rollLead(game.mystery.roll))+'</p>'+
-      '<div class="row"><button data-do="close">내려놓기</button>'+(game.book===seat?'<button data-do="openNotes">수첩 보기</button>':'')+'</div>','evidence');
+    const register=inspected==='rollBook';
+    const slip=!register?'':'<div class="registerSlip"><span>13번</span>'+roll.letters.map((v,i)=>{
+      const shown=v==='■'?(i===0 && roll.registerGlyph || '·'):v;
+      return '<b'+(i===0?' class="fresh"':'')+'>'+escapeHtml(shown||'　')+'</b>';
+    }).join('')+'</div>';
+    const message='<p>'+escapeHtml(result.notice)+'</p><p class="evidenceBack">'+escapeHtml(note||MYSTERY.rollLead(roll,false))+'</p>';
+    const content=register?'<div class="registerNote">'+message+'</div>':message;
+    modal('inspect',title,'<div class="evidenceLine">'+line+'</div>'+slip+content+
+      '<div class="row"><button data-do="close">내려놓기</button>'+(game.book===seat?'<button data-do="openNotes">수첩 보기</button>':'')+'</div>',
+      register && registerAge()<2530?'evidence followingPencil':'evidence');
+  }
+  function registerAge(){
+    const at=game.mystery.roll.registerAt;
+    if(!session)return performance.now()-registerStart;
+    return at==null?Infinity:Math.max(0,gameTime(performance.now())-at);
   }
   function closeUp(){
     if(tagStudy)return tagCamera();
@@ -1079,6 +1093,15 @@
       return {floor:1,x:spot.targetX+reach*Math.sin(angle),z:spot.targetZ+reach*Math.cos(angle),
         eyeHeight:spot.targetY+d*Math.sin(tilt)+impulse,yaw:angle+Math.PI,pitch:-tilt,lamp:camera.lamp,
         cropX,cropY,deckRange:d,tapeElapsed:ms};
+    }
+    if(inspected==='rollBook'){
+      const registerElapsed=registerAge();
+      dlg.classList.toggle('followingPencil',registerElapsed<2530);
+      const angle=-.13,tilt=1.36,d=Math.max(.211,.233*innerHeight*cropY/(innerWidth*cropX));
+      const reach=d*Math.cos(tilt),u=.015,c=Math.cos(angle),s=Math.sin(angle);
+      return {floor:1,x:spot.targetX+reach*s+u*c,z:spot.targetZ+reach*c-u*s,
+        eyeHeight:.872+d*Math.sin(tilt),yaw:angle+Math.PI,pitch:-tilt,lamp:camera.lamp,cropX,cropY,
+        registerElapsed};
     }
     const angle=-.12;
     const d=Math.max(.335,.365*innerHeight*cropY/(innerWidth*cropX));
@@ -1711,7 +1734,8 @@
     advanceSweep(t);
     if(game && t>stepAt){stepAt=t+(game.phase==='waiting'?650:session?125:100);if(session && ['active','waiting'].includes(game.phase))sync();else if(!session && game.phase==='active'&&panel!=='pause'&&!readingSolo())command('');hud();}
     ambient(t);
-    const frameRate=wiping||instrument||deck||calling?30:game&&!panel?(quality==='low'?30:60):(game?20:12);
+    const registering=panel==='inspect' && inspected==='rollBook';
+    const frameRate=wiping||instrument||deck||calling||registering?30:game&&!panel?(quality==='low'?30:60):(game?20:12);
     if(t+.5<frameAt)return;
     // Carry the fraction of a refresh forward on e.g. 75 and 144 Hz panels.
     // After a stall, start a new interval instead of submitting catch-up frames.

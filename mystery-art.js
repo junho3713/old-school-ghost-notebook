@@ -19,6 +19,110 @@ function tapePose(tape,now,elapsed){
     press,button:play?1:direction===-1?0:direction===1?2:-1,
     lamp:play&&active&&Math.sin(age*.045)+Math.sin(age*.021)>-.88};
 }
+// Free space below both storeys of the contact map. Leave the handprints
+// between x=1000 and x=1600 and the floor shadows above y=824 untouched.
+function registerTiles(world){
+  const marks=[...new Set(world.nameTag.roster.map(name=>name[0])),'X','O'];
+  return [{x:32,y:856,row:0},{x:504,y:856,row:144},
+    ...marks.map((letter,i)=>({x:1650+i%5*70,y:864+Math.floor(i/5)*72,letter}))];
+}
+// Page coordinates are shared by the moving pencil and the stroke geometry.
+// Only the visible index count changes during a stroke, never the GPU buffers.
+function registerStrokes(){
+  const ring=[],arrow=[];
+  for(let i=0;i<=80;i++){
+    const a=-1.2+i*Math.PI/20,r=23.2+i*.05;
+    ring.push([49+r*Math.cos(a)+.9*Math.sin(3*a),151+r*Math.sin(a)+1.3*Math.sin(2*a)]);
+  }
+  function curve(ax,ay,bx,by,cx,cy){
+    for(let i=arrow.length?1:0;i<=11;i++){
+      const f=i/11,j=1-f;
+      arrow.push([j*j*ax+2*f*j*bx+f*f*cx,j*j*ay+2*f*j*by+f*f*cy]);
+    }
+  }
+  curve(212,151,224,120,253,122);curve(253,122,282,121,296,151);
+  arrow.push([287,149],[280,146],[288,148],[296,151],[295,142],[294,135]);
+  return [ring,arrow];
+}
+function registerPose(paths,ms){
+  const [ring,arrow]=paths,end=ring.length-1,total=end+arrow.length-1;
+  const rest={u:57,v:347,h:.002,angle:-.025,tilt:0,count:0};
+  if(ms<150)return rest;
+  const writing=(path,n,preceding)=>{
+    const [u,v]=path[n];
+    return {u,v,h:.001,angle:.87+.09*Math.cos(n*.29),tilt:.71+.042*Math.sin(n*.26),count:preceding+n};
+  };
+  function lift(a,b,f){
+    const w=f*f*(3-2*f),arc=4*f*(1-f),blend=k=>a[k]+(b[k]-a[k])*w;
+    return {u:blend('u'),v:blend('v'),h:blend('h')+.018*arc,
+      angle:blend('angle'),tilt:blend('tilt')+.13*arc,count:a.count};
+  }
+  if(ms<600)return lift(rest,writing(ring,0,0),(ms-150)/450);
+  if(ms<1620)return writing(ring,Math.floor((ms-600)*end/1020),0);
+  if(ms<1940)return lift(writing(ring,end,0),writing(arrow,0,end),(ms-1620)/320);
+  if(ms<2530)return writing(arrow,Math.floor((ms-1940)*(arrow.length-1)/590),end);
+  rest.count=total;
+  if(ms<2890)return lift(writing(arrow,arrow.length-1,end),rest,(ms-2530)/360);
+  if(ms<3210){
+    const j=(ms-2890)/320;
+    rest.h+=.007*Math.abs(Math.sin(j*2*Math.PI))*(1-j)**2;
+    rest.angle+=.035*Math.sin(j*Math.PI)*(1-j);
+  }
+  return rest;
+}
+const registerArt={
+  paths:registerStrokes(),yaw:-.13,
+  px:u=>.015+(u-216)*.198/432,pz:v=>(v-144)*.198/432
+};
+function registerFrame(spot,ms){
+  const {paths,yaw,px,pz}=registerArt,p=registerPose(paths,ms);
+  const c=Math.cos(yaw),s=Math.sin(yaw),u=px(p.u),v=pz(p.v);
+  return {x:spot.targetX+u*c+v*s,y:.872+p.h,z:spot.targetZ+v*c-u*s,
+    yaw:yaw+p.angle,tilt:p.tilt,count:p.count};
+}
+function makeRegister(world,build,paint){
+  const {px,pz,paths}=registerArt;
+  function print(m,tile,u,v,w,h,y){
+    const {x,y:t}=tile;
+    m.face([[px(u),y,pz(v)],[px(u+w),y,pz(v)],[px(u+w),y,pz(v+h)],[px(u),y,pz(v+h)]],
+      [0,1,0],'#fffdf8',-9,.085,[[x,t],[x+w,t],[x+w,t+h],[x,t+h]].map(([a,b])=>[a/2048,b/1024]));
+  }
+  const tiles=registerTiles(world),marks=new Map();
+  const pencil=build(m=>m.asset('redPencil'));
+  const page=build(m=>{
+    for(const tile of tiles)if(!tile.letter)print(m,tile,0,tile.row,432,144,.0401);
+  });
+  for(const tile of tiles)if(tile.letter){
+    const u=['X','O'].includes(tile.letter)?254:112;
+    marks.set(tile.letter,build(m=>print(m,tile,u-23,128,46,46,.04042)));
+  }
+  const lines=build(m=>{
+    for(const path of paths)for(let i=1;i<path.length;i++){
+      const [x,z]=path[i-1],[u,v]=path[i],dx=u-x,dz=v-z;
+      const r=(1.65+.42*Math.sin(i*.58))/Math.hypot(dx,dz);
+      const point=(a,b,k)=>[px(a-dz*r*k),.04058,pz(b+dx*r*k)];
+      m.face([point(x-dx*.18,z-dz*.18,1),point(u+dx*.18,v+dz*.18,1),
+        point(u+dx*.18,v+dz*.18,-1),point(x-dx*.18,z-dz*.18,-1)],[0,1,0],i%5?'#ad2417':'#952315',paint,.06);
+    }
+  });
+  return (item,game,now,bind,closeup)=>{
+    const {x,z,yaw}=item,r=game.mystery.roll,read=Boolean(r.letters[0]);
+    // Solo time stops while inspecting. Remote observers use the shared clock.
+    const ms=!read?-Infinity:game.mode==='solo'||r.registerAt==null?Infinity:Math.max(0,now-r.registerAt);
+    const p=closeup||registerFrame(world.spots.rollBook,ms);
+    if(read){
+      bind(page,x,.832,z,yaw);
+      const glyph=game.mode==='solo'?r.letters[0]:r.registerGlyph;
+      if(marks.has(glyph))bind(marks.get(glyph),x,.832,z,yaw);
+      bind(marks.get(r.released?'O':'X'),x,.832,z,yaw);
+      if(p.count){
+        lines.count=6*p.count;
+        bind(lines,x,.832,z,yaw);
+      }
+    }
+    bind(pencil,p.x,p.y,p.z,p.yaw,p.tilt);
+  };
+}
 function makeInvestigationProps(world,meshBuilder,signTexture,mat,portals){
   const {paper,metal,wood,paint}=mat;
   function build(model){const m=meshBuilder();model(m);return m.finish();}
@@ -237,9 +341,10 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat,portals){
     if(t?.open && glyph && tag.watching(elapsed))
       bind(lookingBack,x+u*c+v*s,rise+.832+h,z+v*c-u*s,yaw,angle);
   }
+  const drawRegister=makeRegister(world,build,paint);
   // Printed details on the evaluated label pads of the three Blender models.
   const belongings=[
-    ['rollBook',-.13,build(m=>{
+    ['rollBook',registerArt.yaw,build(m=>{
       m.asset('rollBook');m.top('attendance',.015,.0397,0,.198,.131,'#fff9ec',.04);
     })],
     ['rollTape',Math.PI+.09,build(m=>{
@@ -253,7 +358,7 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat,portals){
   ];
   const documentModels=[['deskMemo',-.17,memo],['broadcastLog',.19,log],...belongings].map(([id,yaw,model])=>{
     const {floor,targetX:x,targetZ:z}=S[id];
-    return {id,floor,x,z,yaw,model,bounds:{x1:x-.29,x2:x+.29,z1:z-.29,z2:z+.29,y1:.81,y2:id==='rollTag'?1.08:.94}};
+    return {id,floor,x,z,yaw,model,bounds:{x1:x-.29,x2:x+.29,z1:z-.29,z2:z+.29,y1:.81,y2:id==='rollTag'||id==='rollBook'?1.08:.94}};
   });
   // Expand the key bounds along its slide path so it cannot vanish mid-answer.
   function findBounds({targetX:x,targetZ:z},y,slide=0){
@@ -277,13 +382,14 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat,portals){
     clothBounds[id]=interior({x1:s.targetX-.4,x2:s.targetX+.4,z1:s.targetZ-.4,z2:s.targetZ+.4,y1:0,y2:.28},s);
   }
   const joined=finds.filter(f=>f.day===2);
-  function draw(camera,game,bind,now,heart,cloth,inView){
+  function draw(camera,game,bind,now,heart,cloth,inView,register){
     const floor=camera.floor;
     const mystery=game?.mystery,rise=(floor-1)*world.floorHeight;
     if(game&&!game.practice)for(const item of documentModels){
       if(item.floor!==floor || (game.day===2&&!item.id.startsWith('roll')))continue;
       if(Math.abs(camera.x-item.x)<12 && (!inView||inView(item.bounds,rise))){
         bind(item.model,item.x,rise+.832,item.z,item.yaw);
+        if(item.id==='rollBook')drawRegister(item,game,now,bind,register);
         if(item.id==='rollTape')drawRecorder(item,game,camera,now,bind);
         if(item.id==='rollTag')drawTag(item,game,camera,now,bind,rise);
       }

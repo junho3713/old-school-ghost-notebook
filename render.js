@@ -565,6 +565,7 @@ function createSchoolRenderer(canvas) {
     uniform vec2 mirrorState;
     uniform vec4 mirrorTouch; // shared five-bit mask, print age, local fingertip UV
     uniform vec3 attendance;
+    uniform vec4 registerCast;
     uniform mediump vec3 rollInk; // entered writing, wrong-answer approach, wet hand
     uniform mediump vec4 dutyGlass;
     vec4 roomLamp(vec3 p){
@@ -1222,7 +1223,8 @@ function createSchoolRenderer(canvas) {
       }
       vec3 base=tint;
       if(m<-.5) {
-        vec4 ink=m<-7.5?texture2D(mirrorInk,coords):m<-3.5?texture2D(foyerInk,coords):texture2D(labels,coords);
+        vec4 ink=m<-8.5?texture2D(contactMap,coords):m<-7.5?texture2D(mirrorInk,coords):
+                 m<-3.5?texture2D(foyerInk,coords):texture2D(labels,coords);
         if(ink.a<.31)discard;
         base*=ink.rgb;
       }
@@ -1308,7 +1310,7 @@ function createSchoolRenderer(canvas) {
       vec3 toSurface=ray*inversesqrt(dist2);
       float angle=dot(toSurface,direction);
       float cone=smoothstep(.88,.972,angle)*(.32+.68*smoothstep(.955,.994,angle));
-      // Spread the hand-held beam over both sides of the 2-A name tag.
+      // Spread the hand-held beam across the two close-up paper clues.
       // This still multiplies by the actual torch state below.
       if(study.z<-.5)cone=smoothstep(.69,.89,angle)*(.43+.26*smoothstep(.88,1.,angle));
       if(lamp*cone>0. && castCentre.x>0.)
@@ -1540,6 +1542,17 @@ function createSchoolRenderer(canvas) {
           if(h>.001)color+=keyGlint*base*vec3(.85,.74,.55);
         }
       }
+      // The pencil casts a sharper shadow at the tip. Its shaft softens
+      // and drifts across the paper as an unseen hand raises the ferrule.
+      if(study.z< -1.1 && world.y>.83 && world.y<.873){
+        vec2 axis=registerCast.zw;
+        vec2 rel=world.xz-registerCast.xy;
+        float t=clamp(dot(rel,axis)/dot(axis,axis),0.,1.);
+        float gap=study.x+study.y*t+.872-world.y;
+        float penumbra=.0058+gap*.19;
+        float shade=1.-smoothstep(.001,penumbra,length(rel-axis*t));
+        color*=1.-.61*shade/(1.+gap*28.);
+      }
       // A little cold light between the ridge, treeline and school wall.
       // Fade to the same horizon on both storeys, independently of room power.
       if(spareTorch< -1.5){
@@ -1576,6 +1589,7 @@ function createSchoolRenderer(canvas) {
   uniforms.pendulumTurn=gl.getUniformLocation(program,'pendulumTurn');
   for(const name of ['wristTilt','partnerPos','partnerAim','castCentre','castAxes','castPose'])uniforms[name]=gl.getUniformLocation(program,name);
   uniforms.study=gl.getUniformLocation(program,'study');
+  uniforms.registerCast=gl.getUniformLocation(program,'registerCast');
   uniforms.traceTime=gl.getUniformLocation(program,'traceTime');
   uniforms.lockerLight=gl.getUniformLocation(program,'lockerLight');
   uniforms.stallInk=gl.getUniformLocation(program,'stallInk');
@@ -1815,6 +1829,23 @@ function createSchoolRenderer(canvas) {
       k.save();k.setTransform(.75,0,0,.75,1000+i*200,860);
       k.globalCompositeOperation='source-over';drawPaneHint(k,spot);k.restore();
     });
+    // Two halves of the attendance card flank the window prints. Preserve
+    // adjoining scanlines as mip gutters so the middle of row 13 has no seam.
+    if(typeof drawRegisterPage==='function'){
+      const card=artboard(432,288);
+      drawRegisterPage(card.getContext('2d'));
+      k.save();k.setTransform(1,0,0,1,0,0);k.globalCompositeOperation='source-over';
+      for(const area of registerTiles(WORLD)){
+        const {x,y,letter}=area;
+        if(letter){
+          k.save();k.translate(x,y);drawRegisterMark(k,letter);k.restore();
+        }else{
+          const start=area.row?136:0;
+          k.drawImage(card,0,start,432,152,x,y+start-area.row,432,152);
+        }
+      }
+      k.restore();
+    }
     upload(c,3,true);gl.uniform1i(gl.getUniformLocation(program,'contactMap'),3);
   }
   bakeContacts();
@@ -4527,7 +4558,12 @@ function createSchoolRenderer(canvas) {
       investigation.lidPuzzle(game.music,bind,gameNow??game.tickAt,camera.back);
       return;
     }
-    gl.uniform3f(uniforms.study,0,0,camera.tagElapsed!=null?-1:0);
+    const register=camera.registerElapsed!=null?registerFrame(WORLD.spots.rollBook,camera.registerElapsed):null;
+    if(register){
+      const {x,y,z,yaw,tilt}=register,len=.15*Math.cos(tilt),h=.15*Math.sin(tilt);
+      gl.uniform3f(uniforms.study,y-.872,h,-1.25);
+      gl.uniform4f(uniforms.registerCast,x,z+.0026,len*Math.cos(yaw)+.21*h,-len*Math.sin(yaw)+.33*h);
+    }else gl.uniform3f(uniforms.study,0,0,camera.tagElapsed!=null?-1:0);
     let changed=!lightsUploaded;
     for(let i=0;i<zones.length;i++){
       const on=game?.lights?.[zones[i].id]===true?1:0;
@@ -4629,7 +4665,7 @@ function createSchoolRenderer(canvas) {
       else if(game?.music?.progress===3 && game.mystery?.sealLeft && game.mystery?.sealRight && x<9)
         investigation.lidPuzzle(game.music,bind,clock,false);
     }
-    investigation.draw(camera,game,bind,gameNow??game?.tickAt??0,pickups.heart.mesh,pickups.cloth.mesh,inView);
+    investigation.draw(camera,game,bind,gameNow??game?.tickAt??0,pickups.heart.mesh,pickups.cloth.mesh,inView,register);
     if(!game?.book){
         const p=pickups.notebook;
         const drop=game?.bookDrop;

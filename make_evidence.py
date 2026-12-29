@@ -5,6 +5,135 @@ from math import sin, cos, pi, tau
 
 EVIDENCE = ("rollBook", "rollTape", "rollTag", "nightLog", "dutySlip")
 TAG_PARTS = ("tagSpine", "tagLeaf")
+REGISTER_TOOLS = ("redPencil",)
+
+
+def register_tools(t):
+    """Keep the print clear and the writing point at the local origin. Sizes in mm."""
+    import bpy
+    if REGISTER_TOOLS[0] in bpy.data.collections:
+        raise ValueError("Existing pencil. Edit the register and redPencil in place.")
+    ink, faded, core = "Fire | vermilion", "Hall | red hand", "Oxblood paint"
+    cedar, grain, foil = "Birch edge", "Spruce", "Hall | parchment"
+    brass, gold, brown = "Aged brass", "High brass", "Hall | patina"
+    rubber, blush = "Claret bookcloth", "Maroon ribbon"
+    for key in (ink,faded,core,cedar,grain,foil,brass,gold,brown,rubber,blush):
+        if key in bpy.data.materials:
+            t["materials"][key] = bpy.data.materials[key]
+
+    def shell(name,rings,mats,paint=None):
+        n=len(rings[0])
+        rows=[[(.001*x,.001*y,.001*z) for x,y,z in row] for row in rings]
+        data=t["loft"](name,rows,mats[0]).data
+        slots=[mats[0]]
+        for face in data.polygons:
+            band=max(face.vertices)//n
+            mat=mats[band]
+            if paint and len(face.vertices)==4:
+                i=min(face.vertices)%n
+                mat=paint(band,i,mat)
+            if mat not in slots:
+                data.materials.append(t["material"](mat))
+                slots.append(mat)
+            face.material_index=slots.index(mat)
+            face.use_smooth=True
+        data.set_sharp_from_angle(angle=pi*.275)
+        data.update()
+
+    # Rolled corner brass follows the radius of the existing book. Shallow
+    # stamped rivets and the rolled lip stay below the height of the spine studs.
+    book=bpy.data.collections["rollBook"]
+    t["collection"]=book
+    t["root"]=next(o for o in book.objects if o.type=='EMPTY')
+    outline=[(128,125),(128,120),(132,116),(140,116),(143,113),
+             (143,109),(150,102),(154,102),(157,99),(157,91),
+             (161,87),(167,87),(167,114)]
+    for k in range(1,6):
+        a=pi*k/10
+        outline.append((156+11*cos(a),114+11*sin(a)))
+    for side in (-1,1):
+        rows=[[(155+(x-155)*s,h,side*(113+(z-113)*s)) for x,z in outline]
+              for h,s in ((34.2,.96),(35.9,1),(37.2,.985),(37.8,.92))]
+        shell("Worn rolled corner",rows,[brown,brass,gold,brass],
+              lambda k,i,m: brown if k==2 and i in (1,6,10) else m)
+        for x,z in ((134,120),(161.8,94),(155,113)):
+            r=3.3 if x==155 else 1.7
+            shell("Worn pin head",
+                  [[(x+s*r*cos(tau*j/10),h,side*z+s*r*sin(tau*j/10)) for j in range(10)]
+                   for h,s in ((37.1,1),(38.2,1),(38.8,.78),(39.2,.38))],
+                  [brown,brown,brass,gold])
+
+    # Trade only the straight end of the bookmark for torn woven fibres.
+    # The longest fibre preserves the original +Z extent of 184.5 mm.
+    ribbon=book.objects["Thirteenth red ribbon"].data
+    for v in ribbon.vertices:
+        if v.co.y<-.17:
+            v.co.y=-.176
+    ribbon.update()
+    for i,length in enumerate((8.5,7,7.6,6.8,4.3,2.8,3.1,5.2,6.4,6,8,7)):
+        x=56+2*i
+        runs=[(x,19,175,.52,.44),(x,19,176.6,.89,.66),
+              (x+.35*sin(i),19+.6*cos(i),176+length,.54,.33)]
+        shell("Worn ribbon | loose warp",
+              [[(a+w*dx,b+h*dy,z) for dx,dy in ((-1,-1),(1,-1),(1,1),(-1,1))]
+               for a,b,z,w,h in runs], [blush,rubber if i%4==0 else blush,blush])
+
+    t["asset"](REGISTER_TOOLS[0],56.4)
+    # Two vertices per corner give a flat-sided pencil with six narrow
+    # highlights. The hexagon blends into round cedar, metal and rubber.
+    profile=[(0,.25,core),(.45,.58,faded),(4.4,1.45,core),
+             (5,1.77,grain),(14,4.24,cedar),(17,5.03,cedar),
+             (22,5.03,ink),(48,5.03,ink),(52,5.03,ink),(108,5.03,ink),
+             (112,5.03,ink),(115,5.03,ink),(116,5.03,foil),(117.1,5.03,faded),
+             (120,5.03,foil),(121,5.03,ink),(122,5.03,foil),(127.2,5.03,ink),
+             (128,4.84,faded),(128.3,5.08,brown),(129.2,5.08,gold),
+             (129.6,4.77,brass),(130.3,4.77,brown),(130.7,5.04,gold),
+             (131.5,5.04,brass),(132,4.88,gold),(136,4.88,brass),
+             (136.4,5.04,gold),(137,5.04,brass),(137.3,4.77,brown),
+             (137.9,4.77,brown),(138.2,5.06,gold),(139.4,5.06,brass),
+             (139.8,4.79,gold),(139.8,4.52,brown),(140.5,4.44,rubber),
+             (146,4.41,blush),(149,3.96,blush),(150,2.8,rubber)]
+    rings=[]
+    for i,(x,r,_) in enumerate(profile):
+        ring=[]
+        for j in range(12):
+            a=tau*(j-.5)/12
+            if 5<=i<=18:
+                a=tau*(j//2)/6+(.048 if j%2 else -.048)
+            h=x
+            if i==5:
+                h+=1.8*cos(3*a)+.64*sin(a)
+            elif 7<=i<=8 or 9<=i<=10:
+                h+=2.3*sin(2*a+i)
+            elif i>=36:
+                h-=1.25*(1+sin(a))+.38*(1-cos(3*a))
+            ring.append((h,r*cos(a),r*sin(a)))
+        rings.append(ring)
+
+    def patina(k,j,m):
+        if k in (3,4,5) and j in (3,8,9):
+            return grain
+        if k in (8,10) and j==(4 if k==8 else 10):
+            return cedar
+        if 6<=k<=17 and m==ink and j%2==0:
+            return faded
+        if k==26 and j%3==0:
+            return brown
+        return m
+
+    shell("Vermilion | teacher's marking pencil",rings,[m for _,_,m in profile],patina)
+    # Foil pressed onto two opposite flats. Short worn dashes flank the
+    # three stars so the grading mark survives a turn of the barrel.
+    for side in (-1,1):
+        for x in (87,94,101):
+            depth=1.8 if x==94 else 1.24
+            star=[(x+(2.9 if i%2==0 else 1.1)*cos(tau*i/8),
+                   depth*(1 if i%2==0 else .46)*sin(tau*i/8)) for i in range(8)]
+            shell("Vermilion | foil star",
+                  [[(px,py,side*z) for px,py in star] for z in (4.24,4.61)],
+                  [gold,foil])
+        for x in (.078,.109):
+            t["box"]("Vermilion | rule",x,0,side*.00442,.007,.00059,.00038,foil)
 
 
 def name_tag(t):

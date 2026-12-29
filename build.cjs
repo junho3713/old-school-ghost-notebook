@@ -13,6 +13,7 @@ const parts = {
   MYSTERY_ART: 'mystery-art.js',
   CHALK_PATHS: 'chalk-paths.js',
   MUSIC_BOARD: 'music-board.js',
+  REGISTER_PRINT: 'register-print.js',
   MIRROR_PRINT: 'mirror-print.js',
   SEAL_PRINT: 'seal-print.js',
   PANE_PRINT: 'pane-print.js',

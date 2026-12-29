@@ -168,4 +168,15 @@ for(const id of ['deskMemo','broadcastLog','rollBook','rollTag','rollTape']){
 }
 context.innerWidth=420;context.innerHeight=860;
 assert(ui.closeUp().cropX===1 && ui.closeUp().cropY<1);
+const entry={examined:'rollBook',notice:'13번'};
+read.mystery.roll.letters[0]=read.mystery.roll.pupil[0];
+ui.inspect(entry,true);
+assert.equal(ui.closeUp().registerElapsed,0);
+assert.match(element('dialog').className,/followingPencil/);
+const paused=read.tickAt;
+context.performance.now=()=>2135;
+assert.equal(ui.closeUp().registerElapsed,2135);assert.equal(read.tickAt,paused);
+ui.inspect(entry);
+assert.equal(ui.closeUp().registerElapsed,Infinity);
+assert.doesNotMatch(element('dialog').className,/followingPencil/);
 console.log('Minimal campaign HUD/map, acquired fragments, notebook holder, three-score reveal, knock/answer/failure gating, duplicate and idle-drip suppression passed.');
