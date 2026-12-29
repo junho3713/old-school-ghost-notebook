@@ -51,3 +51,28 @@ test('a player in a room or on a threshold keeps nearby furnishings, including g
   assert(throughCorridor({x:6,z:10},{...box,z2:7.24},portal));
   assert(throughCorridor({x:6,z:10},{...box,x1:-.1},portal));
 });
+
+test('sills hide low objects, while grazing rays through every real aperture stay visible',()=>{
+  const portal=corridorOpenings(W.floors[1]).get('class1a');
+  const camera={x:34.5,z:9};
+  const short={x1:34.41,x2:34.59,z1:6.55,z2:6.71,y1:.05,y2:.52};
+  assert(!throughCorridor(camera,short,portal,1.59));
+  assert(throughCorridor(camera,{...short,y2:.99},portal,1.59));
+  assert(throughCorridor(camera,{...short,z1:1,z2:1.6},portal,1.59));
+  for(const plan of Object.values(W.floors)){
+    const openings=corridorOpenings(plan);
+    for(const panel of [...plan.windows,...plan.doors]){
+      const gate=openings.get(panel.room);
+      if(!gate||panel.axis!=='x'||panel.z!==gate.room.z2)continue;
+      for(const height of [panel.sill??0,1.53,panel.head??2.15]){
+        if(height<(panel.sill??0)||height>(panel.head??2.15))continue;
+        for(const eye of [.82,1.59,2.18])for(const z of [.25,.72,2.1]){
+          const y=height+(height-eye)*z/1.8;
+          if(y<0||y>W.floorHeight)continue;
+          const target={x1:panel.x-.02,x2:panel.x+.02,z1:panel.z-z-.02,z2:panel.z-z+.02,y1:y-.02,y2:y+.02};
+          assert(throughCorridor({x:panel.x,z:panel.z+1.8},target,gate,eye),panel.room);
+        }
+      }
+    }
+  }
+});
