@@ -2,6 +2,10 @@
 
 이틀 동안 같은 구교사를 탐사합니다. 첫째 밤의 봉인을 마치면 팀 전원이 현관에서 둘째 밤을 시작합니다. 두 번째 괴담까지 봉인하고 함께 학교를 빠져나오세요.
 
+두 괴담을 모두 봉인하면 **1층 현관**에서 바깥문을 보고 **E**를 누르세요. 협동이라면 두 사람이 모두 현관에 있어야 합니다. 문이 열리면 빗물에 남은 실내화 자국을 지켜보세요. 하교 종 때 보았던 밑창입니다. 별지에서 마지막 출석을 불렀는지에 따라 자국이 이어지는 방향이 달라집니다.
+
+탈출 장면은 6.6초입니다. **건너뛰기** 버튼 또는 **E**, **Space**, **Esc**로 바로 결말을 읽을 수 있습니다. 기기의 동작 줄이기를 사용하면 마지막 장면이 바로 표시됩니다. 탈출은 문을 열 때 확정되고, 협동에서는 각자 재생을 건너뛸 수 있습니다.
+
 ## 다른 PC에서 Codex로 이어서 작업하기
 
 저장소에 쓰기 권한이 있는 GitHub 계정으로 로그인해 **Code → HTTPS**의 주소를 복사하세요. Git으로 복제한 폴더를 Codex에서 프로젝트로 열면 `AGENTS.md`에 실행과 테스트 방법이 있습니다.
@@ -121,6 +125,7 @@ Render 대시보드에서 **New → Blueprint**를 선택하고 이 저장소를
 | 1-A 유리창의 손과 물자국 | `make_pane_hand.py`가 손목 기준으로 손과 소매를 만듭니다. 손끝을 수정하면 `render.js`의 세 접점도 조정하세요. `pane-print.js`가 흰 천 위치별 그림을 그려 바닥 그림자 텍스처 하단에 저장합니다. |
 | 음악실 분필과 칠판지우개 | `make_chalk.py`의 `chalkStub`은 분필 촉, `feltEraser`는 펠트 바닥 중앙이 원점입니다. `music-board.js`가 `chalk-paths.js`의 손글씨 획을 따라 분필을 움직입니다. |
 | 1-B 출석부와 빨간 연필 | `make_evidence.py`의 `rollBook`과 `redPencil`을 씁니다. 연필의 원점은 심 끝입니다. `register-print.js`가 그린 출석부 위에 `mystery-art.js`가 연필 끝과 같은 좌표로 동그라미 두 개와 화살표를 그립니다. |
+| 현관과 운동장 | `make_foyer.py`의 `yardLamp`는 기초 중앙이 원점입니다. `render.js`에서 `gateLeaves`가 두 문짝을 각 경첩에 연결하고, `departurePose`가 문짝과 카메라, 발자국의 시간을 맞춥니다. `node --test test/verify-exit-client.cjs test/verify-exit-stage.cjs`로 두 결말을 확인합니다. |
 | 2-A 명찰 | `make_evidence.py`의 `name_tag`가 고정부 `tagSpine`과 덮개 `tagLeaf`를 만듭니다. 두 원점은 경첩의 축에 있습니다. 위치와 회전 시간은 `world.js`의 `nameTag`, 덮개 양면의 인쇄는 `mystery-art.js`, 클릭 영역은 `client.js`의 `tagCamera`에서 확인하세요. |
 | 2층 서쪽 전신거울 | `world.js`의 `rollView`와 `rollGlass`가 유리 위 좌표와 클릭 영역을 맞춥니다. `mirror-print.js`의 `drawRollInk`가 글자 순서 변경 시에만 240 × 144 텍스처 영역을 갱신합니다. `render.js`의 `rollReflection`에서 입력 개수와 서버 시각으로 반응을 정합니다. |
 | 반주자 얼굴과 의상, 헤어, 해부 교구 조형 | `make_pianist.py`, `make_uniform.py`, `make_pianist_hair.py`, `accompanist-skin.png`, `make_anatomy.py` |

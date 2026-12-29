@@ -3,6 +3,128 @@ from math import sin, cos, pi, tau, sqrt
 from make_curved_props import sweep, pressing, perimeter
 
 FOYER = ("schoolBag", "indoorShoes", "schoolPhone", "gateLock", "heaterFin", "gatePull")
+YARD = ("yardLamp",)
+
+
+def yard_lamp(t):
+    """Cast schoolyard gooseneck. Origin on paving, lamp over the +X side."""
+    import bpy
+    if YARD[0] in bpy.data.collections:
+        raise ValueError("Edit the existing yardLamp collection")
+    t["asset"](YARD[0],57.3)
+    green, seam, paint = "Undercoat", "Raised seam", "Hall | green enamel"
+    worn, iron, rust = "Hall | chipped enamel", "Iron", "Hall | patina"
+    stone, grit, chalk = "Chisel shadow", "Cast relief", "Cast eyelid"
+    reflector, glass = "Faded enamel", "Graduation"
+    for key in (green,seam,paint,worn,iron,rust,stone,grit,chalk,reflector,glass):
+        if key in bpy.data.materials:
+            t["materials"][key] = bpy.data.materials[key]
+
+    # Profiles are in millimetres. The band colour belongs to the slope
+    # ending at each station, including bevels and recessed washer seats.
+    def form(name,rings,mats,weather=None):
+        n=len(rings[0])
+        rows=[[(.001*x,.001*y,.001*z) for x,y,z in ring] for ring in rings]
+        data=t["loft"](name,rows,mats[0]).data
+        slots=[mats[0]]
+        for face in data.polygons:
+            band=max(face.vertices)//n
+            mat=mats[band]
+            if weather and len(face.vertices)==4:
+                mat=weather(band,min(face.vertices)%n,mat)
+            if mat not in slots:
+                data.materials.append(t["material"](mat))
+                slots.append(mat)
+            face.material_index=slots.index(mat)
+
+    def turned(name,x,z,stations,n=16,weather=None):
+        form(name,[[(x+r*cos(i*tau/n),y,z+r*sin(i*tau/n)) for i in range(n)]
+                   for y,r,_ in stations],[m for _,_,m in stations],weather)
+
+    # Rounded square plinth. The form board seam is uneven and a tool
+    # strike interrupts the right arris under one of the anchor nuts.
+    def aggregate(band,i,mat):
+        if band in (2,3) and i in (1,4,12):
+            return grit
+        if band==4 and i in (0,2,8,13):
+            return stone
+        return mat
+
+    rows=[]
+    for k,(h,w,r) in enumerate(((0,426,44),(12,432,47),(38,430,46),
+                                (150,406,39),(168,398,37),(181,371,30))):
+        ring=[]
+        for i,(x,z) in enumerate(perimeter(w,w,r,3)):
+            chip=8 if k>=3 and i==1 else 0
+            noise=3.5*sin(i*5.4+k) if k in (2,3,4) else 0
+            ring.append((x-chip,h+noise-chip*.7,z-chip))
+        rows.append(ring)
+    form("Foot | spalled concrete",rows,[stone,stone,stone,grit,chalk,grit],aggregate)
+
+    def patina(band,i,mat):
+        if mat==paint and (i+band*3)%13==0:
+            return rust
+        if mat==seam and (i+band*5)%17==0:
+            return worn
+        return mat
+
+    # Socket, ogee shoulders and tapered shaft are one continuous casting.
+    turned("Column | socket, shoulders and tapered post",0,0,[
+        (177,175,iron),(185,181,green),(201,181,seam),(207,173,paint),
+        (207,131,green),(216,119,seam),(234,110,paint),(262,101,green),
+        (270,101,rust),(274,105,paint),(285,105,seam),(291,98,green),
+        (740,85,green),(752,87,seam),(756,93,paint),(772,93,green),
+        (778,85,paint),(783,85,iron),(816,68,seam),(866,57,green),
+        (882,57,paint),(889,52,seam),(2663,38,green),(2669,42,paint),
+        (2691,42,seam),(2697,37,paint),(2739,37,green),(2748,30,seam)
+    ],16,patina)
+    for i in range(4):
+        a=(i+.5)*tau/4
+        turned("Foot | captive anchor nut",151*cos(a),151*sin(a),[
+            (204,20,iron),(211,20,rust),(212,16,worn),(229,16,iron),
+            (232,13,paint),(232,8,rust),(239,8,iron)],6)
+
+    # Flattened inspection door seated in the cast socket with an inset
+    # reveal and raised lip. The seamed edge faces the school.
+    hatch=[(69,124,292,23,iron),(86,124,292,23,green),(95,116,284,20,paint),
+           (96,106,274,16,iron),(93,99,267,14,iron),(101,95,263,13,seam)]
+    form("Panel | recessed fuse access",
+         [[(x,515+y,z) for x,y in perimeter(w,h,r,2)] for z,w,h,r,_ in hatch],
+         [m for *_,m in hatch])
+    for y in (414,616):
+        sweep(t["loft"],"Panel | oxidised screw",[(0,.001*y,z) for z in (.098,.104,.107)],
+              [.009,.009,.006],rust,8)
+    for y in (476,502,528,554):
+        t["box"]("Panel | vent",0,y*.001,.101,.058,.008,.006,iron)
+
+    # Parallel transport avoids twisting at the tight overhang above
+    # the socket. The 3.26 m crown fits a signed, tenth-millimetre buffer.
+    path=[(0,2.73,0)]
+    for i in range(9):
+        a=i*pi/16
+        path.append((.330*(1-cos(a)),2.874+.358*sin(a),0))
+    for i in range(7):
+        a=i*pi/12
+        path.append((.574+.146*sin(a),3.086+.146*cos(a),0))
+    path.append((.720,3.053,0))
+    sweep(t["loft"],"Arm | bent conduit",path,.028,green,12)
+
+    # Drawn steel enamel bell, rolled rain rim, pale concave reflector.
+    turned("Shade | flared bonnet and reflector",720,0,[
+        (3074,42,iron),(3069,46,paint),(3052,46,seam),(3041,58,iron),
+        (3034,70,paint),(3011,72,green),(3003,85,seam),(2971,102,green),
+        (2941,125,green),(2917,160,seam),(2895,210,green),(2878,271,green),
+        (2873,285,seam),(2867,290,paint),(2855,290,green),(2850,285,paint),
+        (2851,266,iron),(2863,259,reflector),(2871,225,reflector),
+        (2880,162,reflector),(2875,154,iron),(2861,151,green)
+    ],20,patina)
+    # One palette entry on this mesh only. Runtime lights the opal glass
+    # independently so that the reflector and steel retain their shading.
+    turned("Shade | pressed opal glass",720,0,[
+        (2870,144,glass),(2856,154,glass),(2849,159,glass),
+        (2836,159,glass),(2830,153,glass),(2818,151,glass),
+        (2783,137,glass),(2759,105,glass),(2746,71,glass),(2740,32,glass)
+    ],20)
 
 
 def foyer(t):

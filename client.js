@@ -4,6 +4,8 @@
   const canvas = $('scene'), dlg = $('dialog'), keys = new Set(), padPointers = new Map();
   let renderer, game = null, seat = 'p1', camera = {...WORLD.title};
   let panel = 'home', session = null, generation = 0, syncing = false, pending = [], retryPacket=null, seq=0, peerAway=false;
+  const departureDuration=6600;
+  let departure=null;
   let soloClock = Date.now(), hudAt = 0, frameAt = 0, stepAt = 0, lastTime = 0, lastFoot = 0;
   const previewMuted=new URLSearchParams(location.search).get('muted')==='1';
   const soundKey='old-school-sound';
@@ -406,10 +408,10 @@
       pending=pending.filter(a=>!a.startsWith('wipe:'));
       wiping=null;
     }
-    if(name==='pause'||name==='home'||name==='end'||readingSolo()){pianoTrack?.silence();themeTrack?.silence();washroomTrack?.silence();heardWash=false;}
+    if(name==='pause'||name==='home'||name==='end'||name==='departure'||readingSolo()){pianoTrack?.silence();themeTrack?.silence();washroomTrack?.silence();heardWash=false;}
     if(name && document.pointerLockElement === canvas) document.exitPointerLock();
-    $('home').hidden = name!=='home'; $('hud').hidden = !game || name==='home';
-    $('pause').hidden = !game; $('overlay').hidden = !name || name==='home';
+    $('home').hidden = name!=='home'; $('hud').hidden = !game || name==='home' || !!departure;
+    $('pause').hidden = !game || !!departure; $('overlay').hidden = !name || name==='home';
     $('hud').inert=!$('overlay').hidden;
     if(!$('overlay').hidden){dlg.className='';dlg.focus({preventScroll:true});}
   }
@@ -509,6 +511,7 @@
     toast(own().trapped?captureHint():game.day+'일차 · 수첩을 덮었던 자리로 돌아왔다.');
   }
   function home() {
+    departure=null;
     if(session)post('leave',{...session}).catch(()=>{});
     try{sessionStorage.removeItem('old-school-session');}catch{}
     generation++;session=null;syncing=false;pending=[];retryPacket=null;seq=0;peerAway=false;game=null;seat='p1';camera={...WORLD.title};pianoTrack?.leave();
@@ -558,14 +561,31 @@
     toast(practice?'N으로 수첩을 읽으세요. 문고리를 바라보고 E를 누르면 의식이 시작됩니다.':'WASD로 이동 · 마우스 또는 화면 드래그로 둘러보기');
   }
   function ending() {
-    if(panel==='end')return;
+    if(panel==='end'||departure)return;
+    // Victory is already authoritative and the solo slot is cleared. Only
+    // the local camera is on a separate clock, including on a late co-op join.
+    if(game.phase==='won' && !game.practice){
+      departure={elapsed:0,last:null};
+      clearTimeout(toastTimer);$('toast').textContent='';
+      clearTimeout(dayTimer);$('dayNotice').hidden=true;
+      if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+        setPanel('departure');dlg.className='departure';
+        dlg.innerHTML='<span id="modalTitle">구교사를 나서는 길</span><button data-do="skipDeparture" aria-keyshortcuts="Space E Escape">건너뛰기 <span aria-hidden="true">›</span></button>';
+        dlg.setAttribute('aria-labelledby','modalTitle');
+        return;
+      }
+    }
+    showConclusion();
+  }
+  function showConclusion(){
+    if(departure){departure.elapsed=departureDuration;departure.last=null;}
     const won=game.phase==='won';
     const returned=game.mystery.roll?.released;
     const title=won?(game.practice?'음악실 봉인 연습 완료':returned?'마지막 출석 · 13번':'둘째 밤, 현관문이 열렸다'):'복도에 발소리가 멎었다';
     const outcome=game.practice?'피아노 뚜껑에 부적이 붙고 마지막 울림이 멎었습니다.':returned?
-      '운동장을 건너는데 한 사람 몫의 발소리가 더 들렸다. 교문 앞에서 아이가 인사를 했다. 「내일 또 봐.」 다음 날, 13번의 결석 표시가 지워져 있었다.':
-      '과학실과 음악실의 괴담을 봉인하고 구교사를 빠져나왔습니다. 수첩 맨 뒷장에 작은 글씨가 번집니다. 「1-B 창가, 내 출석은 누가 불러 줘?」';
-    modal('end',title,'<p>'+(won?outcome:'구조할 동료가 남아 있지 않습니다. 새 탐사를 시작할 수 있습니다.')+'</p><div class="row"><button class="primary" data-do="home">제목 화면으로</button></div>');
+      '젖은 실내화 자국이 한발 먼저 운동장으로 향했다. 교문 앞에서 아이가 인사를 했다. 「내일 또 봐.」 다음 날, 13번의 결석 표시가 지워져 있었다.':
+      '운동장 쪽에서 다가오던 발자국이 딱 열세 걸음 만에 발끝에서 멎었다. 수첩 맨 뒷장에 작은 글씨가 번졌다. 「1-B 창가, 내 출석은 누가 불러 줘?」';
+    modal('end',title,'<p>'+(won?outcome:'구조할 동료가 남아 있지 않습니다. 새 탐사를 시작할 수 있습니다.')+'</p><div class="row"><button class="primary" data-do="home">제목 화면으로</button></div>',departure?'departureEnd':'');
     tone(won?392:98,.07,.8);
   }
   function party(error='') {
@@ -1383,7 +1403,7 @@
     setText($('bellCall'),call);
   }
   function hud(force=false) {
-    if(!game||!own())return;
+    if(!game||!own()||departure)return;
     const t=performance.now();if(!force && t<hudAt)return;hudAt=t+140;
     setText($('chapter'),game.practice?'음악실 봉인 연습':game.day+'일차');
     setText($('motionLabel'),own().trapped?'시선':'이동');
@@ -1496,6 +1516,7 @@
     if(b.dataset.floor){mapFloor=Number(b.dataset.floor);selectedRoom=WORLD.floors[mapFloor].rooms[0].id;openMap(false);return;}
     if(b.dataset.room){selectedRoom=b.dataset.room;openMap(false);return;}
     switch(b.dataset.do){
+      case 'skipDeparture':if(panel==='departure')showConclusion();break;
       case 'turnTag':turnTag();break;
       case 'pinLeft':rotatePin(-1);break;
       case 'pinRight':rotatePin(1);break;
@@ -1606,12 +1627,18 @@
   window.addEventListener('blur',()=>{keys.clear();padPointers.clear();drag=null;if(game?.mode==='solo' && isPlaying())pause();});
   document.addEventListener('visibilitychange',()=>{
     lastTime=0;invalidateScene();
+    if(departure)departure.last=null;
     if(document.hidden){
       keys.clear();padPointers.clear();drag=null;silenceOutput();heardWash=false;
       if(game?.mode==='solo' && isPlaying())pause();
     }else enableOutput();
   });
   document.addEventListener('keydown',e=>{
+    if(departure && (panel==='departure'||e.repeat) && (e.code==='Space'||e.code==='KeyE'||e.key==='Escape')){
+      e.preventDefault();
+      if(!e.repeat)showConclusion();
+      return;
+    }
     if(panel && e.key==='Tab' && panel!=='home'){
       const items=[...dlg.querySelectorAll('button:not(:disabled),input,summary,[tabindex="0"]')].filter(el=>el.getClientRects().length);
       if(items.length && ((e.shiftKey&&[items[0],dlg].includes(document.activeElement))||(!e.shiftKey&&document.activeElement===items.at(-1)))){e.preventDefault();items[e.shiftKey?items.length-1:0].focus();}
@@ -1725,6 +1752,13 @@
   function drawFrame(t) {
     requestAnimationFrame(drawFrame);if(document.hidden){lastTime=t;return;}
     const elapsed=Math.max(0,t-(lastTime||t));lastTime=t;
+    if(departure){
+      if(panel==='end' && frameAt)return;
+      if(panel==='departure'){
+        departure.elapsed+=Math.max(0,t-(departure.last??t));departure.last=t;
+        if(departure.elapsed>=departureDuration)showConclusion();
+      }
+    }
     // Keep the last composited scene behind these two stationary overlays.
     // Inspections can still rotate and animate while the solo clock is stopped.
     if(frameAt && !session && game?.mode==='solo' && (panel==='pause'||panel==='journal'))return;
@@ -1735,13 +1769,17 @@
     if(game && t>stepAt){stepAt=t+(game.phase==='waiting'?650:session?125:100);if(session && ['active','waiting'].includes(game.phase))sync();else if(!session && game.phase==='active'&&panel!=='pause'&&!readingSolo())command('');hud();}
     ambient(t);
     const registering=panel==='inspect' && inspected==='rollBook';
-    const frameRate=wiping||instrument||deck||calling||registering?30:game&&!panel?(quality==='low'?30:60):(game?20:12);
+    const frameRate=departure||wiping||instrument||deck||calling||registering?30:game&&!panel?(quality==='low'?30:60):(game?20:12);
     if(t+.5<frameAt)return;
     // Carry the fraction of a refresh forward on e.g. 75 and 144 Hz panels.
     // After a stall, start a new interval instead of submitting catch-up frames.
     const interval=1000/frameRate;
     if(!frameAt || t-frameAt>=interval)frameAt=t;
     frameAt+=interval;
+    if(departure){
+      renderer.draw({...camera,departureMs:departure.elapsed},game,[],quality,gameTime(t));
+      return;
+    }
     if(!game){camera.yaw=WORLD.title.yaw+Math.sin(t*.00014)*.028;camera.pitch=WORLD.title.pitch+Math.sin(t*.0002)*.004;}
     const view=calling?calling.view:instrument?instrument.camera:wiping?glassCamera():panel==='inspect'?closeUp():own()?.trapped?lockupCamera():camera;
     renderer.draw(view,game,instrument||wiping||calling||panel==='inspect'?[]:peers(1/frameRate),quality,game?gameTime(t):undefined);

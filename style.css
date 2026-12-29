@@ -332,3 +332,80 @@ body:has(#overlay:not([hidden]) .glassVisit) :is(header,#hud){visibility:hidden}
 }
 #leftScrap { clip-path: polygon(2% 2%, 48% 0, 53% 17%, 43% 34%, 51% 53%, 46% 70%, 54% 85%, 49% 99%, 0 96%); }
 #rightScrap { clip-path: polygon(49% 0, 100% 3%, 97% 97%, 50% 99%, 55% 85%, 47% 70%, 52% 53%, 44% 34%, 54% 17%); }
+
+body:has(#overlay:not([hidden]) :is(.departure,.departureEnd)) :is(header,.vignette,#toast) {
+  visibility: hidden;
+}
+#overlay:has(.departure) {
+  place-items: end;
+  padding: 0 max(18px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) 0;
+  background: none;
+  backdrop-filter: none;
+}
+#dialog.departure {
+  width: auto;
+  padding: 0;
+  overflow: visible;
+  background: none;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+}
+.departure #modalTitle {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.departure button {
+  min-height: 44px;
+  padding: .5rem 1rem;
+  color: #e0e4d7;
+  font-size: .85rem;
+  border-color: #e0e4d73d;
+  background: #080f10a6;
+}
+.departure button span { margin-left: .4em; font-size: 1rem; }
+.departure button:is(:hover,:focus-visible) { color: white; background: #151e1a; }
+#overlay:has(.departureEnd) {
+  place-items: end start;
+  background: linear-gradient(90deg, #03090bf5, #03090bc2 30%, #03090b0a 53%);
+  backdrop-filter: none;
+  padding: 6vh 5vw;
+}
+#dialog.departureEnd {
+  width: min(36vw, 425px);
+  background: transparent;
+  padding: .3rem;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  word-break: keep-all;
+  text-shadow: 0 1px 6px #07120e;
+}
+.departureEnd .close { display: none; }
+.departureEnd h2::before {
+  display: block;
+  content: "";
+  width: 2.55rem;
+  height: 2px;
+  margin-bottom: 1.32rem;
+  background: #b7c392;
+}
+.departureEnd .dialogBody p { color: #dce1da; line-height: 1.84; }
+.departureEnd .row { margin-top: 1.6rem; padding: .2rem; }
+@media (max-width: 760px) and (orientation: portrait) {
+  #overlay:has(.departureEnd) {
+    padding: 1.5rem max(1.45rem,6vw) max(5vh,env(safe-area-inset-bottom));
+    background: linear-gradient(transparent 22%,#050a0bcd 65%,#050a0bf7);
+  }
+  #dialog.departureEnd { width: 100%; }
+  .departureEnd .row { margin-top: 1rem; }
+}
+@media (max-height: 490px) {
+  #dialog.departureEnd { width: min(42vw,380px); max-height: 90dvh; }
+  .departureEnd .dialogBody p { font-size: .9rem; line-height: 1.45; }
+  .departureEnd h2::before { display: none; }
+  .departureEnd .row,.departureEnd .dialogHead { margin: .4rem 0; }
+}

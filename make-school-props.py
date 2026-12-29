@@ -18,7 +18,7 @@ from mathutils.bvhtree import BVHTree
 OUT = Path(__file__).resolve().parent
 sys.path.insert(0,str(OUT))
 from make_curved_props import KIT, forms, finish
-from make_foyer import FOYER, foyer
+from make_foyer import FOYER, foyer, YARD, yard_lamp
 from make_rooms import ROOMS, rooms
 from make_wing import WING, wing
 from make_entrance import ENTRANCE, entrance
@@ -58,6 +58,7 @@ ASSETS += STAMPS
 ASSETS += PANE
 ASSETS += CHALK
 ASSETS += REGISTER_TOOLS
+ASSETS += YARD
 MATERIALS = {
     "Ebonised pearwood": ("302d2c", 2), "Polished lid": ("423c37", 2),
     "Walnut edge": ("705443", 2), "Burr walnut": ("866148", 2),
@@ -698,6 +699,11 @@ if "--append-evidence" in sys.argv or any(flag in sys.argv for flag in ("--appen
         finish(names)
     bpy.context.preferences.filepaths.save_version=0
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'school-props.blend'),compress=True)
+elif "--fit-yard" in sys.argv:
+    yard_lamp(globals())
+    finish(YARD)
+    bpy.context.preferences.filepaths.save_version=0
+    bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'school-props.blend'),compress=True)
 elif "--fit-chalk" in sys.argv:
     chalk(globals())
     finish(CHALK)
@@ -759,6 +765,7 @@ elif "--export-only" not in sys.argv:
     stall_latch(globals())
     chalk(globals())
     register_tools(globals())
+    yard_lamp(globals())
     finish(name for name in ASSETS if name not in ("pianist", "mannequin"))
     for area in bpy.context.screen.areas:
         if area.type=='VIEW_3D':

@@ -301,6 +301,23 @@ function rollReflection(r,reader,localCount,clock){
   return {distance,fade,hand:clamp(lift/680),fright,palm,
     ink:localCount==null?0:r.released?clamp(1-lift/1400):remaining>0?clamp(1-(3800-remaining)/415):1};
 }
+// Local presentation clock only. Winning, saving and both players' last
+// positions remain authoritative even when a player skips the walk.
+function departurePose(ms,gate,returned){
+  const t=Math.max(0,Math.min(6600,ms));
+  function ease(from,to){
+    const u=Math.max(0,Math.min(1,(t-from)/(to-from)));
+    return u*u*(3-2*u);
+  }
+  const walk=ease(1700,5740),stride=Math.sin(walk*7*Math.PI)*Math.sin(Math.PI*walk);
+  const bend=ease(3170,5520);
+  return {floor:1,x:gate.x+.032*stride,z:gate.z-2.025+2.853*walk,
+    yaw:.007*stride+.061*Math.sin(Math.PI*ease(1930,4680)),
+    pitch:-.107+.075*ease(420,2310)-(returned?.495:.649)*bend,
+    eyeHeight:1.53+.028*Math.cos(walk*14*Math.PI)*Math.sin(Math.PI*walk)-.082*bend,
+    swing:[1.5*ease(550,2450),1.5*ease(873,2800)],
+    beat:(t-2325)/300,ms:t,returned:!!returned,lamp:false};
+}
 function createSchoolRenderer(canvas) {
   const gl = canvas.getContext('webgl', {alpha:false, antialias:true, powerPreference:'low-power'});
   if (!gl) throw new Error('WebGL을 시작할 수 없습니다. 브라우저의 그래픽 가속 설정을 확인해 주세요.');
@@ -565,6 +582,7 @@ function createSchoolRenderer(canvas) {
     uniform vec2 mirrorState;
     uniform vec4 mirrorTouch; // shared five-bit mask, print age, local fingertip UV
     uniform vec3 attendance;
+    uniform vec3 departure; // beam strength, time in seconds, direction of the footsteps
     uniform vec4 registerCast;
     uniform mediump vec3 rollInk; // entered writing, wrong-answer approach, wet hand
     uniform mediump vec4 dutyGlass;
@@ -692,6 +710,14 @@ function createSchoolRenderer(canvas) {
       lacquer=mix(lacquer,vec3(.92,.686,.337),.13*hover+.41*pressure);
       return lacquer*(1.-.132*pressure);
     }
+    // Bloom against both the sky and distant scenery. The near-side door
+    // occludes it until the actual light has cleared the hinge.
+    vec3 gateGlow(vec3 ray,float distanceToSurface){
+      vec3 bulb=vec3(9.02,2.81,21.45)-eye;
+      float along=dot(ray,bulb),r=length(ray*along-bulb);
+      return vec3(1.,.715,.387)*departure.x*smoothstep(along-.31,along+.02,distanceToSurface)*
+        (.28*exp(-r*2.35)+.67*exp(-r*8.));
+    }
     vec3 toneAndFog(vec3 color){
       float peak=max(max(color.r,color.g),color.b);
       float excess=max(0.,peak-.62);
@@ -708,7 +734,7 @@ function createSchoolRenderer(canvas) {
         // A single transparent strip of 13 sole impressions. The heel lands
         // before the toes. Missing rubber leaves an untouched strip of tile.
         float age=traceTime.x-style.y;
-        if(age<0. || (style.y<11.5 && age>6.))discard;
+        if(age<0. || (departure.z==0. && style.y<11.5 && age>6.))discard;
         vec2 mm=coords;
         float right=1.-mod(floor(style.y+.5),2.);
         float t=mm.y/137.;
@@ -731,12 +757,19 @@ function createSchoolRenderer(canvas) {
           lip=0.;bead=0.;wet*=1.-smoothstep(-6.,-4.,edge);
         }
         float arrive=smoothstep(0.,.13,age-(t+1.)*.09);
-        float fade=style.y>11.5?1.:1.-smoothstep(3.,6.,age);
+        float fade=departure.z!=0.?1.-.26*smoothstep(3.,10.,age):style.y>11.5?1.:1.-smoothstep(3.,6.,age);
         float alpha=clamp(wet*.95+lip+bead,0.,1.)*arrive*fade*traceTime.y;
         if(alpha<.012)discard;
         float glint=.44*lip+.14*bead+.15*(1.-smoothstep(.0,.7,age));
         float cone=lamp*smoothstep(.91,.98,dot(normalize(world-eye),direction));
         vec3 water=mix(vec3(.16,.32,.36),vec3(.030,.066,.061),cone);
+        if(departure.z!=0.){
+          // In the warm pool outside the gate the wet rubber reads dark.
+          // The rim catches the lamp for an instant, heel before toe.
+          water=vec3(.027,.042,.047)+vec3(.20,.15,.09)*(1.-smoothstep(.12,.77,age));
+          glint=.28*lip+.19*bead+.19*(1.-smoothstep(.0,.43,age));
+          alpha=min(1.,1.36*alpha);
+        }
         if(m< -6.5)water=vec3(.29,.78,.72);
         gl_FragColor=vec4(water+vec3(.58,.88,.92)*(glint+.13*pore.r),alpha);return;
       }
@@ -1030,6 +1063,12 @@ function createSchoolRenderer(canvas) {
         float haze=exp(-radius*21.);
         night+=vec3(.20,.25,.26)*haze;
         night=mix(night,vec3(.86,.91,.86),disk);
+        if(departure.z!=0.){
+          night+=vec3(.107,.135,.127)*exp(-elev*6.)+gateGlow(view,100.);
+          vec2 drift=vec2(.5,.06)+vec2(.41*view.x+.003*departure.y,.91*view.y);
+          float cloud=texture2D(tex,(vec2(1.018,3.018)+clamp(drift,.01,.99)*.964)/4.).r;
+          night+=vec3(.066,.083,.085)*(cloud-.5);
+        }
         gl_FragColor=vec4(night,1.);return;
       }
       if(m>11.5 && m<12.5){
@@ -1358,6 +1397,43 @@ function createSchoolRenderer(canvas) {
       illumination+=partnerLight(n);
       float emission=(m>9.5 && m<10.5 && style.y>2.5)?1.75:abs(style.y)*fixture.w;
       vec3 color=base*(illumination+vec3(emission));
+      if(departure.z!=0. && world.z>14.){
+        vec3 bulb=vec3(9.02,2.76,21.45);
+        vec3 toward=bulb-world;
+        float d2=max(.1,dot(toward,toward));
+        float facing=.27+.73*max(0.,dot(n,toward*inversesqrt(d2)));
+        float pool=smoothstep(.04,.79,toward.y*inversesqrt(d2));
+        vec3 amber=vec3(1.,.729,.401)*departure.x;
+        vec3 cool=vec3(.19,.295,.391)*(.63+.37*n.y);
+        float outside=smoothstep(16.65,17.83,world.z);
+        color+=base*(cool*outside+amber*facing*(.26+.74*pool)*13./(5.+d2));
+        if(world.y<.018 && world.z>17.29 && world.z<23.13 && abs(world.x-7.85)<2.28 && n.y>.85){
+          vec2 q=world.xz;
+          vec3 pore=texture2D(tex,(vec2(1.018,3.018)+fract(q*.58)*.964)/4.).rgb;
+          vec3 oxide=texture2D(tex,(vec2(2.018,1.018)+fract(q*.21)*.964)/4.).rgb;
+          float wet=smoothstep(.42,.58,pore.r*.42+oxide.r*.58);
+          vec3 ray=reflect(toSurface,n);
+          ray.xz+=(pore.rg-.5)*.27;
+          float spec=max(0.,dot(normalize(ray),toward*inversesqrt(d2)));
+          float edge=abs(q.x-7.85);
+          color*=.68+.36*oxide.r-.29*wet;
+          color+=amber*(.19*pow(spec,12.)+.98*pow(spec,116.))*(.09+.91*wet);
+          color+=vec3(.093,.16,.188)*(.62+wet)*smoothstep(.4,.98,ray.z);
+          // Drainage under the handrails and soft post shadows.
+          color*=1.-.50*smoothstep(1.55,2.24,edge);
+          vec2 stud=vec2(edge-1.573,mod(q.y-17.87+.666,1.332)-.666);
+          color*=.6+.4*smoothstep(.02,.23,length(stud));
+          color*=.42+.58*smoothstep(.1,.65,length(q-vec2(9.74,21.45)));
+          float railShade=abs(abs(q.x-8.24)-2.08);
+          color*=.86+.14*smoothstep(.015,.055,railShade);
+          vec2 ripple=q*2.8;
+          vec2 offset=texture2D(tex,(vec2(1.018,3.018)+fract(floor(ripple)*.16)*.964)/4.).rg;
+          float beat=fract(.77*departure.y+12.*offset.y);
+          float ring=length(fract(ripple)-.5-(offset-.5)*.47);
+          color+=wet*vec3(.21,.23,.20)*(1.-beat)*smoothstep(.52,.66,offset.x)*
+            (1.-smoothstep(.003,.034,abs(ring-beat*.32)));
+        }
+      }
       if(storey>.5 && abs(world.x-46.7)<.31 && world.z<1.20 && h<1.84){
         // Soft slatted light on the back wall can be seen through the real
         // openings by a rescuer. Both the torch and the rattle travel over
@@ -1416,7 +1492,7 @@ function createSchoolRenderer(canvas) {
                vec3(.70,.89,1.)*(edge+sky)*light);
       }
       // Static contact shadows share a single lookup across both stories.
-      if(n.y>.96 && abs(h)<.019){
+      if(n.y>.96 && abs(h)<.019 && world.z<=17.25){
         vec2 floorUV=vec2(world.x/56.,(world.z+storey*18.)/36.);
         vec3 visibility=texture2D(contactMap,floorUV).rgb;
         float ao=visibility.r;
@@ -1569,6 +1645,11 @@ function createSchoolRenderer(canvas) {
         color=mix(wool,vec3(.368,.436,.502)*palm,skin)*(.062+min(1.14,value));
       }
       vec3 shaded=toneAndFog(color);
+      if(departure.z!=0.){
+        float haze=smoothstep(18.2,46.,world.z);
+        shaded=mix(shaded,vec3(.176,.264,.308),haze*(.55+.31*exp(-abs(world.y)*.29)));
+        shaded+=gateGlow(toSurface,sqrt(dist2));
+      }
       if(world.z<-.5){
         float mist=smoothstep(.5,44.,-world.z);
         shaded=mix(shaded,vec3(.094,.162,.227),.69*mist);
@@ -1589,6 +1670,7 @@ function createSchoolRenderer(canvas) {
   uniforms.pendulumTurn=gl.getUniformLocation(program,'pendulumTurn');
   for(const name of ['wristTilt','partnerPos','partnerAim','castCentre','castAxes','castPose'])uniforms[name]=gl.getUniformLocation(program,name);
   uniforms.study=gl.getUniformLocation(program,'study');
+  uniforms.departure=gl.getUniformLocation(program,'departure');
   uniforms.registerCast=gl.getUniformLocation(program,'registerCast');
   uniforms.traceTime=gl.getUniformLocation(program,'traceTime');
   uniforms.lockerLight=gl.getUniformLocation(program,'lockerLight');
@@ -2233,6 +2315,7 @@ function createSchoolRenderer(canvas) {
         const grip=name==='rescuer' && p[0]>.09 && p[1]>1.282 && p[1]<1.43 && p[2]>.125 &&
           (hex==='#39756b'||hex==='#1e2325'||hex==='#b5c2c0'||hex==='#272929');
         let joint=grip?-11:arm?-10:pilot?.78:0;
+        if(name==='yardLamp' && hex==='#eae2bf')joint=3;
         if(name==='grand'){
           if(hex==='#e6ddc5')joint=-20-Math.round(p[0]/WORLD.keybed.step+25.5);
           if(hex==='#2d2c2a')joint=-90;
@@ -3283,23 +3366,14 @@ function createSchoolRenderer(canvas) {
         for(const side of [-1,1])tube([side*.175,.06,-.124],[side*.175,.974,-.124],.012,trim);
         break;
       case 'gate':
-        B(0,1.25,0,w,2.5,d,trim,STEEL);
         for(const side of [-1,1]){
-          const x=side*w*.245;
-          B(x,1.23,d/2+.016,w*.475,2.36,.035,'#4c635b',STEEL);
-          B(x,1.757,.148,1.015,1.193,.028,'#232d2a',STEEL);
-          m.front('wireGlass',x,1.757,.164,.964,1.133,side<0?'#adc9d0':'#dce9df',.29);
-          B(x,.675,.146,1.022,.828,.028,'#2b3832',STEEL);
-          m.front('oxide',x,.675,.162,.994,.803);
-          for(const j of [-1,0,1])B(x+.241*j,1.76,.179,.016,1.15,.024,trim,STEEL);
-          for(const h of [1.161,1.937,2.34])B(x,h,.184,1.021,.032,.032,trim,STEEL);
-          for(const h of [.317,1.25,2.12])tube([side*1.19,h,.145],[side*1.19,h+.153,.145],.032,iron);
-          B(x,.147,.167,1.125,.182,.036,'#837255',STEEL);
-          for(let j=-2;j<=2;j++)R(x+.247*j,.15,.189,.013,.013,.008,iron,STEEL);
-          m.asset('gatePull',[1,1,1],[side*.146,.99,.195]);
+          // The fixed jamb has a return all the way through the outer wall.
+          B(side*1.261,1.25,-.161,.139,2.5,.36,'#344641',STEEL);
           B(side*1.264,1.26,.053,.104,2.52,.26,'#2f3933',STEEL);
         }
-        B(0,2.503,.053,2.63,.109,.26,'#303f38',STEEL);
+        B(0,2.503,-.08,2.63,.109,.53,'#303f38',STEEL);
+        B(0,.007,-.033,2.4,.014,.584,'#716e5f',STEEL);
+        for(const z of [-.15,-.111,.119,.161])B(0,.016,z,2.38,.005,.011,'#484b44',STEEL);
         B(0,2.64,-.045,1.102,.308,.122,'#273c33',STEEL);
         L(0,2.64,.02,1.02,.24,'비상구','exit',.45);break;
       case 'plinth':{
@@ -3397,6 +3471,7 @@ function createSchoolRenderer(canvas) {
   const foyer=WORLD.floors[1].rooms.find(r=>r.id==='entrance');
   const foyerCut=foyer.z1+.29;
   const foyerDoor=WORLD.floors[1].doors.find(d=>d.room===foyer.id);
+  const gate=WORLD.floors[1].props.find(p=>p.type==='gate');
   function buildFloor(plan,floor){
     // Smaller floor cells let the existing frustum tests skip the furniture
     // behind a wall without splitting every prop into its own draw call.
@@ -3456,6 +3531,9 @@ function createSchoolRenderer(canvas) {
         const center=alongX?o.x:o.z;
         return {from:Math.max(from,center-o.width/2),to:Math.min(end,center+o.width/2),bottom:o.sill,top:o.head};
       }).filter(o=>o.from<o.to);
+      // Only the render mesh opens. The simulation ends at the handles.
+      if(floor===1 && alongX && line===foyer.z2 && from<gate.x && end>gate.x)
+        holes.push({from:gate.x-1.22,to:gate.x+1.22,bottom:0,top:2.48});
       const parts=[...new Set([from,end,...holes.flatMap(o=>[o.from,o.to])])].sort((a,b)=>a-b);
       for(let i=1;i<parts.length;i++){
         const center=(parts[i-1]+parts[i])/2,length=parts[i]-parts[i-1];
@@ -3928,6 +4006,9 @@ function createSchoolRenderer(canvas) {
     }
     for(let i=0;i<14;i++)tree(-16+6.9*i+rnd()*2,-14-rnd()*6,4.5+4.8*rnd());
     for(const x of [7.3,22.7,33.25,47.95])tree(x,-6.4-rnd()*2,5.85+rnd()*2.16,true);
+    tree(4.76,25.24,5.51,true);
+    tree(12.79,23.86,5.22,true);
+    tree(2.15,28.72,5.12);
     const pole='#575e57',wire='#202f32',span=22;
     for(let i=0;i<5;i++){
       const x=-11+i*span,z=-12.2;
@@ -4053,7 +4134,102 @@ function createSchoolRenderer(canvas) {
     if(camera.locked)bind(cellNotes[game.mode==='solo'?0:1],x,rise,z,yaw);
   }
   const actors={model:actor('model'),sheet:actor('sheet'),shadow:actor('shadow'),heart:actor('heart')}, pickups={};
-  const exitBinding=meshBuilder(),gate=WORLD.floors[1].props.find(p=>p.type==='gate');
+  const gateLeaves=[-1,1].map(side=>{
+    const m=meshBuilder(),{box:B,round:R}=m,w=gate.w,d=gate.d;
+    const tube=(a,b,r,c)=>m.beam(a,b,r,c,STEEL,10);
+    m.set(-side*1.19,0);
+    B(.595*side,1.235,0,1.19,2.43,d,trim,STEEL);
+      const x=side*w*.245;
+      B(x,1.23,d/2+.016,w*.475,2.36,.035,'#4c635b',STEEL);
+      B(x,1.757,.148,1.015,1.193,.028,'#232d2a',STEEL);
+      m.front('wireGlass',x,1.757,.164,.964,1.133,side<0?'#adc9d0':'#dce9df',.29);
+      B(x,.675,.146,1.022,.828,.028,'#2b3832',STEEL);
+      m.front('oxide',x,.675,.162,.994,.803);
+      for(const j of [-1,0,1])B(x+.241*j,1.76,.179,.016,1.15,.024,trim,STEEL);
+      for(const h of [1.161,1.937,2.34])B(x,h,.184,1.021,.032,.032,trim,STEEL);
+      for(const h of [.317,1.25,2.12])tube([side*1.19,h,.145],[side*1.19,h+.153,.145],.032,iron);
+      B(x,.147,.167,1.125,.182,.036,'#837255',STEEL);
+      for(let j=-2;j<=2;j++)R(x+.247*j,.15,.189,.013,.013,.008,iron,STEEL);
+      m.asset('gatePull',[1,1,1],[side*.146,.99,.195]);
+    // The recessed back and hinge line become visible from the landing.
+    B(x,1.246,-.111,1.085,2.265,.022,'#51645b',STEEL);
+    for(const at of [-.51,.51])B(x+at,1.22,-.13,.036,2.25,.043,'#283732',STEEL);
+    B(x,1.71,-.126,.94,1.10,.021,'#273f42',GLASS);
+    B(side*.026,1.21,.11,.032,2.39,.048,'#283733',STEEL);
+    return m.finish();
+  });
+  // A raised stone landing leads down to the existing sports ground. Keep
+  // the rail returns, bolts, slot drains and paving in a single static draw.
+  function buildLanding(){
+    const m=meshBuilder(),{box:B,beam}=m;
+    const steel='#506461',cap='#9ca99d',soot='#1d2a2d';
+    m.set(gate.x,0);
+    B(0,-.259,20.15,4.5,.411,5.9,'#515855',PLASTER);
+    for(let j=0;j<10;j++)for(let i=0;i<7;i++){
+      const tone=['#89897f','#7e837d','#87867d','#87897e','#908f85'][(i*i+7*j+i*j)%5];
+      B((i-3)*.626,-.031,17.555+.58*j,.622,.062,.575,tone,PLASTER);
+    }
+    for(let i=0;i<2;i++){
+      B(0,-.295-.071*i,23.213+.334*i,3.38,.301-.142*i,.334,'#777b70',PLASTER);
+      B(0,-.14-.142*i,23.343+.334*i,3.38,.012,.049,cap,STEEL);
+    }
+    for(const side of [-1,1]){
+      const x=side*1.573;
+      B(2.216*side,-.003,20.15,.088,.128,5.89,steel,PLASTER);
+      B(1.878*side,.004,20.18,.125,.008,5.70,soot,STEEL);
+      for(let i=0;i<65;i++)B(1.878*side,.01,17.412+i*.086,.129,.009,.024,steel,STEEL);
+      for(let j=0;j<=4;j++){
+        const z=17.87+1.332*j;
+        beam([x,.012,z],[x,.925,z],.032,steel,STEEL,10);
+        beam([x,.002,z],[x,.048,z],.084,steel,STEEL,12);
+        beam([x,.045,z],[x,.077,z],.051,cap,STEEL,10);
+        for(const d of [-1,1])B(x+.061*d,.049,z,.017,.013,.016,cap,STEEL);
+      }
+      for(const [h,r,col] of [[.382,.018,steel],[.897,.036,cap]]){
+        beam([x,h,17.36],[x,h,23.15],r,col,STEEL,10);
+        beam([x,h,23.15],[x,h-.421,24.097],r,col,STEEL,10);
+      }
+      beam([x,-.43,24.06],[x,.491,24.06],.031,steel,STEEL,10);
+    }
+    // Scattered leaves collect beside the drains. A folded ridge catches
+    // the yard lamp and the darker footprint keeps them on the wet stone.
+    for(let i=0;i<37;i++){
+      const side=i%2?1:-1;
+      const x=gate.x+side*(.65+1.17*Math.pow(Math.abs(Math.sin(i*17.3)),.67));
+      const z=17.51+5.38*Math.abs(Math.cos(i*2.331));
+      m.set(x,z,Math.sin(13.08*i)*3);
+      const size=.036+.039*Math.abs(Math.sin(4.2*i));
+      const outline=[[0,-1],[.44,-.34],[.39,.52],[0,.92],[-.47,.32],[-.37,-.5]];
+      for(const [j,[u,v]] of outline.entries()){
+        const [a,b]=outline[(j+1)%6];
+        const leaf=(s,t)=>[s*size,.003+.01*t*t,t*size];
+        m.face([[0,.011,0],leaf(u,v),leaf(a,b)],[j<3?.17:-.15,.98,.08],
+          ['#9b6936','#5d4831','#987d36','#826544'][i%4],PAPER);
+        m.face([[0,.001,0],[u*size,.001,v*size],[a*size,.001,b*size]],[0,1,0],'#343532',PLAIN);
+      }
+    }
+    m.set(9.74,21.45,Math.PI);
+    m.asset('yardLamp');
+    // The far west wing runs behind the nearest goal. A single classroom
+    // stays lit when the rest of the yard has disappeared into the mist.
+    m.set(-6.43,34.12,2.68);
+    B(0,4.34,-3.21,24.62,9.52,6.42,'#708283',PLASTER);
+    B(0,9.22,-3.21,25.17,.31,6.94,'#39484d',STEEL);
+    B(5.17,9.85,-4.38,4.2,1.45,3.14,'#546366',PLASTER);
+    for(let level=0;level<3;level++){
+      const y=1.29+3.08*level;
+      B(0,y-1.37,.095,24.82,.14,.31,'#9aa9a4',PLASTER);
+      for(let i=-3;i<=3;i++){
+        const x=3.51*i,lit=i===-2&&level===1;
+        B(x,y,.061,2.87,1.69,.12,lit?'#b28c5c':'#17232d',PLAIN,lit?3:0);
+        B(x,y,.162,.063,1.71,.106,steel,STEEL);
+        B(x,y+.382,.162,2.88,.073,.106,steel,STEEL);
+        B(x-1.66,y,.093,.156,3.08,.25,'#506269',PLASTER);
+      }
+    }
+    return m.finish();
+  }
+  const landing=buildLanding(),exitBinding=meshBuilder();
   exitBinding.asset('gateLock',[1,1,1],[0,.981,.341]);
   for(const s of [-1,1]){
     for(let j=0;j<3;j++){
@@ -4239,6 +4415,16 @@ function createSchoolRenderer(canvas) {
     tracks.face(uv.map(([x,z])=>[x*.001,.004,z*.001]),[0,1,0],'#ffffff',-6,step,uv);
   }
   const wetPrints=tracks.finish();
+  // Reuse the exact outsole with the broken tread from the dismissal bell.
+  // A rigid half turn reverses both stride and toe direction on the landing.
+  const yardTracks=meshBuilder();
+  for(let step=0;step<13;step++){
+    const side=step%2?-1:1;
+    yardTracks.set(.083*side+.024*Math.sin(step*.8),.347*(step-6),side*.088);
+    const uv=[[-80,-160],[80,-160],[80,160],[-80,160]];
+    yardTracks.face(uv.map(([x,z])=>[x*.001,.005,z*.001]),[0,1,0],'#ffffff',-6,step,uv);
+  }
+  const yardSoles=yardTracks.finish();
   const rubbing=meshBuilder();
   const soleUV=[[-80,160],[80,160],[80,-160],[-80,-160]];
   rubbing.face(soleUV.map(([x,z])=>[x*.001,.085,-z*.001]),[0,1,0],'#ffffff',-7,12,soleUV);
@@ -4510,6 +4696,9 @@ function createSchoolRenderer(canvas) {
   }
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.clearColor(.055,.092,.113,1);
   function draw(camera,game,peers=[],quality,gameNow){
+    const leaving=Number.isFinite(camera.departureMs) && game?.phase==='won' && !game.practice;
+    const escape=leaving?departurePose(camera.departureMs,gate,game.mystery.roll?.released):null;
+    if(escape)camera=escape;
     viewEye=camera;
     const {x,z,yaw,pitch=0,floor=1}=camera;
     const floorBase=(floor-1)*rise, feet=floorBase+WORLD.relativeHeight(floor,x,z),y=feet+(camera.eyeHeight||1.59);
@@ -4527,6 +4716,10 @@ function createSchoolRenderer(canvas) {
     gl.uniform3f(uniforms.eye,x,y,z);gl.uniform4f(uniforms.basis,sy,cy,cp,sp);
     gl.uniform3f(uniforms.direction,sy*cp,sp,cy*cp);
     gl.uniform1f(uniforms.lamp,camera.lamp?(camera.locked?.26:1):0);
+    if(escape){
+      const flicker=escape.ms>1120 && escape.ms<1270 || escape.ms>1470 && escape.ms<1530;
+      gl.uniform3f(uniforms.departure,flicker?.24:1,escape.ms*.001,escape.returned?1:-1);
+    }else gl.uniform3f(uniforms.departure,0,0,0);
     const key=floor===2?pressedKey(game?.music,gameNow??game?.tickAt):null;
     gl.uniform4f(uniforms.keyAction,key?.index??-32,key?.angle??0,camera.keyboard?1:0,camera.hover??-32);
     if(camera.keyboard){
@@ -4612,6 +4805,12 @@ function createSchoolRenderer(canvas) {
       drawDutyPane(game.mystery,clock);
     else gl.uniform4f(uniforms.dutyGlass,0,0,0,0);
     if(floor===1||nearStairs){
+      if(escape || inView(exitBounds)){
+        for(const [index,leaf] of gateLeaves.entries()){
+          const side=1-2*index;
+          bind(leaf,gate.x+side*1.19,0,gate.z,Math.PI+side*(escape?.swing[index]||0));
+        }
+      }
       if(!(game?.science?.sealed&&game?.music?.sealed)&&inView(exitBounds))
         bind(lockMesh,gate.x,0,gate.z,gate.yaw);
       if(inView(leafBounds)){
@@ -4692,9 +4891,13 @@ function createSchoolRenderer(canvas) {
       }
     }
     // Let opaque indoor geometry reject distant trees and sky before shading.
+    if(escape)bind(landing);
     bind(yardMesh);
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
-    if(game?.bell?.paths?.[floor] && !viewRoom){
+    if(escape && escape.beat>=0){
+      gl.uniform2f(uniforms.traceTime,escape.beat,1);
+      bind(yardSoles,gate.x,0,20.72,escape.returned?0:Math.PI);
+    }else if(!escape && game?.bell?.paths?.[floor] && !viewRoom){
       const mark=RULES.dismissalTrail(game,floor,gameNow??game.tickAt);
       if(mark && Math.abs(mark.x-x)<17){
         gl.uniform2f(uniforms.traceTime,Math.min(20,mark.beat),mark.fade);
