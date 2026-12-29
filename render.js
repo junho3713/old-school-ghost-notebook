@@ -443,7 +443,7 @@ function createSchoolRenderer(canvas) {
     varying float depth;
     uniform sampler2D tex, labels, mirrorInk, contactMap, complexionTexture, knitTexture, hairTexture, foyerInk;
     uniform mediump vec3 eye, direction;
-    uniform mediump vec3 study; // cosine, sine, object type (0 during play)
+    uniform mediump vec3 study; // cosine, sine, object type (0 during play, -1 for the desk tag)
     uniform mediump vec2 traceTime;
     uniform mediump vec4 lockerLight; // inside, captive beam, knock, outside beam
     uniform mediump vec4 stallInk; // left and right prints, failed rhythm, tally
@@ -1057,6 +1057,9 @@ function createSchoolRenderer(canvas) {
       vec3 toSurface=ray*inversesqrt(dist2);
       float angle=dot(toSurface,direction);
       float cone=smoothstep(.88,.972,angle)*(.32+.68*smoothstep(.955,.994,angle));
+      // Spread the hand-held beam over both sides of the 2-A name tag.
+      // This still multiplies by the actual torch state below.
+      if(study.z<-.5)cone=smoothstep(.69,.89,angle)*(.43+.26*smoothstep(.88,1.,angle));
       if(lamp*cone>0. && castCentre.x>0.)
         cone*=castVisibility(eye+vec3(-direction.z*.172,-.218,direction.x*.172));
       // The switches control every powered source. Only exterior skylight
@@ -4162,7 +4165,7 @@ function createSchoolRenderer(canvas) {
       }
       return;
     }
-    gl.uniform3f(uniforms.study,0,0,0);
+    gl.uniform3f(uniforms.study,0,0,camera.tagElapsed!=null?-1:0);
     let changed=!lightsUploaded;
     for(let i=0;i<zones.length;i++){
       const on=game?.lights?.[zones[i].id]===true?1:0;

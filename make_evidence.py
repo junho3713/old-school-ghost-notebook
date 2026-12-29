@@ -4,6 +4,59 @@ Prints are separate atlas patches so the paper can be localized in the browser.
 from math import sin, cos, pi, tau
 
 EVIDENCE = ("rollBook", "rollTape", "rollTag", "nightLog", "dutySlip")
+TAG_PARTS = ("tagSpine", "tagLeaf")
+
+
+def name_tag(t):
+    """Privacy cover for the 2-A bag. Both origins sit on the brass axle."""
+    import bpy
+    if any(k in bpy.data.collections for k in TAG_PARTS):
+        raise ValueError("Existing name tag. Edit tagLeaf and tagSpine in Blender instead.")
+    base = next(o for o in bpy.data.collections["rollTag"].objects if o.type == 'EMPTY')
+    box, tube, profiles = (t[k] for k in ("box", "tube", "profiles"))
+    leather, seam, lining = "Ledger | oxblood", "Ledger | cloth tape", "Ledger | warm ivory"
+    brass, patina = "High brass", "Aged brass"
+    for key in (leather, seam, lining, brass, patina):
+        if key in bpy.data.materials:
+            t["materials"][key] = bpy.data.materials[key]
+
+    def part(key):
+        t["asset"](key, base.location.x-.067)
+        t["root"].location.y = base.location.y-.033
+        t["root"].location.z = base.location.z+.0845
+
+    part("tagSpine")
+    box("Sewn binding", -.0038,-.0035,0, .014,.0046,.072, seam,.0008)
+    tube("Tarnished axle", [(0,0,-.034),(0,0,.034)], .0015, patina,12)
+    for side in (-1,1):
+        z = side*.024
+        tube("Brass knuckle", [(0,0,z-.008),(0,0,z+.008)],.0034,brass,14)
+        profiles("Binding tack", [(-.007,h,z,r,r) for h,r in
+                 ((-.0018,.0023),(-.0008,.0023),(-.0003,.0016))],patina,10)
+
+    part("tagLeaf")
+    # Oxblood edge with rounded corners and a subtly rolled lip. The two
+    # flat centres receive the printed canvas patches in mystery-art.js.
+    rows = []
+    for y, inset in ((-.0025,.0012),(-.002,.0003),(-.001,0),(.001,0),(.002,.0003),(.0025,.0012)):
+        ring = []
+        for i,(x,z) in enumerate(((.131,.031),(.008,.031),(.008,-.031),(.131,-.031))):
+            for k in range(5):
+                a=(i+k/4)*pi/2
+                ring.append((x+(.005-inset)*cos(a),y,z+(.005-inset)*sin(a)))
+        rows.append(ring)
+    t["loft"]("Russet leather cover",rows,leather)
+    tube("Turning sleeve", [(0,0,-.015),(0,0,.015)],.0036,patina,16)
+    box("Sleeve seam",.0045,0,0,.0055,.004,.027,seam,.0006)
+    box("Canvas front",.0695,.00255,0,.121,.0013,.062,lining,.0005)
+    box("Hidden lining",.0695,-.00255,0,.121,.0013,.062,lining,.0005)
+    # A short woven loop with a pressed brass snap at the free edge.
+    tube("Loop of red cord",[(.134,0,-.009),(.145,.001,-.008),(.151,.002,-.004),
+         (.152,.002,0),(.151,.002,.004),(.145,.001,.008),(.134,0,.009)],.0018,leather,8)
+    box("Pull tab",.138,0,0,.012,.0038,.023,seam,.001)
+    for side in (-1,1):
+        profiles("Pressed snap",[(.139,side*h,0,r,r) for h,r in
+                 ((.0016,.0035),(.0026,.0035),(.0034,.0026),(.0037,.0012))],brass,12)
 
 
 def evidence(t):

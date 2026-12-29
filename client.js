@@ -318,6 +318,10 @@
     keys.clear();padPointers.clear();drag=null; panel=name;
     if(name!=='inspect')study=null;
     if(deck){stopTape();deck=null;}
+    if(tagStudy){
+      pending=pending.filter(a=>!a.startsWith('tag:'));
+      tagStudy=null;
+    }
     if(name!=='piano')instrument=null;
     if(wiping && name!=='glass'){
       pending=pending.filter(a=>!a.startsWith('wipe:'));
@@ -535,7 +539,7 @@
       if(wasTrapped!==own().trapped){setPanel('');toast(own().trapped?captureHint():releaseHint());}
       else if(wiping)refreshGlass(packet.action);
       else if(result.examined && !panel)inspect(result);
-      else if(deck && teleported)closePanel(false);
+      else if((deck||tagStudy) && teleported)closePanel(false);
       else if(deck && packet.action.startsWith('tape:'))refreshTape(result.notice);
       else if(result.notice && !(study?.fitting && packet.action.startsWith('fit:')))toast(result.notice);
       else if(game.lastEvent!==previous.lastEvent && game.log[0])toast(game.log[0]);
@@ -543,6 +547,7 @@
       if(panel==='piano' && (game.music.sealed || !game.music.startedAt))closePanel(false);
       if(panel==='piano')pianoStatus();
       if(deck)refreshTape();
+      if(tagStudy)refreshTag();
       if(panel==='inspect' && study?.fitting){
         if(teleported && !game.science.installed)closePanel(false);
         else updateFit(packet.action.startsWith('fit:')?result:null);
@@ -587,6 +592,7 @@
     else if(wiping)refreshGlass(action);
     else if(study?.fitting && action.startsWith('fit:'))updateFit(result);
     else if(deck && action.startsWith('tape:'))refreshTape(result.notice);
+    else if(tagStudy && action.startsWith('tag:'))refreshTag();
     else if(result.examined && !panel)inspect(result);
     else if(result?.notice)toast(result.notice);
     if(game.phase==='won'||game.phase==='lost')ending();hud(true);
@@ -670,7 +676,7 @@
     wipeAt(.16+q*.68,.5+.055*Math.sin(7*q));
     if(q===1||game.mystery.mirrorNote)endStroke();
   }
-  let inspected='',tapeHiss,study=null,deck=null;
+  let inspected='',tapeHiss,study=null,deck=null,tagStudy=null;
   function resetStudy(){
     const sheet=inspected.startsWith('seal')||inspected==='loanCard';
     study={sheet,flip:false,compare:0,turn:inspected==='chestPin'?.83:sheet?.04:inspected==='heart'?0:-.19,
@@ -858,6 +864,70 @@
       Object.assign(b.style,{left:l+'px',top:t+'px',width:r-l+'px',height:d-t+'px'});
     });
   }
+  function inspectTag(result){
+    modal('inspect','실내화 주머니','<div class="evidenceLine">2-A　/　분실물 13번</div>'+
+      '<p id="tagCaption" aria-live="polite">'+escapeHtml(result.notice)+'</p>'+
+      '<button id="tagTurn" data-do="turnTag"></button>'+
+      '<button class="tagHit" aria-hidden="true" tabindex="-1" data-do="turnTag"></button>'+
+      '<p id="tagHint" class="evidenceBack"></p><div class="row"><button data-do="close">내려놓기</button>'+
+      '<button id="tagNotes" data-do="openNotes">수첩 보기</button></div>','evidence tagStudy');
+    tagStudy={started:-Infinity,open:null,caption:result.notice};
+    refreshTag();
+  }
+  function refreshTag(){
+    const r=game.mystery.roll,open=Boolean(r.tag?.open);
+    if(tagStudy.open!==open){
+      // In solo the inspection freezes simulation time. In co-op use the age
+      // of the shared event once, without restarting on every snapshot.
+      let age=tagStudy.open===null?Infinity:0;
+      if(session && r.letters[1] && r.tag?.at!=null)age=Math.max(0,game.tickAt-r.tag.at);
+      tagStudy.started=performance.now()-age;
+      if(!open && tagStudy.open!==null)tagStudy.caption='명찰을 덮었다. 붉은 끈에서 물이 한 방울 떨어진다.';
+      tagStudy.open=open;tagStudy.drawn=null;
+    }
+    tagStudy.lit=Boolean(own().lamp||game.lights.class2a);
+    tagStudy.glyph=open && tagStudy.lit?(session?r.tag.glyph:r.letters[1]):'';
+    $('tagNotes').hidden=game.book!==seat;
+    tagCamera();
+  }
+  function turnTag(){
+    if(!tagStudy || !tagStudy.lit || performance.now()-tagStudy.started<WORLD.nameTag.duration ||
+       retryPacket?.action?.startsWith('tag:') || pending.some(a=>a.startsWith('tag:')))return;
+    command(tagStudy.open?'tag:close':'tag:open');
+  }
+  function tagCamera(){
+    const spot=WORLD.spots.rollTag,t=WORLD.nameTag,{yaw,hinge:[u,h,v]}=t;
+    const ms=performance.now()-tagStudy.started,{open,glyph,lit}=tagStudy;
+    const small=innerWidth<=680,cropX=small?1:.61,cropY=small?.54:1;
+    const width=innerWidth*cropX,height=innerHeight*cropY;
+    const tilt=1.35,d=Math.max(.243,.282*height/width),reach=d*Math.cos(tilt);
+    const a=Math.cos(yaw),b=Math.sin(yaw),busy=ms<t.duration;
+    const watching=open && glyph && t.watching(ms);
+    const state=[busy,lit,open,glyph,width,height,watching,game.mystery.roll.letters.join('')].join('/');
+    if(tagStudy.drawn!==state){
+      tagStudy.drawn=state;
+      const button=$('tagTurn');
+      button.disabled=busy||!lit;
+      setText(button,busy?'명찰이 돌아간다…':open?'명찰 덮기':'붉은 끈 당기기');
+      setText($('tagCaption'),!lit?'불이 꺼졌다. 손전등을 켜거나 동료에게 불을 부탁하자.':
+        busy?'젖은 천이 손끝에 달라붙는다.':!open?tagStudy.caption:watching?'…방금 그림 속 아이가 이쪽을 봤다.':
+        glyph?'양옆은 칼로 긁혔다. 가운데 「'+glyph+'」만 붉게 번져 있다.':'젖은 글자가 잘 보이지 않는다. 주머니를 가까이서 비춰 보자.');
+      setText($('tagHint'),!lit?'주머니를 내려놓고 F를 누르면 손전등을 켤 수 있다.':
+        busy?'…':open && glyph?MYSTERY.rollLead(game.mystery.roll):
+        '명찰을 누르거나 스페이스바로 뒤집을 수 있다.');
+      // Project the free edge on the same camera used to draw the leaf.
+      const angle=t.angle(open,ms),x=.077*Math.cos(angle),y=.077*Math.sin(angle);
+      const scale=.74*height/(d-y*Math.sin(tilt));
+      dlg.querySelectorAll('.tagHit').forEach(hit=>{
+        hit.disabled=button.disabled;
+        Object.assign(hit.style,{left:width/2+(x-.079)*scale+'px',
+          top:height/2-(.039+y*Math.cos(tilt))*scale+'px',width:.158*scale+'px',height:.078*scale+'px'});
+      });
+    }
+    return {floor:spot.floor,x:spot.targetX+u*a+(v+reach)*b,z:spot.targetZ+(v+reach)*a-u*b,
+      eyeHeight:.832+h+d*Math.sin(tilt),yaw:yaw+Math.PI,pitch:-tilt,lamp:camera.lamp,
+      cropX,cropY,tagElapsed:ms};
+  }
   function inspect(result){
     if(result.examined==='loanCard'){showStudy(MYSTERY.loanCard(game));return;}
     if(result.examined==='rollShoes'){showStudy(MYSTERY.shoeRecord(game));return;}
@@ -865,19 +935,20 @@
     inspected=result.examined;
     clearTimeout(toastTimer);$('toast').textContent='';
     if(inspected==='rollTape'){recorder(result);return;}
+    if(inspected==='rollTag'){inspectTag(result);return;}
     const [line,title,note]={
       deskMemo:['1-A　/　김서윤','접힌 당번 쪽지','번호를 본 뒤에는 손전등도 꺼. 황동 고리 안의 칼금만큼 한 박자씩 세 번. 문에 손자국이 둘 생겨도 열쇠가 떨어질 때까지 꼼짝 마.'],
       broadcastLog:['숙직실　/　교구 대출','숙직 일지','황동 핀은 복도 쪽 실험대 끝에 두었다. 해골 표본에서 먼 쪽이다. 이젤 수리에 쓴 일자드라이버는 창가 작업대에.'],
-      rollBook:['1-B　/　결석 13번','출석부의 빈칸'],
-      rollTag:['2-A　/　분실물','헤진 실내화 주머니']
+      rollBook:['1-B　/　결석 13번','출석부의 빈칸']
     }[inspected];
-    const part=['rollBook','rollTag','rollTape'].indexOf(inspected);
+    const part=inspected==='rollBook'?0:-1;
     const slip=part<0?'':'<div class="registerSlip"><span>13번</span>'+game.mystery.roll.letters.map((v,i)=>
       '<b'+(i===part?' class="fresh"':'')+'>'+escapeHtml(v==='■'?'·':v||'　')+'</b>').join('')+'</div>';
     modal('inspect',title,'<div class="evidenceLine">'+line+'</div>'+slip+'<p>'+escapeHtml(result.notice)+'</p><p class="evidenceBack">'+escapeHtml(note||MYSTERY.rollLead(game.mystery.roll))+'</p>'+
       '<div class="row"><button data-do="close">내려놓기</button>'+(game.book===seat?'<button data-do="openNotes">수첩 보기</button>':'')+'</div>','evidence');
   }
   function closeUp(){
+    if(tagStudy)return tagCamera();
     const spot=WORLD.spots[inspected],small=innerWidth<=680;
     const cropX=small?1:.61,cropY=small?(deck&&innerHeight<=700?.44:.54):1;
     if(study){
@@ -905,8 +976,8 @@
         eyeHeight:spot.targetY+d*Math.sin(tilt)+impulse,yaw:angle+Math.PI,pitch:-tilt,lamp:camera.lamp,
         cropX,cropY,deckRange:d,tapeElapsed:ms};
     }
-    const angle=inspected==='rollTag'?.26:-.12;
-    const d=Math.max(inspected==='rollTag'?.41:.335,.365*innerHeight*cropY/(innerWidth*cropX));
+    const angle=-.12;
+    const d=Math.max(.335,.365*innerHeight*cropY/(innerWidth*cropX));
     const tilt=inspected==='deskMemo'||inspected==='broadcastLog'?1.31:1.075;
     const reach=d*Math.cos(tilt);
     return {floor:spot.floor,x:spot.targetX+reach*Math.sin(angle),z:spot.targetZ+reach*Math.cos(angle),
@@ -1189,6 +1260,7 @@
     if(b.dataset.floor){mapFloor=Number(b.dataset.floor);selectedRoom=WORLD.floors[mapFloor].rooms[0].id;openMap(false);return;}
     if(b.dataset.room){selectedRoom=b.dataset.room;openMap(false);return;}
     switch(b.dataset.do){
+      case 'turnTag':turnTag();break;
       case 'pinLeft':rotatePin(-1);break;
       case 'pinRight':rotatePin(1);break;
       case 'lockPin':lockPin();break;
@@ -1315,6 +1387,9 @@
     if(panel==='piano' && e.code==='KeyN' && !e.repeat && !$('fold').hidden){$('consult').click();return;}
     if(!game||game.phase!=='active')return;
     if(panel){
+      if(tagStudy && e.code==='Space'){
+        e.preventDefault();if(!e.repeat)turnTag();return;
+      }
       if(deck && ['ArrowLeft','Space','ArrowRight'].includes(e.code)){
         e.preventDefault();
         if(!e.repeat)operateDeck(({ArrowLeft:'back',Space:'play',ArrowRight:'next'})[e.code]);

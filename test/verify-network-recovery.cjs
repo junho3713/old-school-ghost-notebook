@@ -76,6 +76,27 @@ test('recorder retries recover only the last caption without double seeking or p
   assert.equal((await api('sync',play)).notice,'');
   await api('leave',operator);
 });
+test('a retried tag flip shares the cover but keeps the lining local to the reader at the desk',async()=>{
+  const [owner,guest]=await join();
+  await walk(owner,'p1','book');await api('sync',{...owner,action:'use'});
+  await walk(guest,'p2','rollTag');
+  const examined=await api('sync',{...guest,seq:1,action:'use'});
+  assert.equal(examined.examined,'rollTag');
+  assert.equal(examined.state.mystery.roll.letters[1],'');
+  const command={...guest,seq:2,action:'tag:open'};
+  const opened=await api('sync',command),r=opened.state.mystery.roll;
+  assert(r.tag.open && r.tag.glyph);assert.equal(r.letters[1],'■');
+  const notebook=(await api('sync',owner)).state.mystery.roll;
+  assert.equal(notebook.letters[1],r.tag.glyph);assert(!notebook.tag.glyph);
+  assert.equal(notebook.tag.at,r.tag.at);
+  const retry=await api('sync',command);
+  assert.equal(retry.state.lastEvent,opened.state.lastEvent);
+  assert.deepEqual(retry.state.mystery.roll.tag,r.tag);
+  const closed=await api('sync',{...guest,seq:3,action:'tag:close'});
+  assert(!closed.state.mystery.roll.tag.open);
+  assert.deepEqual((await api('sync',command)).state.mystery.roll.tag,closed.state.mystery.roll.tag);
+  await api('leave',guest);
+});
 test('a reconnect learns its own last accepted sequence and a retried correction stays authoritative',async()=>{
   const [a,b]=await join();
   const request={...a,seq:2007,pose:{...world.spawn,floor:2}};

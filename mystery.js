@@ -22,12 +22,13 @@
     return sealLeft?'오른쪽 절반이 비어 있다. 「마지막 교내 방송」 원고의 나머지는 어디 있을까?':
       '왼쪽 절반이 비어 있다. 종이에 「2-B」라고 적혀 있다.';
   }
-  const roster=['한유진','임수아','문지우','강서연','이현주','백채원'];
   const records={class1b:'rollBook',class1c:'rollTape',class2a:'rollTag'};
   const fragments=['rollBook','rollTag','rollTape'];
   const freshTape=()=>({track:16,motion:'',at:null});
   function newRoll(){
-    return {pupil:roster[Math.floor(Math.random()*roster.length)],letters:['','',''],seen:false,released:false,retryAt:0,tape:freshTape()};
+    const {roster}=w().nameTag;
+    return {pupil:roster[Math.floor(Math.random()*roster.length)],letters:['','',''],seen:false,released:false,retryAt:0,
+      tape:freshTape(),tag:{open:false,at:null}};
   }
   function rollReady(s,p){
     const r=s.mystery.roll;
@@ -36,6 +37,14 @@
   }
   function register(s,p,key,now){
     const r=s.mystery.roll;
+    if(key==='rollTag'){
+      if(!s.mystery.bookFound)return '붉은 끈에 매달린 종잇조각. 현관 벤치에서 본 수첩의 표지와 같은 무늬다.';
+      if(!p.lamp && !s.lights.class2a)return '천이 젖어 검게 붙었다. 주머니를 비춰 보자.';
+      if(!canTurnTag(s,p))return '';
+      // The first touch only frees the wet cover. Older saves have no tag.
+      if(r.tag?.at==null)r.tag={open:false,at:now};
+      return r.tag.open?'명찰이 펼쳐져 있다. 안감에 그림이 있다.':'주머니 안에서 아직 물이 샌다. 오른쪽 붉은 끈을 들추면 명찰이 펼쳐질 것 같다.';
+    }
     if(key==='rollTape'){
       if(!s.mystery.bookFound)return '녹음기에 붙은 종이와 현관 벤치의 수첩은 찢긴 자국이 같다.';
       if(!p.lamp && !s.lights.class1c)return '어둠 속에서 녹음기의 숫자와 단추가 구별되지 않는다.';
@@ -55,11 +64,20 @@
       return '내 불빛이 아이의 얼굴을 지운다. 손전등을 꺼 보자.';
     }
     if(!p.lamp && !s.lights[w().spots[key].room])return '너무 어두워 글자를 알아볼 수 없다.';
-    const i=fragments.indexOf(key);
-    r.letters[i]=r.pupil[i];
-    const letter='「'+r.letters[i]+'」';
-    return key==='rollBook'?'13번의 성은 '+letter+'. 두 글자를 긁어 낸 자리에 1-C 방송반 도장이 찍혀 있다. 「출석 녹음은 번호 한 칸에 한 명.」':
-      '명찰에는 가운데 글자 '+letter+'만 남았다. 뒷면에 거울을 등진 아이가 그려져 있다.';
+    r.letters[0]=r.pupil[0];
+    return '13번의 성은 「'+r.letters[0]+'」. 두 글자를 긁어 낸 자리에 1-C 방송반 도장이 찍혀 있다. 「출석 녹음은 번호 한 칸에 한 명.」';
+  }
+  function canTurnTag(s,p){
+    return s.mystery.bookFound && !s.practice && canRead(s,p,'rollTag') && (p.lamp || s.lights.class2a);
+  }
+  function turnTag(s,p,action,now){
+    const r=s.mystery.roll;
+    if((action!=='tag:open' && action!=='tag:close') || r.tag?.at==null || !canTurnTag(s,p))return '';
+    const open=action==='tag:open';
+    if(r.tag.open===open)return '';
+    r.tag={open,at:now};
+    if(open)r.letters[1]=r.pupil[1];
+    return '';
   }
   const voices={
     10:'「10번. 네.」 빈 교실에서 같은 대답이 한 박자 늦게 들린다.',
@@ -98,13 +116,13 @@
     const [first,middle,last]=r.letters;
     if(!first)return '13번의 성은 1-B 출석부에 남아 있다. 바깥 창에서 가운데 책상을 찾아봐.';
     if(!last)return '1-C 교실 맨 앞줄, 복도 쪽 책상에 녹음기를 뒀다. 번호 한 칸에 한 명. 13번을 다시 들어 봐.';
-    if(!middle)return '분실물 인계표에 적힌 곳은 2-A. 칠판을 보고 앉으면 맨 앞줄, 바깥 창에서 두 번째 자리다.';
-    return r.released?'13번은 출석했다.':'피아노가 멎은 뒤, 수첩을 들고 2층 음악실 앞 복도 서쪽 끝 전신거울에 불빛을 끄고 서자. 명찰의 화살표는 오른쪽에서 왼쪽을 향한다.';
+    if(!middle)return '2-A 맨 앞줄, 바깥 창에서 두 번째 자리. 실내화 주머니의 붉은 끈을 들춰 봐.';
+    return r.released?'13번은 출석했다.':'피아노가 멎으면 수첩을 들고 2층 음악실 앞 복도 서쪽 끝 전신거울로 가자. 손전등을 끄고 명찰의 화살표를 따라 이름을 읽어 봐.';
   }
   function rollNotes(s){
     const r=s.mystery.roll;
     if(s.practice||!r)return '';
-    if(!r.seen && !r.trace && !r.shoes && r.tape?.at==null && !r.letters.some(Boolean) && !s.mystery.clockRead && !s.mystery.deskRead && !s.music.sealed)return '';
+    if(!r.seen && !r.trace && !r.shoes && r.tag?.at==null && r.tape?.at==null && !r.letters.some(Boolean) && !s.mystery.clockRead && !s.mystery.deskRead && !s.music.sealed)return '';
     const [a,b,c]=r.letters;
     if(r.released)return '마지막 출석 · 13번 '+r.letters.join('')+'　출석\n종이 멎고 한참 뒤에야, 작은 대답이 들렸다.';
     const lines=['여백에 번진 글씨 · 13번　'+r.letters.map(v=>v||'□').join(' ')];
@@ -114,7 +132,8 @@
     if(a)lines.push('1-B 출석부　두 글자가 긁혀 나가고 성만 남았다.');
     if(!a && !c && r.tape?.at!=null)lines.push('1-C 녹음기　번호 한 칸에 한 명. 13번 아래에만 붉은 줄이 두 개다.');
     if(c)lines.push('1-C 방송반 테이프　13번을 부르는 목소리, 끝 글자 하나. 책상을 두 번 두드리자 녹음기 뒤에 「2-A」가 새겨졌다.');
-    if(b)lines.push('2-A 실내화 주머니　가운데 글자 뒤에 거울 그림이 있다.');
+    if(b)lines.push('2-A 실내화 주머니　가운데 글자만 남았다. 거울 속 아이가 이름의 끝 칸부터 왼쪽으로 화살표를 그렸다.');
+    else if(r.tag?.at!=null && (!a||!c))lines.push('2-A 실내화 주머니　명찰 오른쪽에 젖은 붉은 끈이 달려 있다. 들춰 보자.');
     lines.push('「'+rollLead(r)+'」');
     return lines.join('\n');
   }
@@ -191,7 +210,7 @@
   function label(s,key,p){
     const m=s.mystery;
     if(finds[key])return finds[key].name+' 줍기';
-    if(fragments.includes(key))return ({rollBook:'13번 출석부 펼치기',rollTape:'방송반 녹음기 살펴보기',rollTag:'주머니의 명찰 뒤집기'})[key];
+    if(fragments.includes(key))return ({rollBook:'13번 출석부 펼치기',rollTape:'방송반 녹음기 살펴보기',rollTag:'실내화 주머니 살펴보기'})[key];
     if(key==='rollMirror')return rollReady(s,p)?'13번의 이름 부르기':'전신거울 살피기';
     if(key==='wetTrace')return '마지막 발자국 살펴보기';
     if(key==='rollShoes')return '젖은 실내화 살펴보기';
@@ -414,10 +433,12 @@
     const complete=m.chalkNotes.length===2 && Boolean(m.mirrorNote);
     const {pupil,letters,...rest}=m.roll;
     const revealed=s.book===id?letters:letters.map(v=>v?'■':'');
+    // A nearby reader can see the physical lining, even without the book.
+    if(rest.tag?.open && canTurnTag(s,p))rest.tag={...rest.tag,glyph:letters[1]};
     return {...s,mystery:{...m,roll:{...rest,letters:revealed},visibleChalk,visibleMirror},
       music:{...s.music,pattern:complete && s.book===id?s.music.pattern:[]}};
   }
   root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,
-    newRoll,rollNotes,rollLead,rollReady,callName,operateTape,cabinetDelay,cabinetMoving,loanCard};
+    newRoll,rollNotes,rollLead,rollReady,callName,operateTape,turnTag,cabinetDelay,cabinetMoving,loanCard};
   if(typeof module!=='undefined' && module.exports)module.exports=root.MYSTERY;
 })(globalThis);

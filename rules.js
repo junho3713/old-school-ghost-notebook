@@ -724,9 +724,11 @@
       return '황동 핀이 맞물렸다. 어깨에 걸린 흰 실밥이 떨린다.';
     }
     const tapeAction=key==='rollTape' && action.startsWith('tape:');
-    if(action!=='use' && !tapeAction) return '';
+    const tagAction=key==='rollTag' && action.startsWith('tag:');
+    if(action!=='use' && !tapeAction && !tagAction) return '';
     const clue=mystery(),wasKnown=clue.recorded(s,key);
-    const discovery=tapeAction?clue.operateTape(s,p,action.slice(5),now):clue.use(s,p,key,now);
+    const discovery=tapeAction?clue.operateTape(s,p,action.slice(5),now):
+      tagAction?clue.turnTag(s,p,action,now):clue.use(s,p,key,now);
     if(discovery!==undefined){
       if(s.mode==='coop' && !wasKnown && clue.recorded(s,key))addLog(s,'수첩에 새 글씨가 번졌다.');
       return discovery;
@@ -865,8 +867,8 @@
     const notice=interact(s,id,key,action,now);
     if(action==='use' && readingCard)return {notice,examined:'loanCard',teleport:false};
     if(action==='use' && ['deskMemo','broadcastLog','rollBook','rollTag','rollTape','rollShoes'].includes(key)
-      && (p.lamp||s.lights[room(p)]) && (key==='rollTape' ?
-        s.mystery.bookFound && s.mystery.roll.tape?.at!=null : mystery().recorded(s,key))){
+      && (p.lamp||s.lights[room(p)]) && (key==='rollTape' || key==='rollTag' ?
+        s.mystery.bookFound && s.mystery.roll[key==='rollTape'?'tape':'tag']?.at!=null : mystery().recorded(s,key))){
       return {notice,examined:key,teleport:false};
     }
     return {notice,teleport:p.warp!==warp};

@@ -51,6 +51,8 @@ test('13번 spans both nights, allows a normal exit, and only answers at the dar
   act(s,p.id);
   assert.equal(s.day,2);
   assert.equal(use(s,p.id,'rollTag').examined,'rollTag');
+  assert.equal(r.letters[1],'');
+  act(s,p.id,'tag:open');
   assert.equal(s.mystery.roll.letters.join(''),r.pupil);
   assert.match(R.notes(s,p.id),/거울/);
   go(s,p.id,'rollMirror');p.lamp=false;
@@ -80,6 +82,7 @@ test('13번 spans both nights, allows a normal exit, and only answers at the dar
   assert.notEqual(R.context(s,p.id).kind,'roll');
   use(s,p.id,'exit');assert.equal(s.phase,'won');
   act(s,p.id,'restart');assert.deepEqual(s.mystery.roll.letters,['','','']);
+  assert(!s.mystery.roll.tag?.open && s.mystery.roll.tag?.at==null);
   assert(!s.mystery.roll.released);
 });
 
@@ -94,11 +97,13 @@ test('a missing piece leads to an actual desk in every discovery order',()=>{
       p.lamp=true;
       assert.equal(act(s,p.id).examined,key);
       if(key==='rollTape')hearThirteen(s,p.id);
+      if(key==='rollTag')act(s,p.id,'tag:open');
     }
     const last=ids.find(k=>k!==start && k!==middle);
     assert(M.rollLead(r).includes({rollTape:'1-C',rollTag:'2-A',rollBook:'1-B'}[last]));
     aim(s,p.id,last);act(s,p.id);
     if(last==='rollTape')hearThirteen(s,p.id);
+    if(last==='rollTag')act(s,p.id,'tag:open');
     assert.match(M.rollLead(r),/전신거울/);
   }
 });
@@ -109,7 +114,8 @@ test('out-of-order evidence requires the notebook and light, and only the holder
   aim(s,'p2','rollTag');act(s,'p2');assert(!roll.letters.some(Boolean));
   aim(s,'p1','book');act(s,'p1');
   partner.lamp=false;act(s,'p2');assert(!roll.letters.some(Boolean));
-  s.lights.class2a=true;act(s,'p2');
+  s.lights.class2a=true;assert.equal(act(s,'p2').examined,'rollTag');
+  assert(!roll.letters.some(Boolean));act(s,'p2','tag:open');
   assert.deepEqual(roll.letters,['',roll.pupil[1],'']);
   for(const id of ['p1','p2'])assert(!('pupil' in M.view(s,id).mystery.roll));
   assert.deepEqual(M.view(s,'p1').mystery.roll.letters,roll.letters);

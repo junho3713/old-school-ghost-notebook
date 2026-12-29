@@ -485,9 +485,20 @@ const WORLD = (() => {
     2:[[[2.04,6.0],[2.04,9.1],[15.58,9.1],[15.58,6.18]],
       [[19.65,9.1],[19.65,6.0],[26.32,6.0],[26.32,9.1],[30.48,9.1],[30.48,6.0]]]
   };
+  // Local coordinates on the 2-A desk. The leather leaf and the pointer
+  // target both turn about the Blender hinge, not the centre of the sack.
+  const nameTag={
+    roster:['한유진','임수아','문지우','강서연','이현주','백채원'],
+    hinge:[-.067,.0845,.033],yaw:-.24,duration:620,
+    watching(age){return age>=1510 && age<2770;},
+    angle(open,age){
+      const t=Math.min(1,Math.max(0,age/this.duration)),ease=t*t*(3-2*t);
+      return 3.02*(open?ease:1-ease);
+    }
+  };
   const spawn={floor:1,x:6.08,z:14.1,yaw:-2.43,pitch:-.17,lamp:true};
   const title={floor:2,x:4.36,z:8.78,yaw:1.46,pitch:.015,lamp:true};
-  return {width,depth,floorHeight,stairs,routes,floors,spots,lightSwitches,spawn,title,washroom,washEntry,stallPose,stallSweep,propBounds,blocksLamp,basinVolume,canStand,move,roomAt,stairAt,relativeHeight,lockup,keybed,keyView};
+  return {width,depth,floorHeight,stairs,routes,floors,spots,lightSwitches,spawn,title,washroom,washEntry,stallPose,stallSweep,propBounds,blocksLamp,basinVolume,canStand,move,roomAt,stairAt,relativeHeight,lockup,keybed,keyView,nameTag};
 })();
 if(typeof globalThis!=='undefined') globalThis.WORLD=WORLD;
 if(typeof module!=='undefined' && module.exports) module.exports=WORLD;

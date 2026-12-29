@@ -85,6 +85,20 @@ body:has(#overlay:not([hidden]) .evidence) :is(header,#hud,.vignette){visibility
 .deckShortcuts{font:500 clamp(.7rem,1.06vw,.87rem)/1.5 var(--sans);color:#66563d;text-align:center;margin-top:.7rem;word-break:keep-all}
 .deck .deckHit{position:fixed;padding:0;border:0;background:transparent;outline:none}
 .deck .deckHit:is(:hover,:active){box-shadow:0 0 0 1px #e8e5bd96,inset 0 0 11px #d6deb031}
+.tagStudy .tagHit{position:fixed;padding:0;border:none;background:transparent;outline:none}
+.tagStudy .tagHit:enabled:hover{box-shadow:0 0 0 1px #edd8ae8c,inset 0 0 10px #f8db9c24}
+#tagTurn{font:600 .98rem var(--serif);color:#6a2e21;background:#9b362610;border:1px solid #864633a3;padding:.58rem 1.1rem}
+#tagTurn:enabled:hover{background:#843a29;color:#f3e7cb}
+#tagCaption{min-height:3.7em}
+#tagHint{min-height:5.55em}
+@media(max-width:680px),(max-height:570px){
+  #dialog.tagStudy{padding:.8rem 1.1rem}
+  .tagStudy .dialogBody p{font-size:.96rem;line-height:1.55;margin:.58rem 0}
+  #tagCaption{min-height:3.1em}
+  #tagHint{min-height:4.65em}
+  .tagStudy .dialogHead{padding-bottom:.4rem;margin-bottom:.45rem}
+  .tagStudy .row{margin-top:.6rem}
+}
 .deck #deckCaption{min-height:5.6em;font-size:clamp(1rem,1.58vw,1.19rem);line-height:1.7;margin:1rem 0 .5rem}
 .deck.deskKnock #deckTrack{background:#652f23;box-shadow:0 0 14px #a84a3885}
 .deck.deskKnock #deckCaption{color:#7b3025}

@@ -214,6 +214,31 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
     if(roll.letters[2] && pose.cuts)place(cuts[pose.cuts-1],-.013,.001,-.153,.07);
   }
   const shoeBounds={x1:shoeSpot.targetX-.16,x2:shoeSpot.targetX+.16,z1:16.26,z2:16.64,y1:.65,y2:.77};
+  const tag=world.nameTag;
+  const leaf=build(m=>{
+    m.asset('tagLeaf');
+    m.top('schoolTag',.0695,.0036,0,.119,.06,'#fff7e1',.06);
+    // Turning about Z reverses local X, so print the verso right-to-left.
+    m.print('tagMirror',[[.129,-.0036,-.030],[.010,-.0036,-.030],[.010,-.0036,.030],[.129,-.0036,.030]],
+      [0,-1,0],'#fff9e9',.13);
+  });
+  const names=new Map(tag.roster.map(name=>[name[1],build(m=>{
+    m.top('tag-'+name[1],0,.0801,.033,.049,.055,'#fff5dd',.1);
+  })]));
+  const lookingBack=build(m=>m.print('tagFace',[
+    [.108,-.0041,-.011],[.0975,-.0041,-.011],[.0975,-.0041,.0005],[.108,-.0041,.0005]
+  ],[0,-1,0],'#fff7e4',.29));
+  function drawTag(item,game,camera,now,bind,rise){
+    const r=game.mystery.roll,t=r.tag;
+    const elapsed=camera.tagElapsed??(game.mode==='coop' && r.letters[1] && t?.at!=null?now-t.at:Infinity);
+    const {x,z,yaw}=item,[u,h,v]=tag.hinge,c=Math.cos(yaw),s=Math.sin(yaw);
+    const glyph=game.mode==='solo'?r.letters[1]:t?.glyph;
+    if(glyph && names.has(glyph))bind(names.get(glyph),x,rise+.832,z,yaw);
+    const angle=tag.angle(t?.open,elapsed);
+    bind(leaf,x+u*c+v*s,rise+.832+h,z+v*c-u*s,yaw,angle);
+    if(t?.open && glyph && tag.watching(elapsed))
+      bind(lookingBack,x+u*c+v*s,rise+.832+h,z+v*c-u*s,yaw,angle);
+  }
   // Printed details on the evaluated label pads of the three Blender models.
   const belongings=[
     ['rollBook',-.13,build(m=>{
@@ -223,13 +248,14 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
       m.asset('rollTape');m.top('tapePlate',-.084,.0653,.060,.08,.017,'#f7e5c2',.06);
       m.top('tapeClass',.057,.0741,-.046,.079,.014,'#ede6d2',.04);
     })],
-    ['rollTag',-.24,build(m=>{
-      m.asset('rollTag');m.top('schoolTag',0,.080,.033,.12,.065,'#f2e4c7',.04);
+    ['rollTag',tag.yaw,build(m=>{
+      m.asset('rollTag');m.asset('tagSpine',[1,1,1],tag.hinge);
+      for(const x of [-.041,.041])m.top('tagErased',x,.0801,.033,.033,.055,'#f9efda',.05);
     })]
   ];
   const documentModels=[['deskMemo',-.17,memo],['broadcastLog',.19,log],...belongings].map(([id,yaw,model])=>{
     const {floor,targetX:x,targetZ:z}=S[id];
-    return {id,floor,x,z,yaw,model,bounds:{x1:x-.29,x2:x+.29,z1:z-.29,z2:z+.29,y1:.81,y2:.94}};
+    return {id,floor,x,z,yaw,model,bounds:{x1:x-.29,x2:x+.29,z1:z-.29,z2:z+.29,y1:.81,y2:id==='rollTag'?1.08:.94}};
   });
   // Expand the key bounds along its slide path so it cannot vanish mid-answer.
   function findBounds({targetX:x,targetZ:z},y,slide=0){
@@ -246,6 +272,7 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
       if(Math.abs(camera.x-item.x)<12 && (!inView||inView(item.bounds,rise))){
         bind(item.model,item.x,rise+.832,item.z,item.yaw);
         if(item.id==='rollTape')drawRecorder(item,game,camera,now,bind);
+        if(item.id==='rollTag')drawTag(item,game,camera,now,bind,rise);
       }
     }
     for(const find of finds){
@@ -918,7 +945,8 @@ function makeSchoolPrints(c,cast){
     frame(8,8,288,216,'#664d3a',3);text('출   석   부',152,80,35,ink);
     line(40,120,264,120,ink,2);text('제 1 학년   A 반',152,163,22,ink);
   });
-  tile('exercise',1664,1488,384,272,'#b5b396',()=>{
+  tile('exercise',1664,1488,384,148,'#b5b396',()=>{
+    c.scale(1,148/272);
     for(let i=0;i<18;i++)line(0,i*16,384,i*16,'#44564e55',2);
     rect(33,0,6,272,'#763934');rect(121,31,196,88,'#e6dabb');frame(125,35,188,80,ink,2);
     text('연 습 장',218,67,25,ink);text('이름   __________',218,96,13,ink);
@@ -948,6 +976,9 @@ function makeSchoolPrints(c,cast){
   tile('schoolTag',1525,1720,139,96,'#e6d6b5',()=>{
     frame(4,5,131,86,'#36585d',2);text('분 실 물',69,30,21,'#294c50');
     line(9,50,130,50,ink,1);text('2-A　13번',69,69,19,ink);
+    for(let x=9;x<128;x+=8)for(const y of [10,86])line(x,y,x+4,y,'#916948',1);
+    for(let y=12;y<84;y+=3)line(6,y,134,y,'#6c472513',1);
+    for(const [x,y,r] of [[124,75,8],[121,72,5],[19,15,13],[25,29,5],[124,16,5]])circle(x,y,r,'#8751342c');
   });
   tile('tapePlate',1664,1760,118,56,'#393d37',()=>{
     frame(4,4,110,48,cream,2);text('1-C 방송반',59,28,25,cream,96);
@@ -975,6 +1006,49 @@ function makeSchoolPrints(c,cast){
     }
     for(let k=0;k<160;k++)c.clearRect(rand()*168,rand()*64,rand()*2.3,.85);
   });
+  // Reuse the lower part of the exercise-book patch. Six dye stamps and
+  // one crossed-out cell share two rows of the existing 2048 sheet.
+  tile('tagMirror',1664,1636,216,124,'#d1bc94',()=>{
+    const red='#8c291c',black='#362e27';
+    frame(5,6,206,112,'#987455',2);
+    for(let i=0;i<2;i++){
+      const d=4*i;
+      frame(14+d,13+d,67-2*d,97-2*d,black,2);
+    }
+    rect(20,19,55,85,'#938c75');
+    line(24,60,55,24,'#e6dcb0',3);line(55,51,70,33,'#e6dcb0',1.7);
+    // A child whose reflection faces away. Ink runs below her hair.
+    circle(49,50,13,black);rect(36,49,26,22,black);
+    for(let j=0;j<13;j++)line(37+j*2,65,36+j*2,72+(j*7)%9,black,2);
+    for(const x of [36,62]){
+      line(x,69,x+(x<50?-6:6),93,black,5);
+      line(x,91,x,103,black,4);
+    }
+    rect(38,77,22,17,black);line(39,82,59,81,'#d0bf98',2);
+    text('끝 부 터',144,30,21,red,96);
+    for(const x of [108,145,182])frame(x-13,50,26,27,black,2);
+    circle(182,63,6,red);
+    line(194,91,99,96,red,4);line(99,96,114,85,red,4);line(99,96,116,103,red,4);
+    line(114,98,190,94,red,1);
+  });
+  // The eighth cell slips over the silhouette for a moment after opening.
+  tile('tagFace',2006,1698,42,62,'#362e27',()=>{
+    circle(21,24,16,'#d3c096');circle(21,33,13,'#d3c096');
+    for(const x of [14,28]){
+      circle(x,24,5.8,'#30221a');circle(x,24,1.3,'#eee2b6');
+      line(x,27,x+1,35,'#663220',1.6);
+    }
+    line(20,39,24,38,'#451812',2);
+    for(const x of [6,9,16,32,37])line(x,3,x-3,15+(x%4)*8,'#362e27',2);
+  });
+  for(const [i,name] of [...WORLD.nameTag.roster,''].entries()){
+    tile(name?'tag-'+name[1]:'tagErased',1880+i%4*42,1636+Math.floor(i/4)*62,42,62,'#e3d4b0',()=>{
+      c.scale(.75,1);
+      frame(3,4,50,54,'#907456',1.4);
+      if(name)text(name[1],28,32,43,'#741f10',45,'Malgun Gothic, sans-serif');
+      else for(let j=0;j<13;j++)line(8+j*2,51,27+j*2,12+j%4,'#443229d6',2+j%3);
+    });
+  }
   return name=>{
     if(!tiles.has(name))throw Error('Unknown school print '+name);
     return tiles.get(name);

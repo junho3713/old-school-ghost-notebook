@@ -88,6 +88,30 @@ test('fast swipes and the keyboard sleeve finish the same mirror without moving 
     a.click('use');assert.equal(a.peek().panel,'');assert.match(a.el('toast').textContent,/라/);
   }
 });
+test('an old 2-A save opens on the front, accepts mouse or space and reloads the settled back',()=>{
+  for(const key of [true,false]){
+    const s=RULES.create('solo',8000),p=s.players.p1,t=WORLD.spots.rollTag;
+    Object.assign(p,{x:t.x,z:t.z,floor:2,lamp:true,yaw:Math.atan2(t.targetX-t.x,t.targetZ-t.z),
+      pitch:Math.atan2(t.targetY-1.59,Math.hypot(t.targetX-t.x,t.targetZ-t.z))});
+    delete s.mystery.roll.tag;
+    s.book=p.id;s.bookDrop=null;s.mystery.bookFound=true;
+    const disk=storage(s),b=tab(disk);
+    b.click('continueSolo');b.click('use');
+    assert.equal(b.peek().panel,'inspect');assert.equal(b.view().floor,2);
+    assert.equal(b.peek().game.mystery.roll.letters[1],'');
+    assert.match(b.el('tagTurn').textContent,/붉은 끈/);
+    if(key)b.key('Space');else b.choose('turnTag');
+    assert(b.view().tagElapsed<WORLD.nameTag.duration);
+    assert.equal(b.peek().soloClock,8000);
+    assert(disk.read().mystery.roll.tag.open);
+    const a=tab(disk);a.click('continueSolo');a.click('use');
+    assert.equal(a.view().tagElapsed,Infinity);
+    assert(a.el('tagCaption').textContent.includes(s.mystery.roll.pupil[1]));
+    a.choose('turnTag');a.key('KeyE');
+    assert(!a.peek().panel);assert(!disk.read().mystery.roll.tag.open);
+    assert.equal(disk.read().mystery.roll.letters[1],s.mystery.roll.pupil[1]);
+  }
+});
 test('the 03 drawer saves its opening time and the supply diagram remains on the shelf and in the notebook',()=>{
   const s=RULES.create('solo',8000),p=s.players.p1;
   Object.assign(p,{floor:1,x:23.24,z:1.86,yaw:Math.PI/2,pitch:-.38});
