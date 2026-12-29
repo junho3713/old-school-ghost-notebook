@@ -177,6 +177,23 @@
     }
     lastKnock=knock;lastScare=scare;lastAnswer=answer;heardWash=true;
   }
+  let lastBellCue='';
+  function bellSound(phase,clock){
+    const b=game.bell;
+    const strike=Math.floor((clock-b.ringAt)/2500);
+    const cue=b.ringAt+':'+(phase==='warning'?'warning':strike);
+    if(lastBellCue===cue)return;
+    lastBellCue=cue;
+    if(phase==='warning'){
+      tone(81,.036,.09,0,'sawtooth');tone(73,.022,.17,.16,'sawtooth');
+      tone(119,.016,1.34,.2,'triangle');
+      return;
+    }
+    // Four strikes of one metal bell. Skip stale attacks after reconnecting.
+    if((clock-b.ringAt)%2500>600)return;
+    tone(162,.028,.08,0,'triangle');
+    tone(428,.039,2.27);tone(433,.024,2.04);tone(1001,.017,1.48);tone(1708,.009,.71);
+  }
   function ambient(t) {
     if (!game || game.phase!=='active') {themeTrack?.silence();pianoTrack?.leave();return;}
     if(panel!=='pause' && !readingSolo() && !document.hidden)washroomSound(t);
@@ -185,7 +202,10 @@
     const transmission=Math.min(1,Math.max(0,height/WORLD.floorHeight));
     const dx=WORLD.spots.piano.targetX-camera.x,dz=WORLD.spots.piano.targetZ-camera.z;
     const distance=Math.hypot(dx,dz);
-    themeTrack?.update(game.day,game.music,distance,transmission,Boolean(game.book));
+    const clock=session?game.tickAt:soloClock,phase=RULES.bellPhase(game,clock);
+    if(phase==='warning'||phase==='ring'){
+      themeTrack?.silence();bellSound(phase,clock);
+    }else themeTrack?.update(game.day,game.music,distance,transmission,Boolean(game.book));
     if(transmission>0 && game.day===1 && game.science.due && !game.science.sealed){
       const cell=Math.round(game.science.x*4)+','+Math.round(game.science.z*4);
       if(cell!==modelCell){tone(177,.028,.07,0,'triangle');tone(123,.015,.08,.10,'triangle');modelCell=cell;}
@@ -322,8 +342,8 @@
         lightNotice=roomSwitchChange(room,previous.lights?.[room?.id]);
       }
       if(previous.phase==='waiting' && game.phase==='active'){setPanel('');showDay();toast('동료가 도착했습니다. 화면을 클릭해 탐사를 시작하세요.');}
-      if(wasTrapped!==own().trapped){setPanel('');toast(own().trapped?'2-B 폐교실에 갇혔습니다. 동료에게 신호를 보내세요.':'동료가 문을 열었습니다.');}
-      if(result.notice)toast(result.notice);
+      if(wasTrapped!==own().trapped){setPanel('');toast(own().trapped?captureHint():'동료가 문을 열었습니다.');}
+      else if(result.notice)toast(result.notice);
       else if(game.lastEvent!==previous.lastEvent && game.log[0])toast(game.log[0]);
       else if(lightNotice)toast(lightNotice);
       if(panel==='piano' && (game.music.sealed || !game.music.startedAt))closePanel(false);
@@ -335,6 +355,9 @@
     finally{if(epoch===generation)syncing=false;}
   }
   function pose(){return {x:camera.x,z:camera.z,floor:camera.floor,yaw:camera.yaw,pitch:camera.pitch,lamp:camera.lamp,warp:camera.warp||0};}
+  function captureHint(){
+    return (own().caughtByBell?'발소리를 들켰다. ':'')+'2-B 폐교실에 갇혔다. '+(session?'문을 두드려 동료에게 신호를 보내자.':'문을 세 번 두드리자.');
+  }
   function command(action='') {
     if(!game || game.phase!=='active')return;
     if(session){if(action && pending.length<10)pending.push(action);sync();return;}
@@ -344,7 +367,7 @@
     if(previousDay!==game.day){enterSecondDay();return;}
     if(switchRoom && !result?.teleport && game.phase==='active')roomSwitchChange(switchRoom,previousLight);
     if(result?.teleport||own().floor!==camera.floor||own().warp!==camera.warp)copyPose(own());
-    if(before!==own().trapped && own().trapped){setPanel('');toast('2-B 폐교실에 갇혔습니다. 구조 신호를 보내세요.');}
+    if(before!==own().trapped && own().trapped){setPanel('');toast(captureHint());}
     if(result?.notice)toast(result.notice);
     if(game.phase==='won'||game.phase==='lost')ending();hud(true);
   }
@@ -437,6 +460,18 @@
     if(!game||game.phase!=='active')return;
     modal('pause','탐사 메뉴','<p>'+ (session?'방 코드 <strong>'+escapeHtml(session.code)+'</strong> · 동료의 탐사는 계속됩니다.':'탐사를 잠시 멈췄습니다.')+'</p><p>WASD 이동 · 마우스 또는 드래그로 시점 조절<br>E 바라보는 대상 조사 · F 손전등 · N 수첩 · M 배치도</p><p>방 안에서 문 옆 스위치를 바라보고 E를 누르거나 화면의 조명 버튼을 누르세요.</p><div class="row"><button class="primary" data-do="close">계속 탐사</button><button data-do="home">제목 화면으로</button></div>');
   }
+  function bellHud(clock){
+    const phase=RULES.bellPhase(game,clock),cue=$('bellCue');
+    cue.hidden=!phase||own().trapped;
+    if(cue.hidden)return;
+    cue.setAttribute('data-phase',phase);
+    const warning=phase==='warning',clear=phase==='clear';
+    const seconds=Math.ceil(((warning?game.bell.ringAt:game.bell.endAt)-clock)/1000);
+    const hall=WORLD.roomAt(camera.floor,camera.x,camera.z)?.id==='corridor'+camera.floor;
+    setText($('bellDetail'),clear?'방송 종료':warning?'하교 종까지 '+seconds+'초':'하교 종　'+seconds+'초');
+    setText($('bellCall'),clear?'종이 멎었다. 이제 걸어도 돼.':hall?
+      (warning?'지금 멈춰. 발소리를 듣고 있어.':'종이 멎을 때까지 움직이지 마.'):'종이 멎을 때까지 복도로 나가지 마.');
+  }
   function hud(force=false) {
     if(!game||!own())return;
     const t=performance.now();if(!force && t<hudAt)return;hudAt=t+140;
@@ -447,6 +482,7 @@
     $('seal1').classList.toggle('on',a);$('seal2').classList.toggle('on',b);
     setText($('sealed'),'봉인 '+(+a + +b)+' / 2');setText($('objective'),RULES.objective(game,seat));
     const clock=session?game.tickAt:soloClock,m=game.music;
+    bellHud(clock);
     $('musicCue').hidden=!m.due || m.sealed || game.phase!=='active';
     if (!$('musicCue').hidden) {
       const cue=clock<m.hushUntil?'문고리 너머의 정적':m.steadyBy?'메트로놈 고정':m.guardBy?'문틈 주시 중':'피아노 연주';

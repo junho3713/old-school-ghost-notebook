@@ -1,0 +1,63 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const w=require('../world.js'),r=require('../rules.js');
+const {face}=require('./verify-school-ritual.cjs');
+const hall={floor:1,x:14,z:9.6};
+function ready(mode='solo'){
+  const s=r.create(mode,0);
+  if(mode==='coop')r.addPlayer(s,0);
+  s.book='p1';s.bookDrop=null;s.mystery.bookFound=true;
+  return s;
+}
+test('the entrance clock foreshadows one dismissal, then its warning is filed',()=>{
+  const s=ready(),p=s.players.p1,clock=w.spots.hallClock;
+  assert(w.canStand(1,clock.x,clock.z,.23));
+  Object.assign(p,{x:clock.x,z:clock.z},face(clock,clock));
+  assert.equal(r.context(s,p.id).target,'hallClock');
+  assert.match(r.step(s,p.id,null,'use',100).notice,/4시 44분/);
+  assert.match(r.journalPages(s,p.id).current,/하교 방송/);
+  const entrance={...p};
+  Object.assign(p,hall);r.tick(s,200);assert.equal(s.bell,null);
+  Object.assign(p,entrance);s.mystery.keyTaken=true;r.tick(s,300);assert.equal(s.bell,null);
+  Object.assign(p,hall);r.tick(s,400);
+  const {ringAt,endAt}=s.bell;
+  assert.equal(ringAt,4000);assert.equal(endAt,14000);
+  assert.equal(r.bellPhase(s,3999),'warning');
+  assert.equal(r.bellPhase(s,4000),'ring');
+  assert.equal(r.bellPhase(s,13999),'ring');
+  r.step(s,p.id,{...p,yaw:1.3,lamp:false},'',9999);
+  assert(!p.trapped && !p.lamp);
+  r.step(s,p.id,{...p,x:p.x+.4},'',endAt);
+  assert.equal(r.bellPhase(s),'clear');assert(!p.trapped);
+  assert.match(r.journalPages(s,p.id).archive,/하교 방송/);
+  assert.doesNotMatch(r.journalPages(s,p.id).current,/하교 방송/);
+  r.tick(s,25000);assert.equal(r.bellPhase(s),'');assert.equal(s.bell.endAt,endAt);
+});
+test('small steps accumulate, capture drops the book and solo can knock free',()=>{
+  const s=ready(),p=s.players.p1;
+  s.mystery.keyTaken=true;Object.assign(p,hall);r.tick(s,100);
+  r.step(s,p.id,{...p,x:14.3},'',3500);
+  r.step(s,p.id,{...p,x:14.38},'',3750);
+  assert(!p.trapped);
+  const stale={...p,x:14.48};
+  assert(r.step(s,p.id,stale,'use',3900).teleport);
+  assert(p.trapped && p.caughtByBell);assert.equal(p.knocks,0);
+  assert.equal(s.book,null);assert.equal(s.bookDrop.room,'corridor1');
+  assert(r.step(s,p.id,stale,'use',4000).teleport);
+  for(let i=0;i<3;i++)r.step(s,p.id,null,'use',4200+i*400);
+  assert(!p.trapped && !p.caughtByBell);assert.equal(p.floor,2);
+});
+test('a shared bell reaches upstairs but a partner can walk indoors',()=>{
+  const s=ready('coop'),a=s.players.p1,b=s.players.p2;
+  s.mystery.keyTaken=true;Object.assign(b,hall,{floor:2});r.tick(s,100);
+  assert.equal(r.bellPhase(s),'warning');
+  const x=a.x;
+  r.step(s,a.id,{...a,x:x+.36},'',4000);
+  assert(a.x>x+.3 && !a.trapped);
+  r.step(s,b.id,{...b,x:b.x+.36},'',4200);
+  assert(b.trapped && !a.trapped);assert.equal(s.phase,'active');assert.equal(s.book,a.id);
+  const second=r.createMusicPractice(0);
+  Object.assign(second.players.p1,hall);second.mystery.keyTaken=true;
+  r.tick(second,1000);assert.equal(second.bell,null);
+});

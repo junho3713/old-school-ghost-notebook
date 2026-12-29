@@ -22,7 +22,7 @@
     return (sealLeft?'오른쪽':'왼쪽')+' 절반이 비어 있다. 도장 자국이 반쪽에서 끊겼다.';
   }
   function create(){
-    return {bookFound:false,deskRead:false,broadcastRead:false,knocks:0,knockBy:null,responseAt:0,
+    return {bookFound:false,clockRead:false,deskRead:false,broadcastRead:false,knocks:0,knockBy:null,responseAt:0,
       knockX:0,knockZ:0,scareAt:0,answerAt:0,keyRevealed:false,keyTaken:false,cabinetOpen:false,
       ragSpot:ragSpots[Math.floor(Math.random()*ragSpots.length)],chalkNotes:[],mirrorNote:'',mirrorRead:false,
       chestPin:false,stubDriver:false,sealLeft:false,sealRight:false};
@@ -47,6 +47,7 @@
   function targets(s,p){
     const m=s.mystery,room=w().roomAt(p.floor,p.x,p.z)?.id;
     switch(room){
+      case 'entrance':return s.day===1?['hallClock']:[];
       case 'class1a':return s.day===1?['deskMemo']:[];
       case 'broadcast':return s.day===1?['broadcastLog']:findVisible(s,p,'sealRight',room)?['sealRight']:[];
       case 'science':return findVisible(s,p,'chestPin',room)?['chestPin']:[];
@@ -68,6 +69,7 @@
   function label(s,key,p){
     const m=s.mystery;
     if(finds[key])return finds[key].name+' 줍기';
+    if(key==='hallClock')return m.clockRead?'시계 밑의 경고 다시 읽기':'멈춘 괘종시계 살피기';
     if(key===m.ragSpot)return '흰 천 집어 들기';
     const labels={deskMemo:m.deskRead?'당번 쪽지 다시 읽기':'접힌 쪽지 펼치기',broadcastLog:m.broadcastRead?'숙직 일지 다시 읽기':'먹지 자국 살피기',
       heartCabinet:m.cabinetOpen?(s.items.heart?'빈 보관함 살피기':'심장 모형 꺼내기'):'보관함 자물쇠 살피기',
@@ -130,6 +132,10 @@
     const m=s.mystery;
     if(key==='washKnock')return knock(s,p,now);
     if(!label(s,key,p))return;
+    if(key==='hallClock'){
+      if(m.bookFound)m.clockRead=true;
+      return '4시 44분. 「종이 울리면 복도에서 한 발짝도 떼지 마.」';
+    }
     if(key==='mirrorCode'){
       if(!s.washroom.taps.some(Boolean) || !canRead(s,p,key))return '';
       if(s.lights.restroom)return '벽 스위치로 켠 형광등이 거울에 반사돼 획이 뭉개진다.';
@@ -181,6 +187,7 @@
   function recorded(s,key){
     const c=s.mystery;
     switch(key){
+      case 'hallClock':return c.clockRead;
       case 'deskMemo':return c.deskRead;
       case 'broadcastLog':return c.broadcastRead;
       case 'mirrorCode':return s.day===1?c.mirrorRead:Boolean(c.mirrorNote);

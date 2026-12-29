@@ -26,6 +26,11 @@ const pause=t=>new Promise(r=>setTimeout(r,t));
       const stair=w.stairs.find(q=>q.id==='central');
       let acrossLanding=false,climb=false;
       for(const waypoint of route(p,target,false)){
+        const bell=who.state.bell;
+        if(bell && who.state.tickAt<bell.endAt){
+          await pause(bell.endAt-who.state.tickAt+50);
+          await sync(who);
+        }
         await pause(65);await sync(who,{...waypoint,yaw:target.yaw,warp:p.warp,lamp:true});
         if(!ascending)continue;
         const accepted=who.state.players[who.id];

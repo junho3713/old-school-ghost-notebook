@@ -7,6 +7,7 @@ function act(s,id,action='use'){t+=50;return r.step(s,id,null,action,t);}
 function go(s,id,spot) {
   const p=s.players[id], dest=w.spots[spot];
   for(const waypoint of route(p,dest,s.eastOpen)) {
+    if(s.bell && t<s.bell.endAt)r.tick(s,t=s.bell.endAt);
     t+=90;
     const pose={...p,x:waypoint.x,z:waypoint.z,floor:waypoint.floor,yaw:dest.yaw,lamp:true};
     const result=r.step(s,id,pose,'',t);

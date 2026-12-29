@@ -20,6 +20,7 @@ const harness=`globalThis.ui={
   hear(ms){soloClock=ms;washroomSound(ms);},hud,map:openMap,journal:()=>journal(false),refresh:journalText,
   inspectPiano(){panel='piano';pianoStatus();},
   showReflection,pose,readingSolo,
+  bell(ms,enabled){soloClock=ms;sound=enabled;ambient(ms);hud(true);},
   turn(ms){const before=soloClock;drawFrame(ms);return soloClock-before;}
 };`;
 vm.runInContext(source('client').replace("  window.addEventListener('resize',sceneSize);",harness+"\n  window.addEventListener('resize',sceneSize);"),context);
@@ -77,4 +78,15 @@ clues.scareAt=4700;ui.hear(4700);assert.deepEqual(notes.slice(-2),[81,399]);
 const count=notes.length;ui.hear(4710);assert.equal(notes.length,count);
 ui.enter(game,{x:pos.x,z:pos.z,floor:1},audio);ui.hear(4780);assert.equal(notes.length,count,'reentry replayed old sounds');
 assert(!notes.includes(1040),'idle drip should be suppressed while water runs');
+const school=rules.create('solo',0),walker=school.players.p1;
+Object.assign(walker,{x:14,z:9.6});school.mystery.keyTaken=true;rules.tick(school,100);
+ui.enter(school,walker,audio);ui.bell(100,false);
+assert(!element('bellCue').hidden);assert.match(element('bellCall').textContent,/멈춰/);
+ui.bell(3700,false);assert.match(element('bellDetail').textContent,/10초/);assert.equal(notes.length,count);
+for(let i=0;i<4;i++){
+  ui.bell(3720+i*2500,true);ui.bell(3830+i*2500,true);
+}
+assert.equal(notes.filter(n=>n===428).length,4);
+ui.bell(13700,false);assert.match(element('bellCall').textContent,/멎었다/);
+ui.bell(16000,false);assert(element('bellCue').hidden);
 console.log('Minimal campaign HUD/map, acquired fragments, notebook holder, three-score reveal, knock/answer/failure gating, duplicate and idle-drip suppression passed.');

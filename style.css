@@ -12,6 +12,18 @@
 .keyboardDialog .pianoKeys small{font:11px/1.4 monospace;color:#575b51}
 .keyboardDialog .pianoKeys button:not(:nth-child(3)):not(:last-child)::after{position:absolute;content:"";top:0;right:-29%;height:58%;width:51%;background:linear-gradient(90deg,#111612,#30352c 70%,#111711);border:1px solid #080c0a;border-bottom:4px solid #41463b;box-shadow:1px 2px 2px #0006;z-index:1;pointer-events:none}
 #musicCue{color:#edc9a3;font-variant-numeric:tabular-nums}
+#bellCue {
+  --signal:#ffd095; position:fixed; left:50%; top:clamp(106px,22vh,235px);
+  transform:translateX(-50%); width:min(100%,29rem); padding:.6rem 0 .85rem;
+  pointer-events:none; text-align:center; text-shadow:0 2px 5px #000;
+  background:linear-gradient(90deg, transparent, #080b0de8 22% 78%, transparent);
+}
+#bellCue[data-phase="ring"] {--signal:#ff9c82}
+#bellCue[data-phase="clear"] {--signal:#bdd7bc}
+#bellCue small {color:var(--signal);font:600 .8rem var(--sans);font-variant-numeric:tabular-nums;letter-spacing:.08em}
+#bellCue strong {display:block;margin-top:.32rem;color:#f7edda;font:600 clamp(1.05rem,3vw,1.35rem) var(--serif)}
+@media(max-width:1070px){#bellCue:not([hidden])~.mission{visibility:hidden}}
+@media(max-height:530px){#bellCue{top:max(53px,18%);width:min(100%,21rem);padding:.32rem 0}}
 @media(max-width:500px){#dialog.keyboardDialog{padding:16px 14px}.tabbar button{white-space:nowrap}.maplayout{grid-template-columns:minmax(0,1fr)}.maplayout .mapScroll{overflow-x:auto}.maplayout svg{min-width:580px;display:block}}
 
 #dayNotice {

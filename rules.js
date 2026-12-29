@@ -28,7 +28,7 @@
   function create(mode = 'solo', now = Date.now()) {
     const model = S('mannequin');
     return {mode:mode === 'solo' ? 'solo' : 'coop', phase:mode === 'solo' ? 'active' : 'waiting',
-      day:1,practice:false,lights:darkRooms(),washroom:freshWashroom(now),mystery:mystery().create(),
+      day:1,practice:false,bell:null,lights:darkRooms(),washroom:freshWashroom(now),mystery:mystery().create(),
       players:{p1:actor('p1', now)}, items:{heart:false, cloth:false},
       book:null, bookDrop:{...S('book')}, eastOpen:false, washKnockAt:null, log:[], lastEvent:0, tickAt:now,
       science:{sealed:false, installed:false, stand:false, watched:false, due:0, x:model.targetX,z:model.targetZ},
@@ -40,6 +40,7 @@
   }
   function startMusicDay(s,now) {
     s.day=2;
+    s.bell=null;
     s.lights=darkRooms();
     s.washroom=freshWashroom(now);
     s.washKnockAt=null;
@@ -168,7 +169,7 @@
     const forward=Math.sin(p.yaw)*dx+Math.cos(p.yaw)*dz;
     if(horizontal>.22 && forward<0)return -Infinity;
     const alignment=(forward*Math.cos(p.pitch)+dy*Math.sin(p.pitch))/Math.max(.001,distance);
-    const isClue=['deskMemo','broadcastLog','chalkCode','stallKey','heartCabinet'].includes(key)
+    const isClue=['hallClock','deskMemo','broadcastLog','chalkCode','stallKey','heartCabinet'].includes(key)
       || key.startsWith('rag') || Boolean(mystery().finds[key]);
     const angle=key.startsWith('plug:') ? .977 : (fixture || lightSwitch || isClue) ? .93 : .77;
     if(alignment<angle || blockedReach(w.floors[p.floor],p,{x,y,z},eyeY,key,s.washroom,s.tickAt))return -Infinity;
@@ -244,25 +245,47 @@
   function supportsPianist(m,id) {
     return Boolean((m.steadyBy && m.steadyBy!==id) || (m.guardBy && m.guardBy!==id));
   }
-  function capture(s,p,now) {
+  function capture(s,p,now,byBell=false) {
     if(!p || p.trapped) return;
     if(s.book===p.id) {
       s.book=null;
       s.bookDrop={floor:p.floor,x:p.x,z:p.z,room:room(p)};
     }
-    p.trapped=true; p.knocks=0;
+    p.trapped=true; p.knocks=0; p.caughtByBell=byBell;
     if(s.music.steadyBy===p.id) s.music.steadyBy=null;
     warpTo(p,S('rescue'),now);
-    addLog(s,'2-B 폐교실 안에서 잠금쇠 소리가 났다.');
+    addLog(s,byBell?'종 사이로 발소리가 들렸다. 2-B 폐교실 문이 잠겼다.':'2-B 폐교실 안에서 잠금쇠 소리가 났다.');
     if(s.mode==='coop' && actors(s).every(a=>a.trapped)) {
       s.phase='lost';
       addLog(s,'모두 2-B 폐교실에 갇혔다.');
     }
   }
   function release(s,p,now) {
-    p.trapped=false; p.knocks=0;
+    p.trapped=false; p.knocks=0; p.caughtByBell=false;
     warpTo(p,S('rescue'),now);
     addLog(s,'2-B 폐교실의 잠금쇠가 풀렸다.');
+  }
+  // One school-wide warning. Only footsteps in the two corridors count.
+  // Keep the deadlines on the game clock so solo reading pauses the bell.
+  function inHall(p){
+    return room(p)==='corridor'+p.floor;
+  }
+  function bellPhase(s,now=s.tickAt){
+    const b=s.bell;
+    if(!b || s.phase!=='active' || s.day!==1)return '';
+    if(now<b.ringAt)return 'warning';
+    if(now<b.endAt)return 'ring';
+    return now<b.endAt+2200?'clear':'';
+  }
+  function tickBell(s,free,now){
+    if(s.day!==1 || s.practice || !s.mystery.keyTaken)return;
+    if(!s.bell && free.some(inHall)){
+      s.bell={ringAt:now+3600,endAt:now+13600,feet:{}};
+    }
+    if(bellPhase(s,now)!=='ring')return;
+    for(const p of free){
+      if(inHall(p))s.bell.feet[p.id]??={x:p.x,z:p.z};
+    }
   }
   function tick(s,now) {
     const dt=Math.max(0,Math.min((now-s.tickAt)/1000,.5));
@@ -270,6 +293,7 @@
     if(s.phase!=='active') return;
     mystery().tick(s,now);
     const free=actors(s).filter(p=>!p.trapped);
+    tickBell(s,free,now);
     const inScience=free.filter(p=>room(p)===S('mannequin').room);
     const model=s.science;
     const anchor=S('mannequin');
@@ -405,6 +429,12 @@
       if(!s.items.cloth)entries.push('','청소 일지　'+clothTraces[c.ragSpot]);
     }
     if(c.mirrorRead)door.push('','거울에 맺힌 글씨　「03번 칸 · 문 아래」');
+    if(c.clockRead || c.keyTaken){
+      const past=s.bell && s.tickAt>=s.bell.endAt;
+      (past?filed:entries).push('','하교 방송 · 오후 4시 44분',
+        c.clockRead?'시계 밑에 새긴 글씨　「복도에선 종이 멎을 때까지 발을 떼지 마. 발소리를 따라와.」':
+          '열쇠 꼬리표 뒷면　「복도에서 하교 종을 들은 아이들은 모두 그 자리에 멈춰 섰다. 한 명만 빼고.」');
+    }
     if(c.broadcastRead){
       (s.items.heart?filed:entries).push('','숙직 일지에 눌린 글씨','「심장 모형은 흰 커튼 안쪽 약품장에 보관. 열쇠는 1-A 당번에게 인계.」');
       (c.chestPin && c.stubDriver?filed:entries).push('','공구 대출 기록','「표본용 핀 하나가 실험대에 남았다. 짧은 일자드라이버는 이젤 수리로 대출 중.」');
@@ -468,6 +498,7 @@
     if(s.book!==id || s.practice || s.phase!=='active')return '';
     const c=s.mystery, m=s.music, p=s.players[id];
     if(s.day===1){
+      if(['warning','ring'].includes(bellPhase(s)))return '종이 멎을 때까지 복도에 있던 아이들은 왜 발을 떼지 않았을까?';
       if(!c.deskRead)return '분필 가루가 가장 많이 날리는 줄에서 복도가 바로 보이는 자리는 어디일까?';
       if(!c.keyRevealed){
         if(c.responseAt)return '서윤이가 발을 떼기 전에 맨 마지막으로 들은 건 무슨 소리였지?';
@@ -623,6 +654,14 @@
       // Replay the physical path from the last accepted floor, including the handrails and landings.
       const reached=world().move(p.floor,p.x,p.z,pose.x-p.x,pose.z-p.z,s.eastOpen,s.washroom,now);
       if(reached.floor!==pose.floor || dist(reached,pose)>.045) return false;
+      if(bellPhase(s,now)==='ring' && (inHall(p)||inHall(reached))){
+        // Measure from the first footprint, never from the last network packet.
+        const feet=s.bell.feet[p.id]??={x:p.x,z:p.z};
+        if(dist(feet,reached)>.16){
+          capture(s,p,now,true);
+          return true;
+        }
+      }
       p.x=reached.x;p.z=reached.z;p.floor=reached.floor;
     }
     if(Number.isFinite(pose.yaw)) p.yaw=pose.yaw%(Math.PI*2);
@@ -656,7 +695,7 @@
     const spot=S(key);
     return spot && room(p)===spot.room && Number.isFinite(targetScore(s,p,key,spot));
   }
-  const rules={create,createMusicPractice,addPlayer,context,objective,notes,journalPages,scoreLine,reflection,supportsPianist,finalDeadline,step,tick,pitches,canInspect};
+  const rules={create,createMusicPractice,addPlayer,context,objective,notes,journalPages,scoreLine,reflection,supportsPianist,finalDeadline,bellPhase,step,tick,pitches,canInspect};
   root.RULES=rules;
   if(typeof module!=='undefined' && module.exports) module.exports=rules;
 })(globalThis);

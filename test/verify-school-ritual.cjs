@@ -33,6 +33,7 @@ function route(p,dest,unlocked){
 function go(s,id,destination){
   const p=s.players[id],dest=typeof destination==='string'?w.spots[destination]:destination;
   for(const waypoint of route(p,dest,s.eastOpen)){
+    if(s.bell && now<s.bell.endAt)r.tick(s,now=s.bell.endAt);
     now+=76;
     const result=r.step(s,id,{...p,...waypoint,yaw:dest.yaw??p.yaw},'',now);
     assert(!result.teleport,'Rejected waypoint '+JSON.stringify(waypoint)+' at '+JSON.stringify(p)+' for '+destination);
