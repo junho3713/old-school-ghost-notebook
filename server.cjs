@@ -1,15 +1,81 @@
 'use strict';
 const http = require('node:http');
-const fs = require('node:fs');
-const path = require('node:path');
-const {randomBytes, randomInt} = require('node:crypto');
+const {createHash,randomBytes,randomInt} = require('node:crypto');
+const gzip = require('node:util').promisify(require('node:zlib').gzip);
 const rules = require('./rules.js');
 
 const rooms = new Map();
 const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const lifetime = 30 * 60 * 1000;
 const states = new Set(['won','lost']);
-const entry = path.join(__dirname,'index.html');
+const mime={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',mp3:'audio/mpeg',bin:'application/octet-stream'};
+let web;
+function representation(body) {
+  return {body,etag:'"'+createHash('sha256').update(body).digest('base64url')+'"'};
+}
+function webFile(name) {
+  // API-only rooms and health checks need neither the web bundle nor its media.
+  if(!web){
+    const files=require('./web-build.cjs').buildWeb({solo:false});
+    web=new Map();
+    for(const [key,body] of files)web.set(key,{raw:representation(body)});
+  }
+  return web.get(name);
+}
+function acceptsGzip(header='') {
+  let wildcard=false;
+  for(const token of header.split(',')){
+    const coding=/^(gzip|\*)(?:\s*;\s*q\s*=\s*(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?$/i.exec(token.trim());
+    if(!coding)continue;
+    const allowed=coding[2]===undefined || Number(coding[2])>0;
+    if(coding[1]!=='*')return allowed;
+    wildcard=allowed;
+  }
+  return wildcard;
+}
+function byteRange(header,size) {
+  const match=/^bytes=(\d*)-(\d*)$/i.exec(header);
+  if(!match || !size)return null;
+  const start=match[1]?Number(match[1]):Math.max(0,size-Number(match[2]));
+  const end=match[1] && match[2]?Math.min(size-1,Number(match[2])):size-1;
+  return start<=end?{start,end}:null;
+}
+async function serveWeb(req,res,name) {
+  const file=webFile(name);
+  if(!file)return json(res,404,{error:'요청한 경로가 없습니다.'});
+  const ext=name.slice(name.lastIndexOf('.')+1),audio=ext==='mp3';
+  const headers={'Content-Type':mime[ext],'X-Content-Type-Options':'nosniff',
+    'Cache-Control':ext==='html'?'no-cache':'public, max-age=31536000, immutable'};
+  let variant=file.raw;
+  if(audio)headers['Accept-Ranges']='bytes';
+  else {
+    headers.Vary='Accept-Encoding';
+    if(acceptsGzip(req.headers['accept-encoding'])){
+      // Concurrent requests share the same off-thread compression and strong tag.
+      file.compressed??=gzip(file.raw.body).then(representation);
+      variant=await file.compressed;
+      headers['Content-Encoding']='gzip';
+    }
+  }
+  headers.ETag=variant.etag;
+  const tags=req.headers['if-none-match'];
+  if(tags && tags.split(',').some(t=>t.trim()==='*'||t.trim().replace(/^W\//,'')===variant.etag)){
+    res.writeHead(304,headers);return res.end();
+  }
+  const range=req.headers.range,ifRange=req.headers['if-range'];
+  let body=variant.body,status=200;
+  if(audio && /^bytes=/i.test(range) && (!ifRange || ifRange===variant.etag)){
+    const span=byteRange(range,body.length);
+    if(!span){
+      res.writeHead(416,{...headers,'Content-Range':'bytes */'+body.length,'Content-Length':0});
+      return res.end();
+    }
+    headers['Content-Range']='bytes '+span.start+'-'+span.end+'/'+body.length;
+    body=body.subarray(span.start,span.end+1);status=206;
+  }
+  res.writeHead(status,{...headers,'Content-Length':body.length});
+  res.end(req.method==='HEAD'?undefined:body);
+}
 function roomCode() {
   let code;
   do {
@@ -18,7 +84,7 @@ function roomCode() {
   return code;
 }
 function json(res, status, value) {
-  res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
+  res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
   res.end(JSON.stringify(value));
 }
 function view(s,id) {
@@ -49,14 +115,16 @@ function peerAway(room,id,now) {
 }
 const server = http.createServer(async (req,res)=>{
   const route=(req.url || '/').split('?')[0];
-  if((req.method==='GET'||req.method==='HEAD') && (route==='/'||route==='/index.html')) {
-    try {
-      const page=await fs.promises.readFile(entry);
-      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache'});
-      return res.end(req.method==='HEAD' ? undefined : page);
-    } catch {return json(res,500,{error:'index.html 파일을 찾을 수 없습니다.'});}
+  if(req.method==='GET'||req.method==='HEAD'){
+    if(route==='/health')return json(res,200,{ok:true});
+    if(route==='/' || route==='/index.html' || /^\/assets\/[\w-]+-[a-f0-9]{16}\.(?:bin|js|mp3)$/.test(route)){
+      try {return await serveWeb(req,res,route==='/'?'index.html':route.slice(1));}
+      catch(error){
+        console.error('Web build failed:',error);
+        return json(res,500,{error:'게임 파일을 준비할 수 없습니다.'});
+      }
+    }
   }
-  if(req.method==='GET' && route==='/health') return json(res,200,{ok:true});
   if(req.method!=='POST' || !['/api/create','/api/join','/api/sync','/api/leave'].includes(route)) {
     return json(res,404,{error:'요청한 경로가 없습니다.'});
   }

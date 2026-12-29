@@ -1,0 +1,54 @@
+#schoolLaunch ~ :is(header,main,#hud,#scene,#overlay,#toast,#hardError,.vignette){
+  visibility:hidden;pointer-events:none;interactivity:inert
+}
+#schoolLaunch{
+  position:fixed;inset:0;z-index:2147483646;isolation:isolate;
+  display:flex;overflow:auto;overscroll-behavior:contain;
+  padding:max(18px,env(safe-area-inset-top)) max(22px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left));
+  background:radial-gradient(ellipse at 49% 44%,#203330,#10201d 48%,#060c0c 85%);
+  color:#e5e4d5;text-align:center;
+  font-family:Batang,"바탕","Noto Serif CJK KR","AppleMyungjo",serif
+}
+#schoolLaunch::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:repeating-linear-gradient(116deg,transparent 0 2vw,#aaddcc0a 3vw 12vw,transparent 13vw 14vw);
+  mask-image:radial-gradient(ellipse at 18% 0,#000,transparent 58%)
+}
+#schoolLaunch .arrival{width:min(100%,29rem);margin:auto;box-sizing:border-box}
+#schoolLaunch .register{display:flex;align-items:center;gap:6%;margin-bottom:clamp(14px,3.5vh,34px)}
+#schoolLaunch .register::before,#schoolLaunch .register::after{
+  content:"";height:1px;flex:1;background:linear-gradient(90deg,transparent,#b7c1ad75)
+}
+#schoolLaunch .register::after{transform:scaleX(-1)}
+#schoolLaunch svg{display:block;width:clamp(105px,min(39vw,24vh),162px);height:auto;filter:drop-shadow(1px 6px 6px #0004)}
+#schoolLaunch #launchTitle{
+  font-size:clamp(22px,min(8.6vw,10.6vh),54px);line-height:1.35;font-weight:600;
+  letter-spacing:.055em;text-indent:.055em;text-shadow:0 3px 13px #0008;word-break:keep-all
+}
+#schoolLaunch .arrivalTrack{
+  height:2px;background:#abb9aa42;margin:clamp(32px,7vh,65px) 3% 13px
+}
+#schoolLaunch #launchFill{
+  width:0;height:100%;background:#d8dfbb;box-shadow:0 0 8px #d6e8b455
+}
+#schoolLaunch .arrivalInfo{
+  margin:0 3%;display:flex;justify-content:space-between;gap:1.2em;
+  font:14px/1.6 "Malgun Gothic",system-ui,sans-serif;color:#c1cbbf;
+  text-align:left;word-break:keep-all;overflow-wrap:anywhere
+}
+#schoolLaunch #launchPercent{flex:none;font:15px/1.5 Georgia,serif;letter-spacing:.08em;color:#e0dec9}
+#schoolLaunch #launchRetry{
+  margin-top:24px;padding:11px 32px;min-height:44px;cursor:pointer;
+  font:600 15px "Malgun Gothic",system-ui,sans-serif;
+  color:#f3efdd;background:#1b2d29;border:1px solid #a4afa1;border-radius:2px
+}
+#schoolLaunch #launchRetry[hidden]{display:none}
+#schoolLaunch #launchRetry:is(:hover,:focus-visible){background:#32433c;outline:2px solid #e4dfc8;outline-offset:3px}
+@media (prefers-reduced-motion:no-preference){
+  #schoolLaunch #launchFill{transition:width .2s ease-out}
+}
+@media (max-height:420px){
+  #schoolLaunch .register{margin-bottom:8px}
+  #schoolLaunch .arrivalTrack{margin-top:20px;margin-bottom:8px}
+  #schoolLaunch #launchRetry{margin-top:12px}
+}

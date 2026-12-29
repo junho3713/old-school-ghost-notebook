@@ -28,12 +28,20 @@ const parts = {
   WASHROOM_AUDIO: 'washroom-audio.js',
   CLIENT: 'client.js'
 };
-let page = fs.readFileSync(path.join(source, 'page.html'), 'utf8');
-if (process.argv.includes('--pages')) {
-  page = page.replace('<html lang="ko">','<html lang="ko" data-solo>')
+function template(solo){
+  const page=fs.readFileSync(path.join(source,'page.html'),'utf8');
+  if(!solo)return page;
+  return page.replace('<html lang="ko">','<html lang="ko" data-solo>')
     .replace('1인칭 협동 공포','1인칭 공포')
     .replace('id="party"', 'id="party" hidden style="display:none"');
 }
+module.exports={parts,template};
+if(require.main!==module)return;
+if(process.argv.includes('--pages')){
+  require('./web-build.cjs').writePages(path.join(source,'web-pages'));
+  return;
+}
+let page=template(false);
 for (const [name, filename] of Object.entries(parts)) {
   const marker = '/* INSERT_' + name + ' */';
   if (page.split(marker).length !== 2) throw new Error('Expected one marker: ' + marker);

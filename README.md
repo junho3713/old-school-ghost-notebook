@@ -165,7 +165,17 @@ Render 대시보드에서 **New → Blueprint**를 선택하고 이 저장소를
 | 세면대의 물줄기·배수음과 문·걸쇠의 위치별 음향 | `washroom-audio.js` |
 | 메뉴 구성과 스타일 | `page.html`, `style.css` |
 
-이 폴더에서 `node build.cjs`를 실행하고 브라우저를 새로 고치면 바뀐 내용을 확인할 수 있습니다. 협동 서버가 실행 중이라면 `world.js`나 `rules.js` 수정 후 서버도 다시 시작하세요. Windows에서는 `./package.ps1`로 배포용 ZIP을 다시 만들 수 있습니다.
+오프라인판은 이 폴더에서 `node build.cjs`를 실행하고 `index.html`을 새로 고치세요. 협동 서버는 첫 요청 때 웹 파일을 만들어 보관하므로 소스를 수정한 뒤에는 서버도 다시 시작하세요. Windows에서는 `./package.ps1`로 배포용 ZIP을 다시 만들 수 있습니다.
+
+### 공개용 1인판 빌드와 배포
+
+[GitHub Pages에서 혼자 탐사하기](https://junho3713.github.io/old-school-ghost-notebook/)
+
+`node build.cjs --pages`로 만든 `web-pages/` 폴더를 HTTP 서버로 열어 확인하세요. 이 폴더의 `index.html`은 같은 폴더 안의 `assets/`를 참조합니다. `web-build.cjs`가 Blender 내보내기 데이터를 무손실로 재배열하고 내용에 따라 파일 이름을 정합니다. 브라우저는 압축 해제를 지원할 때 압축된 모델을 선택하고 음악은 재생 시 요청합니다.
+
+1. `git fetch origin main gh-pages`로 다른 PC의 변경을 확인하세요. `node build.cjs`와 `node --test`를 통과한 소스를 `main`에 커밋하세요.
+2. 작업 폴더가 깨끗할 때 `node prepare-pages.cjs`를 실행하세요. 공개용 파일을 소스에서 다시 만들어 로컬 `gh-pages`에 커밋합니다. 이 과정에서 작업 폴더의 브랜치는 바뀌지 않습니다.
+3. `git diff --stat origin/gh-pages gh-pages`로 변경을 확인하고 배포할 때 `git push --atomic origin main gh-pages`를 실행하세요. GitHub Pages 배포가 끝나면 위 링크에서 타이틀이 뜨는지 확인하세요.
 
 반주자를 다시 생성할 때는 원본 전신 시안 `accompanist-skin.png`의 크기(1024×1536)와 인물 위치를 유지하세요. 얼굴과 카디건은 이 시안의 일부를 사용합니다. 머리카락은 Blender의 `Hair flow` UV를 따라 게임에서 잔가닥과 윤기를 그리므로 최종 모습은 손전등을 켠 게임 화면에서 확인하세요.
 

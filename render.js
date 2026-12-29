@@ -2091,6 +2091,7 @@ function createSchoolRenderer(canvas) {
   }
   const assetBuffers=new Map();
   function decodeBlock(encoded){
+    if(ArrayBuffer.isView(encoded))return encoded;
     return new DataView(Uint8Array.from(atob(encoded),c=>c.charCodeAt(0)).buffer);
   }
   // Synchronous upload keeps offline play and the first manifestation identical.
@@ -2102,7 +2103,8 @@ function createSchoolRenderer(canvas) {
     function fabricMap(unit,name,height,block){
       gl.activeTexture(gl.TEXTURE0+unit);
       gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
-      const pixels=new Uint8Array(decodeBlock(block).buffer);
+      const data=decodeBlock(block);
+      const pixels=new Uint8Array(data.buffer,data.byteOffset,data.byteLength);
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,256,height,0,gl.RGB,gl.UNSIGNED_BYTE,pixels);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
