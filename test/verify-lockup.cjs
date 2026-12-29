@@ -57,6 +57,135 @@ test('solo opens after three taps even with identical timestamps',()=>{
   assert(!p.trapped);assert.equal(p.warp,2);assert.equal(s.lockup.freedAt,s.tickAt);
 });
 
+test('only the first accepted knock starts the visit, including after a solo reload',()=>{
+  for(const mode of ['solo','coop']){
+    const s=caught(mode),at=s.tickAt+50;
+    R.step(s,'p1',{...s.players.p1,warp:0},'knock',at-10);
+    assert.equal(s.lockup.firstKnockAt,null);
+    R.step(s,'p1',null,'knock',at);
+    const saved=JSON.parse(JSON.stringify(s));
+    R.step(saved,'p1',null,'knock',at+800);
+    assert.equal(saved.lockup.firstKnockAt,at);
+    assert.equal(saved.lockup.knockAt,at+800);
+    assert.equal(saved.lockup.drivenAt,null);
+    for(const old of [{id:'p1',knockAt:at},undefined]){
+      const legacy={...s,players:structuredClone(s.players),lockup:old};
+      R.step(legacy,'p1',null,'knock',at+900);
+      assert.equal(legacy.players.p1.knocks,2);
+      assert(legacy.lockup.firstKnockAt==null);
+    }
+  }
+});
+
+function beam(s,t,changes={}){
+  const p=s.players.p2,cell=W.lockup;
+  Object.assign(p,{x:cell.x,z:cell.z+3,floor:2,yaw:Math.PI,pitch:0,lamp:true,movedAt:t},changes);
+  R.tick(s,t);
+}
+test('the helper can drive off the visitor during one window without unlocking the door',()=>{
+  for(const age of [299,300,5399,5400]){
+    const s=caught(),at=s.tickAt+100;
+    R.step(s,'p1',null,'knock',at);
+    beam(s,at+age);
+    const when=age===300||age===5399?at+age:null;
+    for(const id of ['p1','p2'])assert.equal(M.view(s,id).lockup.drivenAt,when);
+    assert(s.players.p1.trapped);
+    if(when!=null){
+      beam(s,at+age+1);
+      assert.equal(s.lockup.drivenAt,when);
+    }
+    R.step(s,'p1',null,'knock',at+5500);
+    beam(s,at+6100);
+    assert.equal(s.lockup.drivenAt,when,'later signals must not restart or extend the visit');
+  }
+});
+test('a current, unobstructed flashlight must reach the vents from the classroom',()=>{
+  const s=caught(),at=s.tickAt+100;
+  R.step(s,'p1',null,'knock',at);
+  s.lights.empty2=true;
+  let now=at+1100;
+  for(const bad of [{floor:1},{z:W.lockup.z-.1,yaw:0},{z:7.6},{lamp:false},{yaw:Math.PI+.37},
+    {pitch:-.39},{away:true},{trapped:true},{fitting:true},{movedAt:at-1},{movedAt:now-501}]){
+    const copy=structuredClone(s);
+    beam(copy,now++,bad);
+    assert.equal(copy.lockup.drivenAt,null,JSON.stringify(bad));
+  }
+  const q=s.players.p2;
+  beam(s,now,{away:true,movedAt:at-1});
+  q.away=false;
+  R.step(s,q.id,null,'',++now);
+  assert.equal(s.lockup.drivenAt,null);
+  R.step(s,q.id,{...q,warp:q.warp+1},'',++now);
+  assert.equal(s.lockup.drivenAt,null);
+  R.step(s,q.id,{...q},'',++now);
+  assert.equal(s.lockup.drivenAt,now);
+});
+test('only a captive with the torch off can record the optional vent inscription',()=>{
+  for(const [age,lit,practice,released,expected] of [
+    [2599,false,false,false,false],[2600,false,false,false,true],[5399,false,false,false,true],
+    [5400,false,false,false,false],[2900,true,false,false,false],[2900,false,true,false,false],
+    [2900,false,false,true,false]]){
+    const s=caught('solo'),at=s.tickAt+50,p=s.players.p1;
+    s.practice=practice;s.mystery.roll.released=released;
+    R.step(s,p.id,null,'knock',at);
+    R.step(s,p.id,{...p,lamp:lit},'',at+age);
+    assert.equal(Boolean(s.mystery.roll.vent),expected,'age '+age);
+    R.step(s,p.id,{...p,lamp:true},'',at+5800);
+    assert.equal(Boolean(s.mystery.roll.vent),expected);
+  }
+});
+test('a helper can clear the visitor before the hidden 1-B mark becomes readable',()=>{
+  const s=caught(),at=s.tickAt+20,p=s.players.p1;
+  R.step(s,'p1',null,'knock',at);
+  beam(s,at+480);
+  assert.equal(s.lockup.drivenAt,at+480);
+  R.tick(s,at+3100);
+  assert(!s.mystery.roll.vent);
+  R.step(s,p.id,{...p,lamp:false},'',at+3250);
+  assert.equal(M.view(s,'p2').mystery.roll.vent,true);
+  assert(!s.mystery.roll.letters.some(Boolean));
+});
+test('an opened locker cancels the visitor even if the helper turns on the beam later',()=>{
+  const s=caught(),at=s.tickAt+50,q=s.players.p2;
+  R.step(s,'p1',null,'knock',at);
+  Object.assign(q,{floor:2,x:W.lockup.x,z:W.spots.rescue.z,yaw:Math.PI,pitch:-.4,lamp:false});
+  R.step(s,'p2',null,'use',at+650);
+  assert.equal(s.lockup.freedAt,at+650);
+  beam(s,at+950);
+  assert.equal(s.lockup.drivenAt,null);
+  s.players.p1.lamp=false;
+  R.tick(s,at+3450);
+  assert(!s.mystery.roll.vent);
+});
+
+test('both sides share a single approach, suppressed when the rescuer occupies the same space',()=>{
+  const visit=vm.runInNewContext(fs.readFileSync(require.resolve('../render.js'),'utf8')+'\nlockerVisit');
+  const s=caught(),at=s.tickAt+40,cell=W.lockup;
+  R.step(s,'p1',null,'knock',at);
+  const sample=(n,id='p1')=>visit(M.view(s,id),at+n,cell);
+  assert.equal(sample(299),null);
+  const a=sample(2400);
+  assert(a.z<sample(930).z && a.bend>.45 && a.fade===1);
+  assert.deepEqual(a,sample(2400,'p2'));
+  assert.notEqual(a.tilt,sample(3600).tilt);
+  assert.equal(sample(5400),null);
+  Object.assign(s.players.p2,{floor:2,x:a.x,z:a.z});
+  assert.equal(sample(2400),null);
+  beam(s,at+2900);
+  assert(sample(3120).recoil>0);
+  assert.equal(sample(3350),null);
+});
+test('the paper records a roster clue, never a pupil name or a required stamp',()=>{
+  const s=caught(),at=s.tickAt+10;
+  R.step(s,'p1',{...s.players.p1,lamp:false},'knock',at);
+  R.tick(s,at+2700);
+  const copy=JSON.parse(JSON.stringify(s));
+  const page=M.rollNotes(copy);
+  assert.match(page,/2-B 사물함.+1-B.+13번/);
+  assert.match(page,/창가.+출석부/);
+  assert(!page.includes(copy.mystery.roll.pupil));
+  assert(!copy.mystery.roll.letters.some(Boolean));
+});
 test('five windows in the exported steel pass sight lines through the door, with metal between them',()=>{
   const src=fs.readFileSync(require.resolve('../school-props.js'),'utf8');
   const [points,faces]=vm.runInNewContext(src+';SCHOOL_PROPS.models.lockupDoor').map(s=>Buffer.from(s,'base64'));

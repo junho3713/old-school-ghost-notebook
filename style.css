@@ -308,6 +308,10 @@ body:has(#overlay:not([hidden]) .glassVisit) :is(header,#hud){visibility:hidden}
   color:#643526;background:#d8d3b9;font:700 1rem/1.75 var(--serif);
 }
 #toast {width:max-content;word-break:keep-all;overflow-wrap:anywhere}
+#use.inLocker {transform:translateY(7vh)}
+@media(max-width:680px) and (orientation:portrait) {
+  #use.inLocker {transform:translateY(10vh)}
+}
 @media (max-width:680px) and (orientation:portrait){
   #use.belowPrint {transform:translateY(9vh)}
 }

@@ -306,7 +306,7 @@
       s.bookDrop={floor:p.floor,x:p.x,z:p.z,room:room(p)};
     }
     p.trapped=true; p.knocks=0; p.caughtByBell=byBell;p.fitting=false;
-    s.lockup={id:p.id,caughtAt:now,knockAt:null,freedAt:null};
+    s.lockup={id:p.id,caughtAt:now,knockAt:null,firstKnockAt:null,drivenAt:null,freedAt:null};
     if(s.music.steadyBy===p.id) s.music.steadyBy=null;
     if(s.music.guardBy===p.id){s.music.guardBy=null;s.music.guardSince=0;}
     warpTo(p,S('rescue'),now);
@@ -480,6 +480,30 @@
     if(empty)Object.assign(g,{x:anchor.targetX,z:anchor.targetZ,yaw:0,neck:0,gaze:0,bow:0});
     Object.assign(g,{due:0,pursuing:null,stepAt:null,stoppedAt:null,strikeAt:null});
   }
+  function tickLocker(s,free,now){
+    const door=s.lockup;
+    if(!Number.isFinite(door?.firstKnockAt) || door.freedAt!=null)return;
+    const age=now-door.firstKnockAt,captive=s.players[door.id];
+    if(age<300 || age>=5400 || !captive?.trapped || captive.away)return;
+    // Light from outside can drive the visitor off but cannot erase the mark
+    // behind the grille. Only the captive can see it in the dark.
+    const roll=s.mystery.roll;
+    if(age>=2600 && !s.practice && !roll.released && captive.lamp===false)roll.vent=true;
+    if(s.mode!=='coop' || door.drivenAt!=null)return;
+    const cell=world().lockup,vent={x:cell.x,y:cell.eye,z:cell.z};
+    for(const p of free){
+      if(p.away || p.trapped || p.fitting || !p.lamp || p.floor!==cell.floor ||
+         p.z<=vent.z || room(p)!==S('rescue').room)continue;
+      // A reconnect can clear the away flag before the next accepted pose.
+      // Require fresh aim in this encounter, even on the captive's tick.
+      if(!(p.movedAt>=door.firstKnockAt && p.movedAt<=now && now-p.movedAt<=500))continue;
+      const dx=vent.x-p.x,dy=vent.y-1.59,dz=vent.z-p.z,d=Math.hypot(dx,dy,dz);
+      const ray=(Math.sin(p.yaw)*dx+Math.cos(p.yaw)*dz)*Math.cos(p.pitch)+dy*Math.sin(p.pitch);
+      if(d>6.3 || !(ray>=.972*d) || blockedReach(world().floors[cell.floor],p,vent,1.59,'rescue'))continue;
+      door.drivenAt=now;
+      return;
+    }
+  }
   function tick(s,now) {
     const dt=Math.max(0,Math.min((now-s.tickAt)/1000,.5));
     s.tickAt=now;
@@ -488,6 +512,7 @@
     const free=actors(s).filter(p=>!p.trapped);
     tickBell(s,free,now);
     tickCast(s,free,now,dt);
+    tickLocker(s,free,now);
     if(s.day!==2 || s.phase!=='active' || !s.music.startedAt || s.music.sealed) {s.music.cue=null;return;}
     const inMusic=free.filter(p=>!p.trapped && room(p)===S('piano').room);
     const music=s.music;
@@ -850,6 +875,8 @@
       if(action!=='use' && action!=='knock') return '2-B 폐교실에 갇혔다.';
       const door=s.lockup??={id:p.id,caughtAt:null,freedAt:null};
       if(s.mode==='coop' && door.knockAt!=null && now-door.knockAt<460)return '';
+      // Old saves with earlier knocks have already spent the encounter.
+      if(p.knocks===0 && door.firstKnockAt==null)door.firstKnockAt=now;
       door.knockAt=now;
       p.knocks++;
       if(s.mode==='solo' && p.knocks>=3) {release(s,p,now); return '잠금쇠가 열렸다.';}

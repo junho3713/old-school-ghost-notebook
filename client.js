@@ -235,6 +235,37 @@
     connectShot(source,gain,.87*pan);source.start();
   }
   let lastLockerCue='', latchClip;
+  let ventBreath,breathAt=null,stopBreath;
+  function breathSound(clock){
+    const e=game?.lockup;
+    if(!sound || document.hidden || !game || game.phase!=='active' || panel==='pause' || readingSolo() ||
+       !e || e.id!==seat || !own()?.trapped || e.drivenAt!=null || !Number.isFinite(e.firstKnockAt)){
+      stopBreath?.();stopBreath=null;return;
+    }
+    // A single filtered exhale as the face reaches the vent. A late
+    // reconnect must not play it over the closing latch.
+    const age=clock-e.firstKnockAt;
+    if(breathAt===e.firstKnockAt || age<2010 || age>2350 || audioCtx?.state!=='running' ||
+       !audioCtx.createBufferSource)return;
+    breathAt=e.firstKnockAt;
+    if(!ventBreath){
+      const rate=audioCtx.sampleRate;
+      ventBreath=audioCtx.createBuffer(1,Math.ceil(.98*rate),rate);
+      const out=ventBreath.getChannelData(0);
+      let rumble=0,hiss=0,wind=0;
+      for(let i=0;i<out.length;i++){
+        const t=i/rate,air=Math.random()*2-1;
+        rumble+=.036*(air-rumble);hiss+=(.24-.16*t)*(air-hiss);
+        wind+=.0019*(air-wind);
+        const attack=Math.min(1,t*15),end=Math.min(1,(out.length-i)/(.32*rate));
+        const pressure=.69+.25*Math.sin(t*12)+Math.min(.22,Math.abs(wind)*6);
+        out[i]=(hiss-.7*rumble)*attack*end*end*pressure;
+      }
+    }
+    const source=audioCtx.createBufferSource(),gain=audioCtx.createGain();
+    source.buffer=ventBreath;gain.gain.value=.26;
+    stopBreath=connectShot(source,gain,-.1);source.start();
+  }
   function lockerSound(clock){
     const event=game.lockup;
     if(!event){lastLockerCue='';return;}
@@ -384,6 +415,7 @@
     source.start();
   }
   function ambient(t) {
+    if(stopBreath || game?.lockup?.firstKnockAt!=null)breathSound(game?gameTime(t):0);
     if (!game || game.phase!=='active') {themeTrack?.silence();pianoTrack?.leave();return;}
     modelStep(t);paneSound(t);
     if(panel!=='pause' && !readingSolo() && !document.hidden)washroomSound(t);
@@ -546,7 +578,9 @@
     const cell=WORLD.lockup;
     // Let a slight upward glance clear a louvre instead of permanently hiding the other face.
     const peek=Math.max(-.028,Math.min(.036,(camera.pitch-.035)*.34));
-    return {...camera,locked:true,x:cell.x,z:cell.z-cell.depth,floor:cell.floor,eyeHeight:cell.eye+peek};
+    const portrait=Math.max(0,Math.min(1,(innerHeight/innerWidth-1.35)*1.32));
+    const lean=portrait*Math.min(1,Math.max(0,(-camera.pitch-.23)*3.7));
+    return {...camera,locked:true,x:cell.x,z:cell.z-cell.depth-.081*lean,floor:cell.floor,eyeHeight:cell.eye+peek};
   }
   function showDay(){
     clearTimeout(dayTimer);
@@ -1746,11 +1780,34 @@
     }else if(hall)call='종이 멎을 때까지 움직이지 마.';
     setText($('bellCall'),call);
   }
+  function lockerHint(clock){
+    const e=game.lockup;
+    if(!Number.isFinite(e?.firstKnockAt) || e.freedAt!=null)return '';
+    const age=clock-e.firstKnockAt,driven=e.drivenAt!=null,roll=game.mystery.roll;
+    if(age<300 || !game.players[e.id]?.trapped)return '';
+    if(e.id!==seat){
+      if(driven && clock-e.drivenAt<2250)return '형체가 물러난다. 가운데 철문을 열자.';
+      if(!driven && age<5400 && WORLD.roomAt(camera.floor,camera.x,camera.z)?.id==='empty2')
+        return '누가 철문 앞에 서 있다. 통풍구를 손전등으로 비춰 보자.';
+      return '';
+    }
+    if(!game.practice && !roll.released){
+      if(roll.vent && !camera.lamp)return camera.pitch<-.37?'빨간 동그라미가 수첩에 옮겨졌다.':'통풍구 아래 쪽지가 바뀌었다. 내려다보자.';
+      if(!roll.vent && age<5400){
+        if(!camera.lamp)return '철문 아래서 종이 긁는 소리가 난다.';
+        return driven?'얼굴이 사라졌다. 손전등을 끄고 쪽지를 보자.':'「눈이 마주치면 손전등을 꺼.」';
+      }
+    }
+    if(driven && clock-e.drivenAt<2000)return '바깥에서 비친 불빛에 얼굴이 물러났다.';
+    return '';
+  }
   function hud(force=false) {
     if(!game||!own()||departure)return;
     const t=performance.now();if(!force && t<hudAt)return;hudAt=t+140;
     setText($('chapter'),game.practice?'음악실 봉인 연습':game.day+'일차');
     setText($('motionLabel'),own().trapped?'시선':'이동');
+    $('aim').hidden=own().trapped;
+    $('use').classList.toggle('inLocker',own().trapped);
     if(game.book!==seat)lastPage='';
     $('bookBtn').classList.toggle('newPage',game.book===seat && lastPage!==RULES.notes(game,seat));
     const a=game.science.sealed,b=game.music.sealed;
@@ -1769,7 +1826,8 @@
     const knockAge=clock-(game.lockup?.knockAt??-Infinity);
     const helper=own().trapped && other && !other.trapped && other.floor===WORLD.lockup.floor &&
       Math.hypot(other.x-WORLD.lockup.x,other.z-WORLD.lockup.z)<2.2;
-    setText($('partner'),other&&peerAway?'동료 연결이 끊겼다. 괴담은 계속된다.':
+    const warning=lockerHint(clock);
+    setText($('partner'),other&&peerAway?'동료 연결이 끊겼다. 괴담은 계속된다.':warning?warning:
       other?.fitting && !game.science.installed?(RULES.pinSupported(game,other.id)?
         '동료가 핀을 맞추고 있다. 불빛을 유지하자.':'동료가 핀을 맞추고 있다. 모형의 얼굴을 비추자.'):
       other?.trapped && knockAge>=0 && knockAge<1450?'똑, 똑. 2-B 분실물 사물함이 울린다.':

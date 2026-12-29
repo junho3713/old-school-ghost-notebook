@@ -47,6 +47,26 @@ function load({search='',local=storage(),session=storage(),history=historyState(
     visible(on){document.hidden=!on;listeners.get('visibilitychange')();}};
 }
 const markup=src('page.html');
+// Exercise the encounter against a silent, in-memory buffer. There is no
+// audio device in this test and a muted preview must not allocate a clip.
+{
+  let made=0,played=0,stopped=0;
+  const game={phase:'active',lockup:{id:'p1',firstKnockAt:1000}};
+  const ctx={game,sound:false,document:{hidden:false},panel:'',seat:'p1',
+    readingSolo:()=>false,own:()=>({trapped:true}),connectShot:()=>()=>stopped++,
+    audioCtx:{state:'running',sampleRate:24000,createBuffer(_,n){
+      made++;const data=new Float32Array(n);return {getChannelData:()=>data};
+    },createGain:()=>({gain:{}}),createBufferSource:()=>({start(){played++;}})}};
+  const js=src('client.js');
+  const exhale=vm.runInNewContext(js.slice(js.indexOf('let ventBreath'),js.indexOf('function lockerSound'))+'\nbreathSound',ctx);
+  exhale(3120);assert.equal(made,0);
+  ctx.sound=true;exhale(3010);exhale(3200);
+  assert.equal(made,1);assert.equal(played,1);
+  game.lockup.drivenAt=3230;exhale(3240);assert.equal(stopped,1);
+  game.lockup={id:'p1',firstKnockAt:5000};exhale(7900);assert.equal(played,1);
+  game.lockup={id:'p1',firstKnockAt:9000};exhale(11060);assert.equal(played,2);
+  ctx.sound=false;exhale(11120);assert.equal(stopped,2);assert.equal(made,1);
+}
 for(const id of ['schoolTheme','schoolPiano']){
   const tag=markup.match(new RegExp('<audio id="'+id+'"[^>]*>'))[0];
   assert(tag.includes(' muted ') && !tag.includes('autoplay'));

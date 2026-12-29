@@ -209,6 +209,18 @@ function frameDigest(wide){
       if(handBytes)assert.equal(bytes,handBytes,'each tap must reuse the hand buffer');
     }
   }
+  const trapped=require('../rules.js').create('solo',1000);
+  trapped.players.p1.trapped=true;
+  trapped.lockup={id:'p1',firstKnockAt:1200,knockAt:1200};
+  const cell=require('../world.js').lockup;
+  const peek={locked:true,floor:2,x:cell.x,z:cell.z-cell.depth,eyeHeight:cell.eye,yaw:0,pitch:.035,lamp:true};
+  const beforeVisit=bytes;
+  for(const [age,seen] of [[200,false],[1400,true],[2400,true],[3800,true],[5400,false],[2900,true],[3300,false]]){
+    if(age===2900)trapped.lockup.drivenAt=1200+2800;
+    counts=[];renderer.draw(peek,trapped,[],'normal',1200+age);
+    assert.equal(counts.filter(n=>n===42874).length,Number(seen),'the same pianist appears behind the louvres once');
+    assert.equal(bytes,beforeVisit,'no geometry upload in the locker');
+  }
   const camera={floor:2,x:20.7,z:5.3,yaw:-2.65,pitch:-.14,lamp:false};
   const peer={floor:2,x:18.44,z:4.2,yaw:2.61,pitch:.16,lamp:true};
   const team=require('../rules.js').create('coop',1000);

@@ -353,6 +353,24 @@ test('the notebook heart and the interactive pin share a mark, including after a
   assert(a.peek().game.science.installed);assert.equal(a.peek().game.day,1);
   a.click('bookBtn');assert.doesNotMatch(a.el('collected').innerHTML,/data-item="heart"/);
 });
+test('muted play remembers the first knock and the dark note across a reload without replaying the visit',()=>{
+  const s=RULES.create('solo',100),p=s.players.p1;
+  Object.assign(p,{x:14,z:9.6});s.mystery.keyTaken=true;
+  s.book=p.id;s.bookDrop=null;s.mystery.bookFound=true;
+  RULES.tick(s,200);RULES.tick(s,s.bell.ringAt);
+  RULES.step(s,p.id,{...p,x:14.3},'',s.tickAt+100);
+  const disk=storage(s),b=tab(disk,{now:()=>0});
+  b.click('continueSolo');b.click('use');b.frame(1000);b.frame(3000);
+  const start=b.peek().game.lockup.firstKnockAt;
+  assert.equal(b.el('aim').hidden,true);
+  b.click('lightBtn');b.frame(3800);b.hide();
+  assert.equal(disk.read().mystery.roll.vent,true);
+  const a=tab(disk);a.click('continueSolo');a.click('use');
+  assert.equal(a.peek().game.lockup.firstKnockAt,start);
+  assert.match(a.el('partner').textContent,/쪽지/);
+  a.click('use');assert(!a.peek().game.players.p1.trapped);assert(!a.el('aim').hidden);
+  assert.match(MYSTERY.rollNotes(a.peek().game),/2-B 사물함/);
+});
 test('a legacy lockup resumes inside, remembers signals and never saves a pose inside solid geometry',()=>{
   const s=RULES.create('solo',100),p=s.players.p1;
   Object.assign(p,{x:14,z:9.6});s.mystery.keyTaken=true;

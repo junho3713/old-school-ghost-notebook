@@ -27,7 +27,7 @@
   const freshTape=()=>({track:16,motion:'',at:null});
   function newRoll(){
     const {roster}=w().nameTag;
-    return {pupil:roster[Math.floor(Math.random()*roster.length)],letters:['','',''],seen:false,released:false,retryAt:0,
+    return {pupil:roster[Math.floor(Math.random()*roster.length)],letters:['','',''],seen:false,vent:false,released:false,retryAt:0,
       registerAt:null,tape:freshTape(),tag:{open:false,at:null}};
   }
   function rollReady(s,p){
@@ -132,10 +132,11 @@
   function rollNotes(s){
     const r=s.mystery.roll;
     if(s.practice||!r)return '';
-    if(!r.seen && !r.trace && !r.shoes && r.tag?.at==null && r.tape?.at==null && !r.letters.some(Boolean) && !s.mystery.clockRead && !s.mystery.deskRead && !s.music.sealed)return '';
+    if(!r.seen && !r.vent && !r.trace && !r.shoes && r.tag?.at==null && r.tape?.at==null && !r.letters.some(Boolean) && !s.mystery.clockRead && !s.mystery.deskRead && !s.music.sealed)return '';
     const [a,b,c]=r.letters;
     if(r.released)return '마지막 출석 · 13번 '+r.letters.join('')+'　출석\n「네.」 작은 대답이 들리자 1-B 출석부에서 13번 옆의 ×가 ○로 바뀌었다.';
     const lines=['여백에 번진 글씨 · 13번　'+r.letters.map(v=>v||'□').join(' ')];
+    if(r.vent)lines.push('2-B 사물함　손전등을 끄자 쪽지에 「1-B　13번」이 비쳤다. 누군가 번호에 빨간 동그라미를 쳤다.');
     if(r.trace)lines.push(r.shoes?'복도 바닥에 찍힌 뒤축. 수첩에 본뜬 발자국을 실내화 밑창에 대 보자.':
       '하교 종이 멎자 젖은 발자국이 남았다. 뒤축에서 딱 한 줄이 비었다. 현관 분실 실내화장을 살펴보자.');
     if(r.shoes)lines.push('현관 13번 칸　왼쪽에 1-B, 오른쪽에 13. 이름을 지운 자리가 아직 젖어 있다.');
