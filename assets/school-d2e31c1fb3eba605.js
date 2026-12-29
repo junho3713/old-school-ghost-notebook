@@ -1964,6 +1964,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       s.items.heart&&!s.science.installed&&'심장 모형',c.stubDriver&&'일자드라이버',
       c.chestPin&&!s.science.installed&&'황동 핀'].filter(Boolean);
     if(held.length)entries.push('소지품　'+held.join(' · '));
+    if(s.items.cloth)entries.push('흰 천의 자수　피아노 옆에 붉은 꽃무늬가 있다. 한가운데가 지그재그로 갈라졌다.');
     if(s.science.installed)entries.push('가슴을 닫자 모형의 어깨에 걸린 흰 실밥이 떨렸다.');
     else if(s.items.heart){
       entries.push('심장 뒷면　둥근 금속판 한쪽에 파란 물감이 말라붙었다. 가운데 구멍에서 자국이 뚝 끊긴다.');
@@ -2031,6 +2032,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     if(c.pullRead)entries.push('','문고리 옆 연습 쪽지',mystery().pullWarning,mystery().pullLead(s));
     if(s.practice)entries.push('','연습용 덧글','문고리를 잡고 메트로놈의 추를 고정한다. 세 음을 순서대로 누른 뒤 뚜껑에 부적을 붙인다. 건반은 숫자 1~7, 인장은 부적 뒷면 그림 순서로 누른다.');
     else{
+      if(s.items.cloth){
+        const log=c.sealLeft && c.sealRight?filed:entries;
+        log.push('','흰 천의 자수','피아노 옆에 갈라진 붉은 꽃. 방송 원고에 찍힌 반쪽 도장과 꽃잎 모양이 같다.');
+      }
       entries.push('','악보에 남은 흔적',
         chalk.length?'칠판에 적혀 있던 두 음　'+chalk.join(' · '):'앞의 두 칸에서 분필 가루가 묻어난다. 「피아노 뒤 칠판, 창문에 가까운 쪽은 아직 안 지웠어.」',
         ...(chalk.length?[last?'칠판의 셋째 칸에도 거울의 음이 붉게 남았다. 왼쪽부터 차례로 읽는다.':'셋째 칸에는 물이 떨어지는 수도와 거울 그림. 어제 03이 보인 곳이다.']:[]),
@@ -2299,7 +2304,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       case 'musicDoor': case 'musicRearDoor':return openMusic(s,id,key,now);
       case 'rescue': if(other?.trapped) {release(s,other,now); return '동료를 구출했다.';} return '';
       case 'mannequin':
-        if(g.sealed) return '천 아래가 고요하다.';
+        if(g.sealed) return s.practice || m.sealed?'천 아래가 고요하다.':'천 아래가 고요하다. 수놓은 피아노 옆에 붉은 부적이 두 조각으로 갈라져 있다.';
         if(s.mode==='solo' && !g.stand) {g.stand=true;g.watched=true;g.due=0;return '예비 손전등을 받침대에 고정했다.';}
         if(s.mode==='coop' && (!other || !looking(s,other))) return '손을 뻗자 모형의 눈이 움직인다. 동료의 불빛이 닿지 않는다.';
         if(!g.installed) {
@@ -4373,6 +4378,94 @@ function drawMusicDoorSlip(c){
   c.beginPath();c.restore();
 }
 
+// Woven warning on the shroud hem, 208 x 176. The torn flower is one seal
+// split across two scraps, independent of the order of the three stamps.
+function drawShroudLabel(c){
+  const ink='#1d2430',blue='#414957',brass='#c5965a',red='#912719',silk='#ffe7b8';
+  let seed=194404;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  function line(color,width,...p){
+    c.beginPath();c.moveTo(p[0],p[1]);
+    for(let i=2;i<p.length;i+=2)c.lineTo(p[i],p[i+1]);
+    if(width){c.strokeStyle=color;c.lineWidth=width;c.stroke();}
+    else{c.fillStyle=color;c.fill();}
+  }
+  function disc(x,y,r,color){
+    c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=color;c.fill();
+  }
+  c.save();c.beginPath();c.rect(0,0,208,176);c.clip();
+  c.fillStyle='#e7d5af';c.fillRect(0,0,208,176);
+  c.lineJoin=c.lineCap='round';
+  for(const [x,y,r] of [[11,51,33],[55,163,17],[197,119,37],[128,9,25]]){
+    for(let i=0;i<36;i++)disc(x+(rand()-.5)*r,y+(rand()-.5)*r,rand()*r*.65,'#6b32100d');
+  }
+  // Open lid, prop stick, bent rim, three legs and the pedal lyre.
+  line(ink,0,22,80,20,41,24,34,36,29,86,24,98,29,116,48,113,55,87,77,82,77);
+  line(blue,0,26,68,25,40,35,33,83,28,101,42,90,46,82,42,61,49);
+  line(brass,2,24,75,86,66,112,51);
+  line(ink,4,104,57,94,85);
+  for(const [x,y,h] of [[28,111,29],[88,115,30],[110,91,35]]){
+    line(ink,0,x-6,y,x+5,y,x+2,y+h,x-3,y+h);
+    line(brass,1.8,x-4,y+6,x+3,y+6);
+    disc(x,y+h+1,3.6,ink);disc(x-1,y+h,1.6,brass);
+  }
+  line(ink,4,54,112,59,133,68,133,71,113);
+  line(brass,2.5,60,134,57,137,65,136);
+  line(ink,0,21,77,79,74,92,79,110,81,117,85,117,98,95,117,18,112,18,103,22,94);
+  line('#755034',0,26,81,80,79,109,86,96,94,27,90);
+  for(let i=0;i<7;i++)line(brass,1,34+i*7,82,42+i*8,90);
+  line(ink,0,38,91,40,71,74,73,77,93);
+  line(brass,1.7,42,76,70,78);
+  line(blue,3,98,101,113,89);
+  line(brass,1.4,21,109,92,114);
+  // Oversized ivory fronts keep the alternating groups legible at a distance.
+  line('#fff1cb',0,27,92,91,96,90,110,22,106);
+  for(let i=1;i<11;i++){
+    const x=27+64*i/11,y=92+4*i/11;
+    line(ink,1.15,x,y,x-4+3*i/11,y+14);
+    if(![3,7,10].includes(i))line(ink,3.6,x,y,x-2,y+7);
+  }
+  // The two embroidered pieces have matching edges and a clear strip
+  // of unstitched flax between them. The seal continues across the gap.
+  const seam=[0,-6,4,-4,5,-5,4,-5,4,-3,0];
+  for(const side of [-1,1]){
+    c.save();c.translate(158+side*6,86+side*3);c.rotate(side*.063);
+    const cut=seam.flatMap((x,i)=>[x,-52+i*10.4]);
+    line(red,0,side*27,-52,...cut,side*27,52);c.clip();
+    line(silk,1.8,0,-46,side*22,-46,side*22,46,0,46);
+    line('#ffc984',1,...cut);
+    disc(0,0,20,silk);disc(0,0,17,red);
+    for(let i=0;i<5;i++){
+      const a=i*Math.PI*.4;
+      disc(8*Math.sin(a),-8*Math.cos(a),5.4,silk);
+    }
+    disc(0,0,4,'#652416');
+    for(const end of [-1,1]){
+      line(silk,2.4,0,end*25,side*13,end*33,0,end*40);
+      disc(side*16,end*40,1.7,silk);
+    }
+    c.restore();
+  }
+  for(let i=0;i<6;i++){
+    const x=139+rand()*44;
+    line('#762919a6',rand()*1.8+.5,x,137,x+.7,140+rand()*11);
+  }
+  for(let x=1;x<208;x+=2)line('#fff5c917',.8,x,0,x+1,176);
+  for(let y=0;y<176;y+=2)line('#45291715',.9,0,y,208,y+1);
+  for(let i=0;i<900;i++){
+    const x=208*rand(),y=176*rand();
+    line(i%3?'#fff4cc35':'#331c1b29',.75,x,y,x+1+rand()*3,y+.8);
+  }
+  for(const [x,y,w,h] of [[10,10,188,0],[10,166,188,0],[10,10,0,156],[198,10,0,156]]){
+    for(let k=0;k<w+h-4;k+=7){
+      const u=x+(w?k:0),v=y+(h?k:0);
+      line('#775533',1.7,u,v,u+(w?4:1),v+(h?4:1));
+      if(rand()<.09)line('#967757',.8,u,v,u+rand()*8-4,v+rand()*7);
+    }
+  }
+  c.beginPath();c.restore();
+}
+
 ;
 /* Reverse of the joined talisman. Local coordinates are 336 × 456.
    Press IDs match the brass sun, crescent and plum on the piano lid. */
@@ -5485,6 +5578,21 @@ function rollReflection(r,reader,localCount,clock){
   return {distance,fade,hand:clamp(lift/680),fright,palm,
     ink:localCount==null?0:r.released?clamp(1-lift/1400):remaining>0?clamp(1-(3800-remaining)/415):1};
 }
+// The server has already put both players at the entrance. Use a local
+// insert at the original stand so a wandering cast cannot put us in a wall.
+function shroudPose(ms,spot,aspect){
+  function ease(a,b){
+    const t=Math.max(0,Math.min(1,(ms-a)/(b-a)));
+    return t*t*(3-2*t);
+  }
+  const settle=ease(310,1560),read=ease(1140,3030);
+  const azimuth=.32-.25*settle-.09*read;
+  const radius=.99+.63*settle-1.02*read+Math.max(0,.64-aspect)*.88*read;
+  const pulse=Math.exp(-(((ms-1540)/84)**2))+.45*Math.exp(-(((ms-1770)/96)**2));
+  return {floor:2,x:spot.targetX+radius*Math.sin(azimuth),z:spot.targetZ+radius*Math.cos(azimuth),
+    yaw:Math.PI+azimuth,pitch:-.072-.122*settle+.104*read,eyeHeight:1.584-.204*settle-.224*read,
+    lamp:true,lift:1-settle,pulse};
+}
 // Local presentation clock only. Winning, saving and both players' last
 // positions remain authoritative even when a player skips the walk.
 function departurePose(ms,gate,returned){
@@ -5623,6 +5731,7 @@ function createSchoolRenderer(canvas) {
     uniform mediump vec4 keyAction;
     uniform mediump vec4 basinShape, washMotion;
     uniform vec4 pianistPose,castPose;
+    uniform mediump vec2 drape;
     uniform mediump vec4 ventPose;
     uniform lowp float spareTorch;
     uniform vec3 pianistLook, eyeCentres[2];
@@ -5653,7 +5762,22 @@ function createSchoolRenderer(canvas) {
         material.x=23.;
       }
       // This mesh uses the otherwise unused emission slot for its Blender joint tags.
-      if(surface.y < -95.5){
+      if(surface.y < -16.5 && surface.y> -18.5){
+        if(surface.y> -17.5){
+          // The crown comes to rest first. The hem is still billowing
+          // when the linen takes the impression of the nose and sockets.
+          float slack=clamp((1.926-pos.y)*.64,0.,1.);
+          float lift=drape.x;
+          float drop=lift*(1.14+slack*.88);
+          localPos.y+=drop;
+          localPos.xz*=1.+lift*(.42+.13*sin(18.*pos.y+7.*lift));
+          localPos.x+=lift*slack*.062*sin(pos.y*5.+lift*8.);
+          vec2 chest=(pos.xy-vec2(.046,1.25))*vec2(7.,8.);
+          float breath=.052*drape.y*exp(-dot(chest,chest))*smoothstep(.0,.2,pos.z);
+          localPos.z+=breath;
+          localNormal.xy+=breath*chest*vec2(14.,16.);
+        }
+      }else if(surface.y < -95.5){
         // Flex at the metacarpals. The middle finger hits first and the
         // two outer fingers remain crooked. Keep the cuff under the silver.
         float fingers=smoothstep(.118,.165,-pos.x);
@@ -5809,7 +5933,7 @@ function createSchoolRenderer(canvas) {
       gl_Position=vec4((delta.z*basis.x-delta.x*basis.y)*scale.x,
         (delta.y*basis.z-ahead*basis.w)*scale.y,1.0004*depth-.085,depth);
       world=p; normal=n; tint=colour; coords=mapping; style=material;
-      if(surface.y< -19.5 && abs(figurePoint.w-keyAction.x)<.25 && keyAction.z<.5)
+      if(surface.y< -19.5 && surface.y> -90.5 && abs(figurePoint.w-keyAction.x)<.25 && keyAction.z<.5)
         tint*=vec3(1.,1.-keyAction.y*9.,1.-keyAction.y*17.);
     }`;
   const frag = `
@@ -5993,6 +6117,7 @@ function createSchoolRenderer(canvas) {
       if(keyAction.z>.5){
         gl_FragColor=vec4(toneAndFog(keySurface()),1.);return;
       }
+      bool linen=style.y< -16.5 && style.y> -18.5;
       if(style.y< -95.5){
         // Cold light from the silver returns through the thin fingers. Keep
         // the sleeve dark, without lighting any other part of the restroom.
@@ -6616,6 +6741,17 @@ function createSchoolRenderer(canvas) {
         vec2 cell=vec2(mod(atlasIndex,4.),floor(atlasIndex/4.));
         base*=texture2D(tex,(cell+.008+fract(coords)*.984)/4.,m>29.5?-1.:0.).rgb;
       }
+      if(linen){
+        // Sample the same stitches in rest space on both versions of the
+        // cloth. No decal geometry to intersect the pleats during the drop.
+        vec3 p=figurePoint.xyz;
+        bool folded=style.y< -17.5;
+        vec2 patchUV=vec2(.5)+(folded?p.xz/vec2(.193,.161):vec2(p.x,1.11-p.y)/vec2(.245,.208));
+        if((folded?p.y>.05:p.z>.14) && max(abs(patchUV.x-.5),abs(patchUV.y-.5))<.5){
+          vec3 thread=texture2D(labels,(vec2(854.5,302.5)+vec2(207.,175.)*patchUV)/2048.).rgb;
+          base=thread*(.78+.27*base);
+        }
+      }
       if(study.z< -1.5){
         // Raking light along the brass rims on the raised lid. The room
         // switches and the player's actual torch remain untouched.
@@ -6760,6 +6896,9 @@ function createSchoolRenderer(canvas) {
       vec3 toSurface=ray*inversesqrt(dist2);
       float angle=dot(toSurface,direction);
       float cone=smoothstep(.88,.972,angle)*(.32+.68*smoothstep(.955,.994,angle));
+      if(linen && style.y> -17.5){
+        cone=max(cone,.78*smoothstep(.68,.968,angle));
+      }
       // Spread the hand-held beam across the two close-up paper clues.
       // This still multiplies by the actual torch state below.
       if(study.z<-.5)cone=smoothstep(.69,.89,angle)*(.43+.26*smoothstep(.88,1.,angle));
@@ -6806,7 +6945,10 @@ function createSchoolRenderer(canvas) {
       }
       illumination+=vec3(1.,.925,.776)*lamp*cone*(.39+.61*max(0.,dot(n,-toSurface)))*2.18/(1.+dist2*.075);
       illumination+=partnerLight(n);
-      float emission=(m>9.5 && m<10.5 && style.y>2.5)?1.75:abs(style.y)*fixture.w;
+      if(linen && style.y> -17.5){
+        illumination+=vec3(.21,.32,.44)*lamp*max(0.,dot(n,vec3(.81,.54,.18)));
+      }
+      float emission=linen?0.:(m>9.5 && m<10.5 && style.y>2.5)?1.75:abs(style.y)*fixture.w;
       vec3 color=base*(illumination+vec3(emission));
       if(departure.z!=0. && world.z>14.){
         vec3 bulb=vec3(9.02,2.76,21.45);
@@ -7100,6 +7242,7 @@ function createSchoolRenderer(canvas) {
   uniforms.keyGlint=gl.getUniformLocation(program,'keyGlint');
   uniforms.mirrorTouch=gl.getUniformLocation(program,'mirrorTouch');
   uniforms.glassBeat=gl.getUniformLocation(program,'glassBeat');
+  uniforms.drape=gl.getUniformLocation(program,'drape');
   uniforms.rollInk=gl.getUniformLocation(program,'rollInk');
   uniforms.dutyGlass=gl.getUniformLocation(program,'dutyGlass');
   uniforms.spareTorch=gl.getUniformLocation(program,'spareTorch');
@@ -7371,6 +7514,7 @@ function createSchoolRenderer(canvas) {
   // Last column of the lower four label rows, before the six seal backs.
   const slipX=1067,slipY=242;
   lc.save();lc.translate(slipX,slipY);drawMusicDoorSlip(lc);lc.restore();
+  lc.save();lc.translate(854,302);drawShroudLabel(lc);lc.restore();
   function signTexture(text,type='room'){
     if(type==='sealBack'){
       const [x,y]=sealRect(text);
@@ -7378,7 +7522,8 @@ function createSchoolRenderer(canvas) {
     }
     if(type==='tornSeal')return printUV('seal');
     const key=type+text;if(labelIndex.has(key))return labelIndex.get(key);
-    const n=labelIndex.size,i=n<24?n:n+Math.floor((n-24)/5);
+    // The lower four rows leave two columns for the linen and music slip.
+    const n=labelIndex.size,i=n<24?n:n+Math.floor((n-24)/4)*2;
     const x=(i%6)*256,y=Math.floor(i/6)*80;
     const sx=213/256;
     if(y>=640)throw Error('School sign rows overlap the prop atlas');
@@ -7781,6 +7926,8 @@ function createSchoolRenderer(canvas) {
         const grip=name==='rescuer' && p[0]>.09 && p[1]>1.282 && p[1]<1.43 && p[2]>.125 &&
           (hex==='#39756b'||hex==='#1e2325'||hex==='#b5c2c0'||hex==='#272929');
         let joint=name==='mirrorFingers'?-96:grip?-11:arm?-10:pilot?.78:0;
+        if(mat===FABRIC && name==='vigilLinen')joint=-17;
+        if(mat===FABRIC && name==='foldedLinen')joint=-18;
         if(name==='yardLamp' && hex==='#eae2bf')joint=3;
         if(name==='grand'){
           if(hex==='#e6ddc5')joint=-20-Math.round(p[0]/WORLD.keybed.step+25.5);
@@ -8872,23 +9019,8 @@ function createSchoolRenderer(canvas) {
         for(let i=0;i<3;i++)B(-.255+i*.042,.811,zLow+.065,.034,.017,.022,['#964637','#363634',cream][i],CHALK);
         break;
       }
-      case 'cloth':{
-        // A hem and one turned corner distinguish the folded rag at floor level.
-        B(-.004,y+.005,.001,.268,.009,.168,'#aaa89a',FABRIC);
-        const grid=[];
-        for(let j=0;j<=3;j++)for(let i=0;i<=6;i++){
-          const corner=Math.max(0,(i-4)/2)*Math.max(0,(j-1)/2);
-          grid.push([(i-3)*.047-.045*corner,y+.015+.004*Math.sin(i*2.12+j*.54)+.033*corner,
-            (j-1.5)*.059+.004*Math.sin(i*1.7)-.038*corner]);
-        }
-        for(let j=0;j<3;j++)for(let i=0;i<6;i++){
-          const k=j*7+i;
-          m.face([grid[k],grid[k+7],grid[k+8],grid[k+1]],[.05*Math.sin(i*2.12),1,.025],
-            i===5?'#c5c3b1':'#dad7c3',FABRIC);
-        }
-        for(let i=0;i<6;i++)m.beam(grid[i],grid[i+1],.0018,'#abae9f',FABRIC);
-        break;
-      }
+      case 'cloth':
+        m.asset('foldedLinen',[1,1,1],[0,y,0]);break;
       case 'heart':
         m.asset('cardiacInsert',[1.55,1.55,1.55],[0,y,0]);break;
       case 'notebook':
@@ -9519,7 +9651,7 @@ function createSchoolRenderer(canvas) {
       return m.finish();
     }
     if(kind==='sheet'){
-      m.asset('shroud');
+      m.asset('vigilLinen');
       return m.finish();
     }
     if(kind==='lens'){
@@ -10225,6 +10357,9 @@ function createSchoolRenderer(canvas) {
   function draw(camera,game,peers=[],quality,gameNow){
     const leaving=Number.isFinite(camera.departureMs) && game?.phase==='won' && !game.practice;
     const escape=leaving?departurePose(camera.departureMs,gate,game.mystery.roll?.released):null;
+    const ritual=Number.isFinite(camera.shroudMs) && game?.day===2 && game.science.sealed && game.phase==='active'
+      ?shroudPose(camera.shroudMs,WORLD.spots.mannequin,canvas.width/Math.max(1,canvas.height)):null;
+    if(ritual)camera=ritual;
     if(escape)camera=escape;
     viewEye=camera;
     const {x,z,yaw,pitch=0,floor=1}=camera;
@@ -10242,7 +10377,7 @@ function createSchoolRenderer(canvas) {
     gl.uniform2f(uniforms.scale,1.48*height/width,1.48);
     gl.uniform3f(uniforms.eye,x,y,z);gl.uniform4f(uniforms.basis,sy,cy,cp,sp);
     gl.uniform3f(uniforms.direction,sy*cp,sp,cy*cp);
-    gl.uniform1f(uniforms.lamp,camera.lamp?(camera.locked?.26:1):0);
+    gl.uniform1f(uniforms.lamp,ritual?.49:camera.lamp?(camera.locked?.26:1):0);
     if(escape){
       const flicker=escape.ms>1120 && escape.ms<1270 || escape.ms>1470 && escape.ms<1530;
       gl.uniform3f(uniforms.departure,flicker?.24:1,escape.ms*.001,escape.returned?1:-1);
@@ -10414,20 +10549,30 @@ function createSchoolRenderer(canvas) {
           throughStairwell(camera,y,b,rise,rise,WORLD.stairs);
       };
       const model=WORLD.spots.mannequin;
-      const modelX=game?.science?.x??model.targetX, modelZ=game?.science?.z??model.targetZ;
+      const modelX=ritual?model.targetX:game?.science?.x??model.targetX;
+      const modelZ=ritual?model.targetZ:game?.science?.z??model.targetZ;
       if(figureVisible(modelX,modelZ,'science')){
         const unit=game?.science,fixed=unit?.stand && !unit.sealed;
-        const yaw=unit?.yaw||0;
-        gl.uniform4f(uniforms.castPose,unit?.neck||0,unit?.bow||0,unit?.gaze||0,.4*(unit?.bow||0));
+        const yaw=ritual?0:unit?.yaw||0;
+        const bare=ritual?ritual.lift>.26:!unit?.sealed;
+        if(ritual)gl.uniform4f(uniforms.castPose,0,0,0,0);
+        else gl.uniform4f(uniforms.castPose,unit?.neck||0,unit?.bow||0,unit?.gaze||0,.4*(unit?.bow||0));
         if(fixed)gl.uniform1f(uniforms.spareTorch,1);
-        bind(unit?.sealed?actors.sheet:actors.model,modelX,rise,modelZ,yaw);
+        if(bare)bind(actors.model,modelX,rise,modelZ,yaw);
+        if(unit?.sealed){
+          if(ritual)gl.uniform2f(uniforms.drape,ritual.lift,ritual.pulse);
+          bind(actors.sheet,modelX,rise,modelZ,yaw);
+          if(ritual)gl.uniform2f(uniforms.drape,0,0);
+        }
         if(fixed){
           gl.uniform1f(uniforms.spareTorch,0);
           actors.watch??=actor('watch');
           bind(actors.watch,modelX,rise,modelZ,yaw);
         }
-        if(game?.science?.installed && !game.science.sealed){
+        if(unit?.installed && bare){
           bind(actors.heart,modelX,rise,modelZ,yaw);
+        }
+        if(unit?.installed && !unit.sealed){
           actors.snag??=actor('snag');actors.fray??=actor('fray');
           bind(actors.snag,modelX,rise,modelZ,yaw);
           const time=(gameNow??game.tickAt)*.001;
@@ -10816,8 +10961,8 @@ function createWashroomAudio(context, world, destination=context.destination) {
   const canvas = $('scene'), dlg = $('dialog'), keys = new Set(), padPointers = new Map();
   let renderer, game = null, seat = 'p1', camera = {...WORLD.title};
   let panel = 'home', session = null, generation = 0, syncing = false, pending = [], retryPacket=null, seq=0, peerAway=false;
-  const departureDuration=6600;
-  let departure=null;
+  const departureDuration=6600,shroudDuration=3800;
+  let departure=null,shroud=null;
   let soloClock = Date.now(), hudAt = 0, frameAt = 0, stepAt = 0, lastTime = 0, lastFoot = 0;
   const previewMuted=new URLSearchParams(location.search).get('muted')==='1';
   const soundKey='old-school-sound';
@@ -11228,6 +11373,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
   }
   function ambient(t) {
     if(stopBreath || game?.lockup?.firstKnockAt!=null)breathSound(game?gameTime(t):0);
+    if(shroud)return;
     if (!game || game.phase!=='active') {themeTrack?.silence();pianoTrack?.leave();return;}
     modelStep(t);paneSound(t);
     if(panel!=='pause' && !readingSolo() && !document.hidden)washroomSound(t);
@@ -11252,6 +11398,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
   }
   function setPanel(name) {
     invalidateScene();
+    if(name!=='shroud')shroud=null;
     if(panel==='pause' || name==='pause' || readingSolo() || (!session && (name==='journal'||name==='inspect')))lastTime=0;
     keys.clear();padPointers.clear();drag=null; panel=name;
     if(name!=='inspect')study=null;
@@ -11266,10 +11413,11 @@ function createWashroomAudio(context, world, destination=context.destination) {
       pending=pending.filter(a=>!a.startsWith('wipe:'));
       wiping=null;
     }
-    if(name==='pause'||name==='home'||name==='end'||name==='departure'||readingSolo()){pianoTrack?.silence();themeTrack?.silence();washroomTrack?.silence();heardWash=false;}
+    const cinematic=!!departure||!!shroud;
+    if(name==='pause'||name==='home'||name==='end'||cinematic||readingSolo()){pianoTrack?.silence();themeTrack?.silence();washroomTrack?.silence();heardWash=false;}
     if(name && document.pointerLockElement === canvas) document.exitPointerLock();
-    $('home').hidden = name!=='home'; $('hud').hidden = !game || name==='home' || !!departure;
-    $('pause').hidden = !game || !!departure; $('overlay').hidden = !name || name==='home';
+    $('home').hidden = name!=='home'; $('hud').hidden = !game || name==='home' || cinematic;
+    $('pause').hidden = !game || cinematic; $('overlay').hidden = !name || name==='home';
     $('hud').inert=!$('overlay').hidden;
     if(!$('overlay').hidden){dlg.className='';dlg.focus({preventScroll:true});}
   }
@@ -11402,12 +11550,26 @@ function createWashroomAudio(context, world, destination=context.destination) {
     notice.hidden=false;
     dayTimer=setTimeout(()=>{notice.hidden=true;},3600);
   }
-  function enterSecondDay(){
+  function enterSecondDay(liveSeal){
     pending=[];modelCell='';lastPeers={};heardWash=false;
     washroomTrack?.silence();
     copyPose(own());
     clearTimeout(toastTimer);$('toast').textContent='';
     if(game.phase!=='active'){ending();return;}
+    // The new day is already saved. Keep syncing the entrance pose while the
+    // renderer briefly looks back at the covered model in the science room.
+    if(liveSeal && game.day===2 && game.science.sealed && !game.practice && panel!=='pause' &&
+        !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+      shroud={elapsed:0,last:null};
+      clearTimeout(dayTimer);$('dayNotice').hidden=true;
+      setPanel('shroud');dlg.className='departure shroud';
+      dlg.innerHTML='<span id="modalTitle">과학실 봉인</span><p id="shroudCaption" role="status">흰 천 아래에서 심장이 마지막으로 뛰었다.</p><button data-do="skipShroud" aria-keyshortcuts="Space E Escape">건너뛰기 <span aria-hidden="true">›</span></button>';
+      dlg.setAttribute('aria-labelledby','modalTitle');
+      return;
+    }
+    showSecondDay();
+  }
+  function showSecondDay(){
     if(panel==='pause')pause();else setPanel('');
     showDay();
     hud(true);
@@ -11499,11 +11661,15 @@ function createWashroomAudio(context, world, destination=context.destination) {
       const previous=game,wasTrapped=own().trapped,wasConnected=netFail===0;
       game=result.state;netFail=0;
       const teleported=result.teleport||own().warp!==camera.warp;
+      const continuous=wasConnected && game.tickAt-previous.tickAt<2000;
       if(teleported){copyPose(own());pending=[];}
-      if(teleported || !wasConnected || game.tickAt-previous.tickAt>=2000){washroomTrack?.silence();heardWash=false;}
-      if(previous.day!==game.day){enterSecondDay();return;}
+      if(teleported || !continuous){washroomTrack?.silence();heardWash=false;}
+      if(previous.day!==game.day){
+        enterSecondDay(previous.day===1 && previous.phase==='active' && continuous);
+        return;
+      }
       let lightNotice='';
-      if(previous.phase==='active' && game.phase==='active' && !teleported && wasConnected && game.tickAt-previous.tickAt<2000){
+      if(previous.phase==='active' && game.phase==='active' && !teleported && continuous){
         const room=WORLD.roomAt(camera.floor,camera.x,camera.z);
         lightNotice=roomSwitchChange(room,previous.lights?.[room?.id]);
       }
@@ -11569,7 +11735,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
     const hadSurname=game.mystery?.roll?.letters[0];
     const result=RULES.step(game,seat,pose(),action,soloClock);
     checkpoint(Boolean(action||result.teleport));
-    if(previousDay!==game.day){enterSecondDay();return;}
+    if(previousDay!==game.day){enterSecondDay(previousDay===1 && action==='use');return;}
     if(switchRoom && !result?.teleport && game.phase==='active')roomSwitchChange(switchRoom,previousLight);
     if(result?.teleport||own().floor!==camera.floor||own().warp!==camera.warp)copyPose(own());
     if(before!==own().trapped && own().trapped){setPanel('');toast([result.notice,captureHint()].filter(Boolean).join(' '));}
@@ -12542,7 +12708,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
     journalText();
   }
   function pause(){
-    if(!game||game.phase!=='active')return;
+    if(!game||game.phase!=='active'||shroud)return;
     flushSolo();
     const status=session?'방 코드 <strong>'+escapeHtml(session.code)+'</strong> · 동료의 탐사는 계속됩니다.':
       game.practice?'음악실 연습은 탐사 기록에 저장되지 않습니다.':saveStatus;
@@ -12614,7 +12780,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
     return '';
   }
   function hud(force=false) {
-    if(!game||!own()||departure)return;
+    if(!game||!own()||departure||shroud)return;
     const t=performance.now();if(!force && t<hudAt)return;hudAt=t+140;
     setText($('chapter'),game.practice?'음악실 봉인 연습':game.day+'일차');
     setText($('motionLabel'),own().trapped?'시선':'이동');
@@ -12730,6 +12896,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
   $('quality').onclick=()=>{quality=quality==='normal'?'low':'normal';$('quality').textContent='화질 '+(quality==='normal'?'기본':'저사양');sceneSize();};
   dlg.addEventListener('submit',e=>{if(e.target.id==='joinForm'){e.preventDefault();enterRoom(true);}});
   dlg.addEventListener('click',e=>{
+    if(shroud){showSecondDay();lockMouse();return;}
     const b=e.target.closest('button,[data-room]');if(!b)return;
     if(b.dataset.item){inspectItem(b.dataset.item);return;}
     if(b.dataset.slip){chooseSlip(b.dataset.slip);return;}
@@ -12895,12 +13062,21 @@ function createWashroomAudio(context, world, destination=context.destination) {
   document.addEventListener('visibilitychange',()=>{
     lastTime=0;invalidateScene();
     if(departure)departure.last=null;
+    if(shroud)shroud.last=null;
     if(document.hidden){
       keys.clear();padPointers.clear();drag=null;silenceOutput();heardWash=false;
       if(game?.mode==='solo' && isPlaying())pause();
     }else enableOutput();
   });
   document.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && e.repeat)return;
+    if(shroud && e.key!=='Tab'){
+      if(e.code==='Space'||e.code==='KeyE'||e.key==='Escape'){
+        e.preventDefault();
+        if(!e.repeat){showSecondDay();if(e.key!=='Escape')lockMouse();}
+      }
+      return;
+    }
     if(departure && (panel==='departure'||e.repeat) && (e.code==='Space'||e.code==='KeyE'||e.key==='Escape')){
       e.preventDefault();
       if(!e.repeat)showConclusion();
@@ -13031,6 +13207,13 @@ function createWashroomAudio(context, world, destination=context.destination) {
   function drawFrame(t) {
     requestAnimationFrame(drawFrame);if(document.hidden){lastTime=t;return;}
     const elapsed=Math.max(0,t-(lastTime||t));lastTime=t;
+    if(shroud){
+      const before=shroud.elapsed;
+      shroud.elapsed+=Math.max(0,t-(shroud.last??t));shroud.last=t;
+      if(shroud.elapsed>=shroudDuration)showSecondDay();
+      else if(before<1600 && shroud.elapsed>=1600)
+        $('shroudCaption').textContent='천 끝에 피아노와 두 조각으로 찢긴 부적이 수놓여 있다.';
+    }
     if(departure){
       if(panel==='end' && frameAt)return;
       if(panel==='departure'){
@@ -13048,13 +13231,17 @@ function createWashroomAudio(context, world, destination=context.destination) {
     if(game && t>stepAt){stepAt=t+(game.phase==='waiting'?650:session?125:100);if(session && ['active','waiting'].includes(game.phase))sync();else if(!session && game.phase==='active'&&panel!=='pause'&&!readingSolo())command('');hud();}
     ambient(t);
     const handling=panel==='inspect' && (inspected==='rollBook'||study?.keyMotion||study?.printAt!=null||study?.sliding||drag?.paper);
-    const frameRate=departure||wiping||instrument||deck||calling||handling?30:game&&!panel?(quality==='low'?30:60):(game?20:12);
+    const frameRate=departure||shroud||wiping||instrument||deck||calling||handling?30:game&&!panel?(quality==='low'?30:60):(game?20:12);
     if(t+.5<frameAt)return;
     // Carry the fraction of a refresh forward on e.g. 75 and 144 Hz panels.
     // After a stall, start a new interval instead of submitting catch-up frames.
     const interval=1000/frameRate;
     if(!frameAt || t-frameAt>=interval)frameAt=t;
     frameAt+=interval;
+    if(shroud){
+      renderer.draw({...camera,shroudMs:shroud.elapsed},game,[],quality,gameTime(t));
+      return;
+    }
     if(departure){
       renderer.draw({...camera,departureMs:departure.elapsed},game,[],quality,gameTime(t));
       return;
