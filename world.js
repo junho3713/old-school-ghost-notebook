@@ -310,6 +310,32 @@ const WORLD = (() => {
   const piano=prop(2,'piano',2.36,3.54,2.62,2.20,HALF_PI);
   // Match make_keybed.py. The middle C starts on white key 24 (zero-based 23).
   const keybed={step:2.255/52,first:23,height:.939,pivot:.643};
+  // Match the incline of "Grand lid / raised" in make-school-props.py.
+  // Coordinates are relative to the front edge of the lid, in metres.
+  const lid={
+    angle:Math.atan(.68/piano.w),x:.35,z:piano.d*.29-.192,
+    marks:[-.112,0,.112],row:.132,top:.019,
+    names:['해','달','매화'],models:['sealSun','sealMoon','sealFlower'],
+    orders:[[1,2,0],[2,0,1],[1,0,2],[0,2,1],[2,1,0],[0,1,2]],
+    at(u,h,v){
+      const c=Math.cos(this.angle),s=Math.sin(this.angle);
+      return {x:piano.x+this.z+v,y:1.24+(this.x/piano.w+.48)*.68+.006+u*s+h*c,
+        z:piano.z-this.x-u*c+h*s};
+    }
+  };
+  function lidView(width,height,back=false){
+    const tilt=1.413,s=Math.sin(tilt),c=Math.cos(tilt);
+    const f=.74*height,d=Math.max(.433,.346*height/width),centre=lid.at(0,.005,0);
+    const camera={floor:2,x:centre.x+d*c,z:centre.z,eyeHeight:centre.y+d*s,
+      yaw:-HALF_PI,pitch:-tilt,lamp:false,seal:true,back};
+    const buttons=lid.marks.map(u=>{
+      const point=lid.at(u,.008+lid.top,lid.row),dh=point.y-centre.y;
+      const scale=f/(d-lid.row*c-dh*s);
+      return {x:width/2+(centre.z-point.z)*scale,
+        y:height/2+(lid.row*s-dh*c)*scale,size:Math.max(44,.084*scale)};
+    });
+    return {camera,buttons};
+  }
   function keyView(width,height){
     const {step,first,height:top}=keybed;
     const mid=step*(first+3-25.5),centre=.936,tilt=1.283;
@@ -512,7 +538,7 @@ const WORLD = (() => {
   };
   const spawn={floor:1,x:6.08,z:14.1,yaw:-2.43,pitch:-.17,lamp:true};
   const title={floor:2,x:4.36,z:8.78,yaw:1.46,pitch:.015,lamp:true};
-  return {width,depth,floorHeight,stairs,routes,floors,spots,lightSwitches,spawn,title,washroom,washEntry,stallPose,stallSweep,propBounds,blocksLamp,basinVolume,canStand,move,roomAt,stairAt,relativeHeight,lockup,keybed,keyView,nameTag,rollGlass,rollView};
+  return {width,depth,floorHeight,stairs,routes,floors,spots,lightSwitches,spawn,title,washroom,washEntry,stallPose,stallSweep,propBounds,blocksLamp,basinVolume,canStand,move,roomAt,stairAt,relativeHeight,lockup,keybed,keyView,nameTag,rollGlass,rollView,lid,lidView};
 })();
 if(typeof globalThis!=='undefined') globalThis.WORLD=WORLD;
 if(typeof module!=='undefined' && module.exports) module.exports=WORLD;

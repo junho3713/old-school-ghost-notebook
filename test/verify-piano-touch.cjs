@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const R=require('../rules.js'),W=require('../world.js'),M=require('../mystery.js');
-const {face}=require('./verify-school-ritual.cjs');
+const {face,finishSeal}=require('./verify-school-ritual.cjs');
 
 function at(s,id,name){
   const t=W.spots[name];
@@ -51,7 +51,7 @@ test('only accepted touches replace the shared key, even on the final input',()=
   }
   const last={...m.lastKey};
   act(s,'note:'+m.pattern[0]);assert.deepEqual(m.lastKey,last);
-  act(s,'use');assert(m.sealed);
+  act(s,'use');finishSeal(s,action=>act(s,action));assert(m.sealed);
   act(s,'note:'+m.pattern[0]);assert.deepEqual(m.lastKey,last);
 });
 
@@ -104,9 +104,9 @@ test('an older solo save without a touch resumes in place and practice restart c
   delete resumed.music.lastKey;
   act(resumed,'');assert.equal(resumed.music.lastKey,undefined);
   press(resumed);press(resumed);
-  act(resumed,'use');assert(resumed.music.sealed);
+  act(resumed,'use');finishSeal(resumed,action=>act(resumed,action));assert(resumed.music.sealed);
   press(s);press(s);
-  act(s,'use');assert.equal(s.phase,'won');
+  act(s,'use');finishSeal(s,action=>act(s,action));assert.equal(s.phase,'won');
   act(s,'restart');
   assert.equal(s.music.progress,0);
   assert.equal(s.music.lastKey,null);

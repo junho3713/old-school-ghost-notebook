@@ -20,6 +20,13 @@ body:has(#overlay:not([hidden]) .keyboardDialog) #toast{bottom:auto;top:23%;font
 .keyboardDialog .keyFooter{position:absolute;bottom:3vh;left:var(--rim);right:var(--rim);display:flex;gap:1rem;justify-content:center;align-items:center;pointer-events:none}
 .keyboardDialog #pianoInfo{font:600 clamp(.86rem,2.4vh,1.2rem)/1.6 var(--serif);color:#e7e2cf;text-align:center;text-shadow:0 1px 4px #000;margin:0}
 .keyboardDialog #affix{flex:none;pointer-events:auto}
+.stampHits button{position:absolute;transform:translate(-50%,-50%);padding:0;border:0;background:transparent;border-radius:50%}
+.stampHits button:is(:hover,:focus-visible){box-shadow:0 0 0 1px #e4c789ab,0 0 24px #daa4564d}
+.stampHits button span{pointer-events:none;white-space:nowrap;position:absolute;top:105%;left:50%;transform:translateX(-50%);font:600 clamp(.7rem,2vh,1rem)/1.6 var(--serif);color:#f3dbad;text-shadow:0 1px 3px #000,0 2px 6px #000}
+@media(max-aspect-ratio:1/1){.stampHits button span{top:115%;background:#18150ff2;padding:1px 8px;border-radius:3px;font-size:.85rem}}
+.sealDialog #sealHint{margin:0;text-align:center;word-break:keep-all;text-wrap:balance;color:#efe3c5;font:600 clamp(.85rem,2.4vh,1.2rem)/1.5 var(--serif);text-shadow:0 1px 3px #000}
+#flipLid{font-size:clamp(.78rem,2vh,.98rem);padding:.55rem .72rem}
+@media(max-height:530px){.sealDialog .stampHits button span{top:98%}.sealDialog #sealHint{font-size:.79rem}}
 .keyboardDialog #foundNotes{position:absolute;top:calc(100% + 3vh);left:50%;transform:translateX(-50%) rotate(-1deg);white-space:nowrap;
   padding:.5rem 1.35rem;border-left:3px solid #844237;box-shadow:0 5px 18px #0009;background:repeating-linear-gradient(#d8d3b9 0 6px,#b9b295 7px,#dbd6bc 8px 25px);font-size:clamp(.93rem,2.65vh,1.32rem)}
 @media(max-width:680px){

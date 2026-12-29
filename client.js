@@ -545,10 +545,11 @@
       else if(result.examined && !panel)inspect(result);
       else if((deck||tagStudy) && teleported)closePanel(false);
       else if(deck && packet.action.startsWith('tape:'))refreshTape(result.notice);
-      else if(result.notice && !(study?.fitting && packet.action.startsWith('fit:')))toast(result.notice);
+      else if(result.notice && !(study?.fitting && packet.action.startsWith('fit:')) &&
+        !(panel==='sealing' && packet.action.startsWith('seal:') && !game.music.sealed))toast(result.notice);
       else if(game.lastEvent!==previous.lastEvent && game.log[0])toast(game.log[0]);
       else if(lightNotice)toast(lightNotice);
-      if(panel==='piano' && (game.music.sealed || !game.music.startedAt))closePanel(false);
+      if((panel==='piano'||panel==='sealing') && (game.music.sealed || !game.music.startedAt || teleported))closePanel(false);
       if(panel==='piano')pianoStatus();
       if(deck)refreshTape();
       if(tagStudy)refreshTag();
@@ -562,6 +563,7 @@
         if(!item)journal();
         else if(inspected==='rollShoes')updateSoles();
         else if(inspected==='heart')heartText();
+        else if(inspected==='sealPair')sealText(item);
         else {
           if(inspected==='loanCard')setText($('itemNote'),item.note);
           setText($('itemLead'),item.lead);
@@ -599,7 +601,7 @@
     else if(deck && action.startsWith('tape:'))refreshTape(result.notice);
     else if(tagStudy && action.startsWith('tag:'))refreshTag();
     else if(result.examined && !panel)inspect(result);
-    else if(result?.notice)toast(result.notice);
+    else if(result?.notice && !(panel==='sealing' && action.startsWith('seal:') && !game.music.sealed))toast(result.notice);
     if(game.phase==='won'||game.phase==='lost')ending();hud(true);
   }
   function interact(){
@@ -609,6 +611,7 @@
     if(c.kind==='fitting'){openFit();return;}
     if(c.kind==='wipe'){openGlass();return;}
     if(c.kind==='roll'){rollDialog();return;}
+    if(c.kind==='seal'){openLid();return;}
     if(c.kind==='piano' && !game.music.sealed){
       command('use');
       if(isPlaying()&&!own().trapped&&game.music.startedAt)piano();
@@ -772,9 +775,17 @@
       study.flip && game.mystery.roll.trace?'수첩에 옮긴 마지막 발자국을 한 짝씩 대 보자. 어느 쪽에서 한 줄이 비었지?':
       MYSTERY.shoeRecord(game).lead);
   }
+  function sealSequence(){
+    return RULES.sealOrder(game).map(i=>WORLD.lid.names[i]).join(' → ');
+  }
+  function sealText(item=MYSTERY.evidence(game,seat).find(f=>f.key==='sealPair')){
+    setText($('flipSeal'),study.flip?'앞면 보기':'뒷면 보기');
+    setText($('itemLead'),study.flip?'피아노 밑에 그려진 세 무늬　'+sealSequence():item.lead);
+  }
   function showStudy(item){
     inspected=item.key;resetStudy();
     const flip=inspected==='heart'?'<button data-do="flipHeart" id="flipHeart">뒤집기</button>':
+      inspected==='sealPair'?'<button data-do="flipSeal" id="flipSeal">뒷면 보기</button>':
       inspected==='rollShoes'?'<button data-do="flipShoe" id="flipShoe">밑창 보기</button><button id="traceCompare" data-do="traceCompare" hidden>왼쪽에 대기</button>':'';
     const back=game.book===seat?'<button data-do="openNotes">수첩으로</button>':'<button data-do="close">내려놓기</button>';
     clearTimeout(toastTimer);$('toast').textContent='';
@@ -1082,7 +1093,7 @@
     const keyboard=Object.keys(noteHz).map((n,i)=>'<button data-note="'+n+'" aria-label="'+n+', 숫자 '+(i+1)+'"><span>'+n+'<small>'+(i+1)+'</small></span></button>').join('');
     const score='<div id="fold" hidden><button id="consult" data-do="score" aria-controls="foundNotes" aria-expanded="false">악보 펼치기</button><span id="foundNotes" hidden></span></div>';
     const keys='<div class="playingKeys" role="group" aria-label="흰건반 일곱 개">'+keyboard+'</div>';
-    const foot='<div class="keyFooter"><p id="pianoInfo" aria-live="polite"></p><button class="primary" id="affix" data-do="affix">뚜껑에 부적 붙이기</button></div>';
+    const foot='<div class="keyFooter"><p id="pianoInfo" aria-live="polite"></p><button class="primary" id="affix" data-do="affix">뚜껑에 부적 펼치기</button></div>';
     modal('piano','음악실 피아노','<div id="keyTimer"></div>'+keys+foot,'keyboardDialog',score);
     fitKeyboard();
     pianoStatus();
@@ -1101,7 +1112,40 @@
     if(peerAway)return '동료의 기척이 끊겼다. 건반이 다시 떨린다.';
     return '짝이 창가의 추를 잡거나 '+(m.door==='musicRearDoor'?'뒷문':'앞문')+'의 얼굴을 비춰야 한다.';
   }
+  function openLid(){
+    const m=game.music;
+    if(m.progress!==3 || m.sealed || !m.startedAt || MYSTERY.missingSeal(game))return;
+    const buttons=WORLD.lid.names.map((name,i)=>'<button data-stamp="'+i+'" aria-label="'+name+' 인장, 숫자 '+(i+1)+'"><span>'+(i+1)+'　'+name+'</span></button>').join('');
+    clearTimeout(toastTimer);$('toast').textContent='';
+    modal('sealing','피아노 봉인','<div id="keyTimer"></div><div class="stampHits" role="group" aria-label="황동 인장">'+buttons+
+      '</div><div class="keyFooter"><p id="sealHint" aria-live="polite"></p></div>','keyboardDialog sealDialog',
+      '<button id="flipLid" data-do="flipLid"></button>');
+    fitLid();
+  }
+  function fitLid(back=false){
+    instrument=WORLD.lidView(Math.max(1,innerWidth),Math.max(1,innerHeight),back);
+    for(const b of dlg.querySelectorAll('[data-stamp]')){
+      const {x,y,size}=instrument.buttons[+b.dataset.stamp];
+      b.hidden=back;
+      Object.assign(b.style,{left:x+'px',top:y+'px',width:size+'px',height:size+'px'});
+    }
+    setText($('flipLid'),(back?'앞면 보기':'뒷면 보기')+'　N');
+    stampStatus();
+  }
+  function stampStatus(){
+    const m=game.music;
+    if(m.sealed || !m.startedAt || m.progress!==3){closePanel(false);return;}
+    setText($('keyTimer'),'인장 '+(m.imprints||0)+'/3　·　4회차 끝까지 '+timeLeft(RULES.finalDeadline(m)));
+    setText($('sealHint'),instrument.camera.back?'앞면에 찍을 순서　'+sealSequence():
+      m.lastStamp?.ok===false?'먹물이 번졌다. 뒷면을 확인하고 첫 인장부터 다시 누르자.':
+      m.imprints?WORLD.lid.names[m.lastStamp.index]+' 무늬가 찍혔다. 다음 무늬는 뭐였지?':'부적 뒷면의 그림 순서대로 인장을 누르자.');
+  }
+  function pressStamp(index){
+    if(panel!=='sealing' || instrument.camera.back)return;
+    command('seal:'+(game.music.imprints||0)+':'+index);
+  }
   function pianoStatus(){
+    if(panel==='sealing'){stampStatus();return;}
     if(panel!=='piano'||!$('pianoInfo'))return;
     const m=game.music;
     const missing=MYSTERY.missingSeal(game);
@@ -1312,6 +1356,7 @@
     const b=e.target.closest('button,[data-room]');if(!b)return;
     if(b.dataset.item){inspectItem(b.dataset.item);return;}
     if(b.dataset.note){keyNote(b.dataset.note);return;}
+    if(b.dataset.stamp!==undefined){pressStamp(+b.dataset.stamp);return;}
     if(b.dataset.tape){operateDeck(b.dataset.tape);return;}
     if(b.dataset.syllable!==undefined){typeName(+b.dataset.syllable);return;}
     if(b.dataset.floor){mapFloor=Number(b.dataset.floor);selectedRoom=WORLD.floors[mapFloor].rooms[0].id;openMap(false);return;}
@@ -1325,6 +1370,11 @@
       case 'flipHeart':
         if(study && inspected==='heart'){
           study.flip=!study.flip;study.tilt=study.flip?1.42:1.28;study.turn=0;heartText();
+        }
+        break;
+      case 'flipSeal':
+        if(study && inspected==='sealPair'){
+          study.flip=!study.flip;study.tilt=1.49;study.turn=0;sealText();
         }
         break;
       case 'turnLeft':turnItem(-.52,0);break;
@@ -1342,7 +1392,7 @@
         }
         break;
       case 'resetItem':
-        if(study){resetStudy();if(inspected==='rollShoes')updateSoles();if(inspected==='heart')heartText();}
+        if(study){resetStudy();if(inspected==='rollShoes')updateSoles();if(inspected==='heart')heartText();if(inspected==='sealPair')sealText();}
         break;
       case 'close':closePanel();break;case 'home':home();break;case 'create':enterRoom(false);break;case 'solo':newSolo();break;
       case 'openNotes':
@@ -1363,7 +1413,8 @@
       case 'score':$('foundNotes').hidden=!$('foundNotes').hidden;pianoStatus();break;
       case 'reflect':showReflection($('question').hidden);break;
       case 'give':command('give');break;
-      case 'affix':command('use');if(panel==='piano' && game.music.sealed)closePanel();break;
+      case 'affix':openLid();break;
+      case 'flipLid':fitLid(!instrument.camera.back);break;
       case 'rings':showSounds=!showSounds;openMap(false);break;
       case 'routes':routes=!routes;openMap(false);break;
     }
@@ -1435,6 +1486,10 @@
     if(e.key==='Escape'){if(!game&&panel==='home')return;e.preventDefault();if(panel)closePanel(false);else pause();return;}
     if(e.target.tagName==='INPUT')return;
     if((e.key==='Enter'||e.key===' ') && e.target.dataset.room){e.preventDefault();selectedRoom=e.target.dataset.room;openMap(false);return;}
+    if(panel==='sealing' && !e.repeat){
+      if(e.code==='KeyN'){$('flipLid').click();return;}
+      if(/^[1-3]$/.test(e.key)){pressStamp(Number(e.key)-1);return;}
+    }
     if(panel==='piano' && /^[1-7]$/.test(e.key) && !e.repeat){keyNote(Object.keys(noteHz)[Number(e.key)-1]);return;}
     if(panel==='piano' && e.code==='KeyN' && !e.repeat && !$('fold').hidden){$('consult').click();return;}
     if(!game||game.phase!=='active')return;
@@ -1510,6 +1565,7 @@
     const scale=Math.min(devicePixelRatio||1,quality==='normal'?1.25:.75,(quality==='normal'?1450:820)/Math.max(w,h));
     canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));frameAt=0;
     if(panel==='piano')fitKeyboard();
+    if(panel==='sealing')fitLid(instrument.camera.back);
     if(deck)fitTape();
     if(calling){fitRoll();paintCall();}
   }

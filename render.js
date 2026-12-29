@@ -1106,6 +1106,18 @@ function createSchoolRenderer(canvas) {
         vec2 cell=vec2(mod(atlasIndex,4.),floor(atlasIndex/4.));
         base*=texture2D(tex,(cell+.008+fract(coords)*.984)/4.,m>29.5?-1.:0.).rgb;
       }
+      if(study.z< -1.5){
+        // Raking light along the brass rims on the raised lid. The room
+        // switches and the player's actual torch remain untouched.
+        vec3 N=normalize(normal),V=normalize(eye-world),L=normalize(vec3(-.52,.78,.44));
+        float light=.35+.82*max(0.,dot(N,L));
+        float gloss=pow(max(0.,dot(normalize(V+L),N)),26.);
+        float metal=step(2.5,m)*(1.-step(3.5,m));
+        vec3 shade=base*(vec3(1.,.962,.86)*light+vec3(.14,.21,.25)*max(0.,dot(N,vec3(.4,.2,-.8))));
+        shade+=vec3(.85,.73,.52)*gloss*(.08+.57*metal);
+        shade+=base*max(0.,style.y);
+        gl_FragColor=vec4(toneAndFog(shade),1.);return;
+      }
       if(study.z>.5){
         // The notebook has its own grazing desk light and contact shading.
         vec3 N=normalize(normal), V=normalize(eye-world);
@@ -1650,12 +1662,26 @@ function createSchoolRenderer(canvas) {
   }
   bakeContacts();
   const labelCanvas=artboard(2048,2048), lc=labelCanvas.getContext('2d'), labelIndex=new Map();
+  function sealRect(code){
+    return [1280+(code%3)*256,Math.floor(code/3)*236];
+  }
+  // Six possible reverse prints use the top-right end of the school sign
+  // sheet. Their order is independent of the private musical notes.
+  if(typeof drawSealBack==='function')WORLD.lid.orders.forEach((order,code)=>{
+    const [x,y]=sealRect(code);
+    lc.save();lc.translate(x,y);lc.scale(.75,.5);drawSealBack(lc,order);lc.restore();
+  });
   function signTexture(text,type='room'){
+    if(type==='sealBack'){
+      const [x,y]=sealRect(text);
+      return [(x+2)/2048,(y+2)/2048,(x+250)/2048,(y+226)/2048];
+    }
     if(type==='tornSeal')return printUV('seal');
     const key=type+text;if(labelIndex.has(key))return labelIndex.get(key);
-    const i=labelIndex.size, x=(i%8)*256,y=Math.floor(i/8)*80;
+    const i=labelIndex.size, x=(i%6)*256,y=Math.floor(i/6)*80;
+    const sx=213/256;
     if(y>=640)throw Error('School sign rows overlap the prop atlas');
-    lc.save();lc.scale(1,.75);
+    lc.save();lc.scale(sx,.75);
     const palette=type==='exit'?['#286153','#e3f2d8']:type==='red'?['#773933','#f2ddbe']:type==='paper'?['#cec5a6','#383f37']:['#c9c3ac','#252e29'];
     lc.fillStyle=palette[0];lc.fillRect(x,y,256,80);lc.strokeStyle=palette[1];lc.lineWidth=2;
     lc.strokeRect(x+5,y+5,246,70);lc.fillStyle=palette[1];lc.textAlign='center';lc.textBaseline='middle';
@@ -1681,7 +1707,7 @@ function createSchoolRenderer(canvas) {
       lc.fillText(text,0,0,228);lc.restore();
     }
     lc.restore();
-    const result=[(x+1)/2048,(y*.75+1)/2048,(x+255)/2048,(y*.75+59)/2048];labelIndex.set(key,result);return result;
+    const result=[(x*sx+1)/2048,(y*.75+1)/2048,(x*sx+212)/2048,(y*.75+59)/2048];labelIndex.set(key,result);return result;
   }
   const colorCache=new Map();
   function rgb(h){
@@ -4284,7 +4310,7 @@ function createSchoolRenderer(canvas) {
     if(camera.study){
       const kind=({stallKey:1,chestPin:2,stubDriver:3,sealPair:5,loanCard:5,rollShoes:6,heart:7,fitting:7})[camera.study]||4;
       gl.uniform3f(uniforms.study,Math.cos(camera.turn),Math.sin(camera.turn),kind);
-      investigation.preview(camera.study,bind,camera.turn,camera.flip,camera.notch,camera.pinTurn);
+      investigation.preview(camera.study,bind,camera.turn,camera.flip,camera.notch,camera.pinTurn,game?.music?.sealCode);
       if(camera.flip && camera.compare && camera.study==='rollShoes'){
         gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
         const x=.062*camera.compare;
@@ -4292,6 +4318,13 @@ function createSchoolRenderer(canvas) {
         bind(rubbingMesh,x*Math.cos(camera.turn),0,-x*Math.sin(camera.turn),camera.turn);
         gl.depthMask(true);gl.disable(gl.BLEND);
       }
+      return;
+    }
+    if(camera.seal){
+      gl.uniform3f(uniforms.study,0,0,-2);
+      viewRoom=hall;
+      bind(plans[floor].opaque,0,floorBase);
+      investigation.lidPuzzle(game.music,bind,gameNow??game.tickAt,camera.back);
       return;
     }
     gl.uniform3f(uniforms.study,0,0,camera.tagElapsed!=null?-1:0);
@@ -4382,6 +4415,8 @@ function createSchoolRenderer(canvas) {
       const ghost=game?.music?.shadow;
       if(ghost)drawAccompanist(game,camera,gameNow??game.tickAt,figureVisible(ghost.x,ghost.z));
       if(game?.music?.sealed)bind(sealMesh,piano.x,rise,piano.z,piano.yaw);
+      else if(game?.music?.progress===3 && game.mystery?.sealLeft && game.mystery?.sealRight && x<9)
+        investigation.lidPuzzle(game.music,bind,clock,false);
     }
     investigation.draw(camera,game,bind,gameNow??game?.tickAt??0,pickups.heart.mesh,pickups.cloth.mesh,inView);
     if(!game?.book){

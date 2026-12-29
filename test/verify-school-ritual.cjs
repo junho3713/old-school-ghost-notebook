@@ -51,7 +51,27 @@ function face(p,dest){
 }
 function act(s,id,action='use'){return r.step(s,id,null,action,now+=45);}
 function use(s,id,landmark){go(s,id,landmark);assert.equal(r.context(s,id).target,landmark);return act(s,id);}
-function perform(s,id){for(const n of s.music.pattern) act(s,id,'note:'+n);assert.equal(s.music.progress,3);act(s,id);assert(s.music.sealed);}
+function sealActions(s){
+  const order=r.sealOrder(s);
+  assert.deepEqual([...order].sort(),[0,1,2]);
+  return order.map((mark,i)=>'seal:'+i+':'+mark);
+}
+function finishSeal(s,press){
+  assert(!s.music.sealed,'inspecting the lid must not bypass the impressions');
+  assert.equal(s.music.imprints,0);
+  for(const [i,action] of sealActions(s).entries()){
+    press(action);
+    assert.equal(s.music.imprints,i+1);
+    assert.equal(s.music.sealed,i===2);
+  }
+}
+function perform(s,id){
+  for(const n of s.music.pattern)act(s,id,'note:'+n);
+  assert.equal(s.music.progress,3);
+  act(s,id);
+  finishSeal(s,action=>act(s,id,action));
+  assert(s.music.sealed);
+}
 function collectEvidence(s,id,goTo,useAt,press,advance){
   const p=s.players[id];
   p.lamp=true;
@@ -106,7 +126,7 @@ function sealFirstDay(s){
   }
   assert.equal(s.phase,'active');
 }
-module.exports={route,face,collectEvidence,collectSecondNightEvidence};
+module.exports={route,face,collectEvidence,collectSecondNightEvidence,sealActions,finishSeal};
 if(require.main===module){
 for(const mode of ['solo','coop']){
   const s=r.create(mode,now);

@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const W=require('../world.js'),R=require('../rules.js');
 const M=require('../mystery.js');
-const {face}=require('./verify-school-ritual.cjs');
+const {face,finishSeal}=require('./verify-school-ritual.cjs');
 let time=100000;
 function at(s,key,id='p1',standing,target){
   const spot=W.spots[key],p=s.players[id],where=standing||spot;
@@ -117,5 +117,7 @@ assert.equal(nightly.music.progress,3);press(nightly);assert(!nightly.music.seal
 collectPart(nightly,'sealRight','p1',false);
 useAt(nightly,'piano');assert(!nightly.music.sealed);
 collectPart(nightly,'sealLeft','p1',true);
-useAt(nightly,'piano');assert(nightly.music.sealed);
+useAt(nightly,'piano');
+finishSeal(nightly,action=>press(nightly,'p1',action));
+assert(nightly.music.sealed);
 console.log('Notebook and light requirements, physical key and cabinet, all cloth sites, sight and day gates for four finds, shared heart hardware, split melody privacy and talisman assembly passed.');

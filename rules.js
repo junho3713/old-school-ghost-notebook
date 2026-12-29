@@ -36,7 +36,7 @@
       music:{sealed:false, ...quietMusic(), pattern:[]}};
   }
   function quietMusic() {
-    return {startedAt:0,round:0,due:0,progress:0,lastKey:null,steadyBy:null,door:null,
+    return {startedAt:0,round:0,due:0,progress:0,imprints:0,lastStamp:null,lastKey:null,steadyBy:null,door:null,
       hushUntil:0,playerStarted:null,guardBy:null,guardSince:0,shadow:null};
   }
   function startMusicDay(s,now) {
@@ -47,7 +47,8 @@
     s.washroom=freshWashroom(now);
     s.washKnockAt=null;
     Object.assign(s.science,{sealed:true,due:0,watched:false,stand:false});
-    Object.assign(s.music,quietMusic(),{sealed:false,pattern:phrases[Math.floor(Math.random()*phrases.length)].slice()});
+    Object.assign(s.music,quietMusic(),{sealed:false,pattern:phrases[Math.floor(Math.random()*phrases.length)].slice(),
+      sealCode:Math.floor(Math.random()*world().lid.orders.length)});
   }
   function returnForSecondDay(s,now) {
     startMusicDay(s,now);
@@ -466,7 +467,9 @@
       rescue:'가운데 철문을 열어 동료 구출하기',
       exit:(s.science.sealed && s.music.sealed)?'현관문 열고 탈출하기':'현관 봉인 확인',
       mannequin:s.science.sealed?'봉인된 모형 살펴보기':s.mode==='solo' && !s.science.stand?'손전등 받침대 설치':!s.science.installed?'빈 가슴 살피기':(s.items.cloth?'하얀 천 덮어 봉인하기':'인체모형 살피기'),
-      piano:s.music.sealed?'봉인된 피아노 살펴보기':s.music.progress===3?(mystery().missingSeal(s)?'뚜껑의 도장 자국 살피기':'피아노 뚜껑에 부적 붙이기'):'피아노 건반 살펴보기'};
+      piano:s.music.sealed?'봉인된 피아노 살펴보기':s.music.progress===3?(mystery().missingSeal(s)?'뚜껑의 도장 자국 살피기':'뚜껑 위 부적 살펴보기'):'피아노 건반 살펴보기'};
+    if(key==='piano' && !s.music.sealed && s.music.startedAt && s.music.progress===3 && !mystery().missingSeal(s))
+      return result(key,labels[key],'seal');
     return result(key,labels[key] || '',key==='piano' && !s.music.sealed && s.music.progress<3 && s.music.startedAt?'piano':'use');
   }
   function objective(s,id) {
@@ -550,12 +553,12 @@
       else entries.push('「'+hauntedDoor(m)+' 손잡이를 놓고 불빛을 조금 올렸어. 문틈에 얼굴이 떠올랐고, 그때 네 건반이 처음으로 눌렸어.」',
         '「팔이 떨리면 창가의 추를 잡아 줘. 같은 박자로 흔들리니까.」');
     }
-    if(s.practice)entries.push('','연습용 덧글','문고리를 잡고 메트로놈의 추를 고정한다. 세 음을 순서대로 누른 뒤 뚜껑에 부적을 붙인다. 숫자 1~7로도 칠 수 있다.');
+    if(s.practice)entries.push('','연습용 덧글','문고리를 잡고 메트로놈의 추를 고정한다. 세 음을 순서대로 누른 뒤 뚜껑에 부적을 붙인다. 건반은 숫자 1~7, 인장은 부적 뒷면 그림 순서로 누른다.');
     else{
       entries.push('','악보에 남은 흔적',
         chalk.length?'칠판에 적혀 있던 두 음　'+chalk.join(' · '):'앞의 두 칸에서 분필 가루가 묻어난다. 「피아노 뒤 칠판, 창문에 가까운 쪽은 아직 안 지웠어.」',
         last?'거울에 맺힌 셋째 음　'+last+(chalk.length?'':'　그 옆에 칠판 그림이 있다.'):'물에 번진 마지막 칸　「어제 화장실 거울에 번호를 써 둔 자리에 오늘은 음 하나를 남겼다. 물을 틀고 소매로 닦아 봐.」');
-      if(c.sealRight && c.sealLeft)entries.push('','두 조각을 맞대자 붉은 인장이 이어졌다. 종이 뒷면에는 건반과 뚜껑이 그려져 있다.');
+      if(c.sealRight && c.sealLeft)entries.push('','두 조각을 맞대자 붉은 인장이 이어졌다. 뒷면의 피아노 그림 아래에 인장을 누르는 순서가 있다. 수첩에서 맞댄 부적을 뒤집어 보자.');
       else if(c.sealRight)entries.push('','오른쪽 조각　방송 날짜 밑에 「2-B · 칠판 앞에 남겨 둔 책상」. 접힌 틈에 나뭇가루가 끼었다.');
       else if(c.sealLeft)entries.push('','왼쪽 조각　「마지막 교내 방송」 다음에서 종이가 끊긴다. 뒷면에 숙직 선생님의 서명이 있다.');
       else entries.push('','악보 뒷면　「숙직 선생님께. 마지막 교내 방송 원고는 음량을 맞추는 기계 오른쪽에 뒀어요.」 날짜 위에 붉은 도장이 반만 찍혔다.');
@@ -656,13 +659,34 @@
     if(!c.sealRight)return right;
     if(!c.sealLeft)return left;
     if(!c.chalkNotes.length)return board;
-    if(m.progress===3)return '악보는 끝났는데 시계가 멎지 않는다. 두 조각을 맞댄 자국은 어디에 포개질까?';
+    if(m.progress===3)return '시계는 아직 간다. 두 조각을 맞댄 부적을 뒤집으면 해와 달, 매화가 어떤 순서로 그려져 있을까?';
     if(!m.startedAt)return '악보와 도장이 모두 이어졌다. 경고 옆에 그려진 건 어떤 문 손잡이였을까?';
     if(m.steadyBy===id)return '내 손이 추를 잡고 있다면 건반을 누를 수 있는 사람은 누구일까?';
     if(s.mode==='coop' && m.guardBy===id)return '손전등은 그대로. 짝에게 건반을 눌러 보라고 할까?';
     if(!supportsPianist(m,id))return s.mode==='solo'?'창가의 작은 추가 멎으면 건반도 가라앉지 않을까?':
       '창가의 추를 붙잡거나, '+hauntedDoor(m)+' 손잡이 위로 불빛을 올려 그림자의 얼굴을 비춰 볼까?';
     return '칠판에 남은 두 음 뒤에 거울에서 읽은 음을 이으면 어떤 순서일까?';
+  }
+  function sealOrder(s){
+    const orders=world().lid.orders;
+    return orders[s.music.sealCode]||orders[0];
+  }
+  function pressStamp(s,key,action,now){
+    const m=s.music;
+    const hit=/^seal:([012]):([012])$/.exec(action);
+    if(!hit || key!=='piano' || s.day!==2 || !m.startedAt || m.sealed || m.progress!==3 || mystery().missingSeal(s))return '';
+    const step=m.imprints||0,index=+hit[2];
+    // A partner or a retried packet may already have pressed this stamp.
+    if(+hit[1]!==step)return '';
+    const ok=sealOrder(s)[step]===index;
+    m.lastStamp={at:now,index,ok};
+    m.imprints=ok?step+1:0;
+    if(!ok)return '부적이 들뜨며 먹물이 번졌다. 뒷면의 첫 그림부터 다시 보자.';
+    if(m.imprints<3)return world().lid.names[index]+' 무늬가 종이에 찍혔다.';
+    m.sealed=true;m.due=0;m.steadyBy=null;m.guardBy=null;m.guardSince=0;m.shadow=null;
+    if(s.practice)s.phase='won';
+    addLog(s,'세 인장이 찍히고 피아노 뚜껑에 부적이 붙었다.');
+    return s.practice?'음악실 봉인 연습 완료.':'음악실 봉인 완료. 1층 현관으로 돌아가세요.';
   }
   function interact(s,id,key,action,now) {
     const p=s.players[id], m=s.music, g=s.science;
@@ -682,6 +706,7 @@
       if(s.book!==id || !other || other.trapped || !Number.isFinite(targetScore(s,p,'give',other))) return '가까이에서 동료를 바라보고 수첩을 건네세요.';
       s.book=other.id; addLog(s,'수첩을 건넸다.'); return '동료에게 수첩을 건넸다.';
     }
+    if(action.startsWith('seal:'))return pressStamp(s,key,action,now);
     if(action.startsWith('note:')) {
       if(s.day!==2)return '';
       if(key!=='piano' || m.sealed || !m.startedAt) return '건반에 손이 닿지 않는다.';
@@ -800,9 +825,7 @@
         if(m.progress!==3) return '';
         const missing=mystery().missingSeal(s);
         if(missing)return missing;
-        m.sealed=true;m.due=0;m.steadyBy=null;m.guardBy=null;m.guardSince=0;m.shadow=null;
-        if(s.practice)s.phase='won';
-        addLog(s,'피아노 뚜껑에 부적을 붙였다.');return s.practice?'음악실 봉인 연습 완료.':'음악실 봉인 완료. 1층 현관으로 돌아가세요.';
+        return '뚜껑에 찍힌 해와 달, 매화. 부적 뒷면의 순서대로 눌러 보자.';
       }
       case 'exit':
         if(!g.sealed || !m.sealed) return s.day===1?'현관의 빗장이 잠겨 있다. 위층에서 무언가 질질 끌리는 소리가 난다.':'손잡이를 잡자 위층에서 건반 하나가 울렸다.';
@@ -884,7 +907,7 @@
     const spot=S(key);
     return spot && room(p)===spot.room && Number.isFinite(targetScore(s,p,key,spot));
   }
-  const rules={create,createMusicPractice,addPlayer,context,objective,notes,journalPages,scoreLine,reflection,supportsPianist,finalDeadline,bellPhase,dismissalTrail,step,tick,pitches,canInspect,pinMark,pinSupported};
+  const rules={create,createMusicPractice,addPlayer,context,objective,notes,journalPages,scoreLine,reflection,supportsPianist,finalDeadline,bellPhase,dismissalTrail,step,tick,pitches,canInspect,pinMark,pinSupported,sealOrder};
   root.RULES=rules;
   if(typeof module!=='undefined' && module.exports) module.exports=rules;
 })(globalThis);

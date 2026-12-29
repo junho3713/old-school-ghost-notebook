@@ -315,7 +315,7 @@
       if(!findVisible(s,p,key,room) || !canRead(s,p,key))return '';
       m[key]=true;
       if((key==='sealLeft'||key==='sealRight') && m.sealLeft && m.sealRight)
-        return '두 조각의 도장이 맞물렸다. 뒷면에는 피아노 뚜껑 위로 부적을 붙이는 그림이 있다.';
+        return '두 조각의 도장이 맞물렸다. 수첩에서 맞댄 부적을 뒤집어 피아노 그림 아래 세 무늬를 살펴보자.';
       return finds[key].notice;
     }
     switch(key){
@@ -416,7 +416,7 @@
       add('sealPair','맞댄 부적','2-B　/　숙직실',
         '찢긴 자국이 꼭 맞는다. 서로 다른 방에 있던 종이 위로 한 글자가 이어졌다. 봉할 봉, 封.',
         s.music.sealed?'피아노 위에 부적을 붙인 뒤로는 아무 소리도 들리지 않았다.':
-        s.music.progress===3?'건반이 잠잠해졌다. 뚜껑에 번진 도장 위에 이 종이를 포개자.':'뒷면의 그림에는 건반 위에 뚜껑이 닫혀 있다. 연주부터 멈춰야 한다.');
+        s.music.progress===3?'건반이 잠잠해졌다. 피아노 뚜껑에 종이를 올리고 그림 순서대로 인장을 누르자.':'부적을 뒤집어 피아노 그림 아래의 무늬를 기억해 두자. 먼저 연주를 멈춰야 한다.');
     }else if(c.sealLeft)add('sealLeft','부적 왼쪽','2-B　/　칠판 앞 책상',
       '「마지막 교내 방송」. 붉은 도장 아래에 숙직 선생님의 서명이 남았다.',
       '그날 밤 방송을 내보낸 곳에 원고의 뒷장이 남아 있을까?');
@@ -436,7 +436,8 @@
     // A nearby reader can see the physical lining, even without the book.
     if(rest.tag?.open && canTurnTag(s,p))rest.tag={...rest.tag,glyph:letters[1]};
     return {...s,mystery:{...m,roll:{...rest,letters:revealed},visibleChalk,visibleMirror},
-      music:{...s.music,pattern:complete && s.book===id?s.music.pattern:[]}};
+      music:{...s.music,sealCode:m.sealLeft&&m.sealRight?s.music.sealCode:undefined,
+        pattern:complete && s.book===id?s.music.pattern:[]}};
   }
   root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,
     newRoll,rollNotes,rollLead,rollReady,callName,operateTape,turnTag,cabinetDelay,cabinetMoving,loanCard};

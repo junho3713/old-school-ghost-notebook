@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const w=require('../world.js');
 const rules=require('../rules.js');
 const score=require('../score-timing.js');
-const {face}=require('./verify-school-ritual.cjs');
+const {face,finishSeal}=require('./verify-school-ritual.cjs');
 const rounds=score.roundDurationsMs;
 const epoch=100000;
 assert.equal(rounds.length,4);
@@ -53,6 +53,7 @@ for(const mode of ['solo','coop']){
   for(const note of saved.music.pattern)rules.step(saved,'p1',null,'note:'+note,end-1);
   assert.equal(saved.music.progress,3);
   rules.step(saved,'p1',null,'use',end-1);
+  finishSeal(saved,action=>rules.step(saved,'p1',null,action,end-1));
   assert(saved.music.sealed);
   rules.tick(saved,end+1000);assert(!saved.players.p1.trapped);
   // The same valid last-moment input at the deadline is rejected by the shared authority.

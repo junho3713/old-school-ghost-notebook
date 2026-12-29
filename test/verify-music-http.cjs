@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const {spawn}=require('node:child_process');
 const {once}=require('node:events');
-const {route,face}=require('./verify-school-ritual.cjs');
+const {route,face,sealActions}=require('./verify-school-ritual.cjs');
 const rules=require('../rules.js');
 const w=require('../world.js'), path=require('node:path');
 const pause=t=>new Promise(r=>setTimeout(r,t));
@@ -129,6 +129,17 @@ const pause=t=>new Promise(r=>setTimeout(r,t));
       assert.deepEqual(guest.state.music.pattern,[]);
     }
     await sync(host,null,'use');await sync(guest);
+    for(const player of [host,guest]){
+      assert.equal(player.state.music.imprints,0);
+      assert(!player.state.music.sealed);
+    }
+    for(const [i,action] of sealActions(host.state).entries()){
+      await sync(host,null,action);await sync(guest);
+      for(const player of [host,guest]){
+        assert.equal(player.state.music.imprints,i+1);
+        assert.equal(player.state.music.sealed,i===2);
+      }
+    }
     assert(host.state.music.sealed&&guest.state.music.sealed&&host.state.science.sealed);
     await walk(host,'exit');await sync(host,null,'use');assert.equal(host.state.phase,'active');
     await walk(guest,'exit');await sync(host,null,'use');await sync(guest);assert.equal(guest.state.phase,'won');

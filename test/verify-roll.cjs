@@ -2,7 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const W=require('../world.js'), M=require('../mystery.js'), R=require('../rules.js');
-const {route,face,collectEvidence,collectSecondNightEvidence}=require('./verify-school-ritual.cjs');
+const {route,face,collectEvidence,collectSecondNightEvidence,finishSeal}=require('./verify-school-ritual.cjs');
 
 // Walk the same collision mesh used by the game, including both stair flights.
 function go(s,id,key){
@@ -62,7 +62,7 @@ test('13번 spans both nights, allows a normal exit, and only answers at the dar
   collectSecondNightEvidence(s,p.id,use);
   use(s,p.id,'musicDoor');use(s,p.id,'metronome');go(s,p.id,'piano');
   for(const note of s.music.pattern)act(s,p.id,'note:'+note);
-  act(s,p.id);assert(s.music.sealed);
+  act(s,p.id);finishSeal(s,action=>act(s,p.id,action));assert(s.music.sealed);
   const normal=structuredClone(s);
   use(normal,p.id,'exit');
   assert.equal(normal.phase,'won');assert(!normal.mystery.roll.released);

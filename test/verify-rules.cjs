@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const w=require('../world.js');
 const r=require('../rules.js');
-const {route,face,collectEvidence,collectSecondNightEvidence}=require('./verify-school-ritual.cjs');
+const {route,face,collectEvidence,collectSecondNightEvidence,finishSeal}=require('./verify-school-ritual.cjs');
 let t=100;
 function act(s,id,action='use'){t+=50;return r.step(s,id,null,action,t);}
 function go(s,id,spot) {
@@ -47,7 +47,7 @@ for(const mode of ['solo','coop']) {
   else useAt(s,'p1','metronome');
   go(s,'p1','piano');
   for(const note of s.music.pattern) act(s,'p1','note:'+note);
-  act(s,'p1');assert(s.music.sealed);
+  act(s,'p1');finishSeal(s,action=>act(s,'p1',action));assert(s.music.sealed);
   if(mode==='coop'){
     go(s,'p2','exit');
   }

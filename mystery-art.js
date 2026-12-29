@@ -38,13 +38,13 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
   // Both pieces sample one ink impression, split along an irregular common tear.
   const sealUV=signTexture('봉','tornSeal');
   const seam=sealTear;
-  function sealHalf(side){
+  function sealHalf(side,reverse){
     return build(m=>{
       function vertex(u,v){
         const lift=.003+.014*Math.pow(Math.abs(u-.5)*2,4)*Math.pow(v,4);
         return [(u-(side<0?.25:.75))*.32,lift,(v-.5)*.37];
       }
-      const [left,top,right,bottom]=sealUV;
+      const [left,top,right,bottom]=reverse||sealUV;
       for(let i=1;i<seam.length;i++){
         const a=(i-1)/(seam.length-1),b=i/(seam.length-1),edge=side<0?0:1;
         const quad=[[edge,a],[seam[i-1],a],[seam[i],b],[edge,b]];
@@ -340,7 +340,47 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
     });
     bind(indexedPin,0,0,0,angle-pinTurn*Math.PI/4);
   }
-  function preview(id,bind,angle,flip=false,notch=3,pinTurn=null){
+  // The same two pieces fit the notebook and the sloped Blender grand.
+  // Only build the reverse for an order the player has actually seen.
+  const backs=new Map(),lid=world.lid;
+  let stamps,ring;
+  function sealParts(back,code){
+    if(!back)return joined;
+    if(!lid.orders[code])code=0;
+    if(!backs.has(code)){
+      const uv=signTexture(code,'sealBack');
+      backs.set(code,joined.map((part,i)=>({mesh:sealHalf(i?1:-1,uv),id:part.id})));
+    }
+    return backs.get(code);
+  }
+  function lidPuzzle(music,bind,clock,back){
+    const place=(model,u,h,v)=>{
+      const p=lid.at(u,h,v);
+      bind(model,p.x,world.floorHeight+p.y,p.z,Math.PI/2,lid.angle);
+    };
+    const pieces=sealParts(back,music.sealCode);
+    for(let i=0;i<2;i++)place(pieces[i].mesh,i?.08:-.08,0,0);
+    if(back)return;
+    if(!stamps){
+      stamps=lid.models.map(id=>build(m=>m.asset(id)));
+      ring=build(m=>{
+        for(let i=0;i<32;i++){
+          const point=(k,r)=>[Math.cos(k*Math.PI/16)*r,0,Math.sin(k*Math.PI/16)*r];
+          m.face([point(i,.039),point(i+1,.039),point(i+1,.043),point(i,.043)],
+            [0,1,0],'#b0220e',paper,.47);
+        }
+      });
+    }
+    const order=lid.orders[music.sealCode]||lid.orders[0];
+    for(let i=0;i<3;i++){
+      const marked=order.indexOf(i)<(music.imprints||0);
+      const age=music.lastStamp?.index===i?clock-music.lastStamp.at:Infinity;
+      const press=age>=0&&age<310?Math.sin(Math.PI*age/310):0;
+      place(stamps[i],lid.marks[i],.008-(marked?.004:0)-press*.003,lid.row);
+      if(marked)place(ring,lid.marks[i],.014,lid.row);
+    }
+  }
+  function preview(id,bind,angle,flip=false,notch=3,pinTurn=null,code=0){
     if(id==='loanCard'){bind(desk);bind(loanCard,0,0,0,angle);return;}
     if(id==='heart'||id==='fitting'){
       heartPreview(bind,angle,flip,notch,pinTurn);return;
@@ -352,7 +392,7 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
     }
     if(id==='sealPair'){
       bind(desk);
-      for(const part of joined){
+      for(const part of sealParts(flip,code)){
         const shift=part.id==='sealLeft'?-.08:.08;
         bind(part.mesh,shift*Math.cos(angle),0,-shift*Math.sin(angle),angle);
       }
@@ -363,7 +403,7 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
     bind(desk);
     bind(model,0,0,0,angle);
   }
-  return {draw,preview};
+  return {draw,preview,lidPuzzle};
 }
 
 // All printed surfaces occupy the lower part of the existing signs atlas.

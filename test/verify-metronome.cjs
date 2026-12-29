@@ -5,7 +5,7 @@ const vm=require('node:vm');
 const WORLD=require('../world.js');
 const rules=require('../rules.js');
 const ELISE_SCORE=require('../score-timing.js');
-const {face}=require('./verify-school-ritual.cjs');
+const {face,finishSeal}=require('./verify-school-ritual.cjs');
 
 function aim(s,target,id='p1'){
   const t=WORLD.spots[target];
@@ -34,6 +34,7 @@ test('solo inspection before the handle, after locking, and after the third note
   assert.match(aim(s,'metronome'),/멈춘/);
   assert.match(press(s),/뚜껑/);
   aim(s,'piano');press(s);
+  finishSeal(s,action=>rules.step(s,'p1',null,action,s.tickAt+50));
   assert.ok(s.music.sealed);
 });
 
