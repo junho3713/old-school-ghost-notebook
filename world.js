@@ -187,7 +187,8 @@ const WORLD = (() => {
     }
   }
   // Doors one and two fold against their partitions. Only the last stall is locked.
-  const washroom={centres:[4.70,6.48,8.26],pitch:1.78,frontZ:2.64,doorW:1.367,westFace:.11,basinZ:[3.0,4.52]};
+  const washroom={centres:[4.70,6.48,8.26],pitch:1.78,frontZ:2.64,doorW:1.367,westFace:.11,basinZ:[3.0,4.52],
+    replyDelay:2500,replyLead:[1130,520]};
   function stallPose(index,opening){
     const half=washroom.doorW/2,angle=opening*HALF_PI;
     return {x:washroom.centres[index]-half+half*Math.cos(angle),z:washroom.frontZ-half*Math.sin(angle),yaw:angle};

@@ -206,8 +206,8 @@
     }
     m.knocks++;m.knockBy=p.id;m.knockX=p.x;m.knockZ=p.z;
     if(m.knocks<3)return m.knocks===1?'똑.':'똑, 똑.';
-    m.responseAt=now+2500;
-    return '똑, 똑, 똑. 문 너머에서 숨소리가 들린다. 불을 켜지 말고 가만히 듣자.';
+    m.responseAt=now+w().washroom.replyDelay;
+    return '똑, 똑, 똑. 쇠붙이가 떨어질 때까지 불을 켜지 말고 가만히 듣자.';
   }
   function tick(s,now){
     const m=s.mystery;

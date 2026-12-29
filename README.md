@@ -106,6 +106,7 @@ Render 대시보드에서 **New → Blueprint**를 선택하고 이 저장소를
 | 습득물과 부적 맞추기 | `mystery.js`의 `evidence`가 이번 밤에 주운 물건을 수첩 소지자에게 보여 줍니다. 조각을 둘 다 모으면 한 장으로 볼 수 있습니다. |
 | 03번 열쇠, 표본 고정핀, 일자드라이버 | `make_ritual_tools.py`의 Blender 컬렉션 `cabinetKey`, `specimenPin`, `paintDriver`를 현장과 수첩에서 함께 사용합니다. 재질은 학교 공용 팔레트의 기존 색상과 표면 조합을 사용하세요. |
 | 03번 약품장 문과 받침 | `make_dispensing.py`의 `dispensaryDoor`, `specimenTray`를 사용합니다. 문의 회전축과 열쇠 위치는 `mystery-art.js`의 `drawCabinet`에서 정합니다. 약품장과 수첩의 대출표는 `cabinet-card.js` 한 장을 공유합니다. |
+| 화장실 03번 칸 | `make_stall_latch.py`가 황동 받침판과 고리를 만듭니다. `stall-print.js`의 청소 당번 명판과 손자국은 거울과 같은 텍스처의 빈 공간을 씁니다. `world.js`의 `washroom.replyLead`를 바꾸면 소리와 문짝이 함께 움직입니다. |
 | 13번 실내화와 하교 방송 | `make_indoor_shoes.py`의 `pupilShoes`는 17mm 간격으로 15줄의 밑창을 만듭니다. 변경하면 `render.js`의 밑창 자국과 `mystery-art.js`의 이름표도 맞추세요. 복도의 위치와 시각은 `rules.js`의 `dismissalTrail`이 결정합니다. |
 | 합판 의자, 침대 난간, 실험 기구, 약병, 피아노 방석, 철제 문과 손잡이, 책과 거즈 | `make_curved_props.py`가 곡면과 모서리를 만들고 `school-props.blend`에 저장합니다. |
 | 상판, 눈금, 악보, 라벨, 석고 소묘 | `mystery-art.js`의 `makeSchoolPrints`가 시작할 때 한 번 그립니다. 소묘 세 장은 내보낸 석고상 메시를 사용합니다. |

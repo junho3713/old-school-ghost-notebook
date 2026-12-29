@@ -155,7 +155,7 @@
       tone(1040,level,.065);tone(770,level*.45,.12,.055);
       nextDrip=t+3900+Math.random()*2600;
     }
-    const mystery=game.mystery||{},clock=session?game.tickAt:soloClock;
+    const mystery=game.mystery||{},clock=gameTime(t);
     const knock=game.washKnockAt||0,scare=mystery.scareAt||0,answer=mystery.answerAt||0,due=mystery.responseAt||0;
     const spot=WORLD.spots.washKnock,range=Math.hypot(camera.x-spot.targetX,camera.z-spot.targetZ);
     const level=.14/(1+range*.28),fresh=at=>at>0 && clock-at>=0 && clock-at<650;
@@ -173,12 +173,12 @@
     }
     if(due!==waitingFor){waitingFor=due;replyBeat=0;}
     while(due && replyBeat<2){
-      const at=due-(replyBeat===0?1130:520);
+      const at=due-WORLD.washroom.replyLead[replyBeat];
       if(clock<at)break;
       replyBeat++;
       if(heardWash && clock-at<360){
         tone(replyBeat===1?112:96,level*.83,.15,0,'triangle');
-        toast(replyBeat===1?'문 너머에서 낮게 한 번, 똑.':'조금 더 멀리서, 똑.');
+        toast(replyBeat===1?'똑. 문 안쪽에서 작은 손이 눌렸다.':'똑. 아직 쇠붙이 소리가 안 났다.');
       }
     }
     lastKnock=knock;lastScare=scare;lastAnswer=answer;heardWash=true;
@@ -787,7 +787,7 @@
     study=null;
     inspected=result.examined;
     const [line,title,note]={
-      deskMemo:['1-A　/　김서윤','접힌 당번 쪽지','번호를 본 뒤에는 손전등도 꺼. 문을 한 박자씩 세 번 두드리고, 안에서 두 번 답할 때까지 가만히 있어.'],
+      deskMemo:['1-A　/　김서윤','접힌 당번 쪽지','번호를 본 뒤에는 손전등도 꺼. 황동 고리 안의 칼금만큼 한 박자씩 세 번. 문에 손자국이 둘 생겨도 열쇠가 떨어질 때까지 꼼짝 마.'],
       broadcastLog:['숙직실　/　교구 대출','숙직 일지','황동 핀은 복도 쪽 실험대 끝에 두었다. 해골 표본에서 먼 쪽이다. 이젤 수리에 쓴 일자드라이버는 창가 작업대에.'],
       rollBook:['1-B　/　결석 13번','출석부의 빈칸'],
       rollTape:['1-C　/　방송반','마지막 호명'],

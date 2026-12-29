@@ -185,6 +185,32 @@ function teamTorch(camera,peers){
   if(camera.locked || camera.study || !peers?.length)return;
   return peers.find(p=>p?.lamp && !p.trapped && !p.away && !p.fitting && p.floor===camera.floor);
 }
+// The shared washroom clock drives the sounds, door, pull and wet prints.
+// No local timeouts: a late joiner sees the same beat, and a solo pause freezes it.
+function thirdStallMotion(s,clock){
+  const m=s?.mystery;
+  const elapsed=t=>t>0 && clock>=t?clock-t:Infinity;
+  const knock=elapsed(s?.washKnockAt);
+  const playing=s?.day===1 && m;
+  const scare=playing?elapsed(m.scareAt):Infinity;
+  const after=playing?elapsed(m.answerAt):Infinity;
+  const due=playing&&(m.responseAt||m.answerAt);
+  const [first,last]=WORLD.washroom.replyLead;
+  const a=elapsed(due?due-first:0),b=elapsed(due?due-last:0);
+  const fade=(t,ms)=>Math.max(0,1-t/ms);
+  const strike=(t,power)=>t<540?power*Math.sin(.034*t)*Math.exp(-t/128):0;
+  const swing=(t,scale)=>t<900?scale*Math.abs(Math.sin(.016*t))*Math.exp(-t/247):0;
+  const hit=scare<=knock && scare<760;
+  const ring=hit?swing(scare,1.62):swing(knock,1.02)+swing(a,.51)+swing(b,.83);
+  const flex=hit?-strike(scare,.057):strike(knock,.017)-strike(a,.023)-strike(b,.034);
+  const latch=WORLD.stallPose(2,flex*2/Math.PI);
+  // Both impressions stay until the key reaches the tile. A failed attempt
+  // leaves a larger mark for one breath, with no phantom second reply.
+  const print=t=>t<2510?Math.min(1,t/79)*Math.min(1,fade(Math.max(0,t-1240),1270)):0;
+  return {...latch,ring,marks:playing?m.knocks:0,
+    left:print(a),right:print(b),slap:Math.min(1,scare/42)*fade(scare,1470),
+    glint:playing&&m.keyRevealed&&!m.keyTaken?.28+.72*fade(after,1850):0};
+}
 function createSchoolRenderer(canvas) {
   const gl = canvas.getContext('webgl', {alpha:false, antialias:true, powerPreference:'low-power'});
   if (!gl) throw new Error('WebGL을 시작할 수 없습니다. 브라우저의 그래픽 가속 설정을 확인해 주세요.');
@@ -363,6 +389,9 @@ function createSchoolRenderer(canvas) {
     uniform mediump vec3 study; // cosine, sine, object type (0 during play)
     uniform mediump vec2 traceTime;
     uniform mediump vec4 lockerLight; // inside, captive beam, knock, outside beam
+    uniform mediump vec4 stallInk; // left and right prints, failed rhythm, tally
+    uniform mediump vec2 bailTurn;
+    uniform lowp float keyGlint;
     uniform vec4 partnerPos; // optical axis at grip height, storey base (-1 when off)
     uniform vec3 partnerAim;
     uniform vec2 castCentre;
@@ -1054,6 +1083,73 @@ function createSchoolRenderer(canvas) {
           }
         }
       }
+      if(world.y<2.15 && abs(world.x-8.26)<.69 && abs(world.z-2.76)<.46){
+        // Grazing light from frosted glass. The enamel and the worn brass
+        // catch it even with the switch off, so the reply works without audio.
+        if(h>.20 && world.z>2.57 && world.z<2.94 && n.z>-.2){
+          vec2 q=figurePoint.xy;
+          float edge=.58+.42*max(0.,dot(n,vec3(-.51,.81,.29)));
+          float spill=1.-smoothstep(.0,.94,distance(world.xy,vec2(8.26,1.39)));
+          color+=base*vec3(.173,.235,.281)*edge*(.44+.56*spill);
+          if(m>2.5 && m<3.5)color+=base*vec3(.162,.166,.15)*edge;
+          vec2 plate=q-vec2(0.,1.37);
+          if(abs(plate.x)<.20 && abs(plate.y)<.24){
+            vec2 rim=abs(plate-vec2(.003,-.027))-vec2(.089,.130);
+            float edgeDist=length(max(rim,vec2(0.)))-.024;
+            if(figurePoint.z<.032)color*=.36+.64*smoothstep(-.003,.019,edgeDist);
+            // The ring's shadow shortens and leaves the striker when it swings.
+            if(figurePoint.z>.031 && figurePoint.z<.048 && plate.y<.019){
+              vec2 stroke=vec2(plate.x-.009-.014*bailTurn.y,
+                (plate.y+.013+.029*bailTurn.y)/max(.29,bailTurn.x)+.071);
+              float shade=1.-smoothstep(.006,.022+.019*bailTurn.y,abs(length(stroke)-.061));
+              color*=1.-shade*(.67-.32*bailTurn.y);
+            }
+            if(m>2.5 && m<3.5){
+              vec2 patinaUV=fract(plate*vec2(4.3,1.87));
+              float oxide=texture2D(tex,(vec2(1.014,3.014)+.97*patinaUV)/4.).g;
+              color*=.44+.31*oxide;
+              color=mix(color,color*vec3(.38,.79,.76),.74*smoothstep(.58,.83,oxide));
+            }
+          }
+          if(q.y<.02 && abs(q.x)<.04 && h>1.18){
+            float rim=max(0.,dot(n,vec3(-.44,.77,.46)));
+            float glint=pow(max(0.,dot(n,vec3(-.36,.67,.65))),14.);
+            color=color*(.41+.54*rim)+vec3(.39,.28,.134)*(.27+.73*lamp*cone)*glint;
+          }
+          // Wet impressions are part of the moving door surface. Only the
+          // person making the rhythm can break it, but both players see it.
+          bool left=q.x<0.;
+          float wet=left?stallInk.x:stallInk.y;
+          if(wet+stallInk.z>.001 && q.y>.68 && q.y<1.92){
+            float scare=stallInk.z;
+            vec2 centre=left?vec2(-.248,1.435):vec2(.251,1.258);
+            centre.y-=.058*(1.-wet);
+            if(scare>.001){
+              centre=vec2(-.333,1.162+.258*scare);
+              wet=scare;
+            }
+            vec2 d=q-centre;
+            mat2 twist=left?mat2(.958,-.285,.285,.958):mat2(-.97,-.24,-.24,.97);
+            vec2 uv=vec2(.50)+(twist*d)*vec2(1.,-1.)/(scare>.001?.46:.294);
+            if(min(uv.x,uv.y)>0. && max(uv.x,uv.y)<1.){
+              float stain=texture2D(mirrorInk,(vec2(853.5,343.5)+uv*167.)/vec2(1024.,512.)).a;
+              vec3 cold=vec3(.49,.65,.65)*(.41+.18*uv.y);
+              vec3 smear=scare>.001?vec3(.37,.112,.057):cold;
+              color=mix(color,smear*(1.-.68*lamp*cone),min(1.,1.36*stain*wet));
+            }
+          }
+          if(stallInk.w>.5 && abs(q.x)<.029 && abs(q.y-1.309)<.022){
+            float x=q.x-.20*(q.y-1.309);
+            float i=clamp(floor(x/.016+1.5),0.,2.);
+            if(i<stallInk.w)color+=vec3(.77,.55,.27)*(1.-smoothstep(.001,.0045,abs(x-(i-1.)*.016)));
+          }
+        }else if(h<.08 && keyGlint>.0 && world.z>2.47){
+          vec2 v=(world.xz-vec2(8.26,2.95))*vec2(2.9,2.35);
+          float pool=1.-smoothstep(.1,1.,length(v));
+          color+=keyGlint*vec3(.24,.209,.143)*(base+.04)*pool;
+          if(h>.001)color+=keyGlint*base*vec3(.85,.74,.55);
+        }
+      }
       // A little cold light between the ridge, treeline and school wall.
       // Fade to the same horizon on both storeys, independently of room power.
       vec3 shaded=toneAndFog(color);
@@ -1079,6 +1175,9 @@ function createSchoolRenderer(canvas) {
   uniforms.study=gl.getUniformLocation(program,'study');
   uniforms.traceTime=gl.getUniformLocation(program,'traceTime');
   uniforms.lockerLight=gl.getUniformLocation(program,'lockerLight');
+  uniforms.stallInk=gl.getUniformLocation(program,'stallInk');
+  uniforms.bailTurn=gl.getUniformLocation(program,'bailTurn');
+  uniforms.keyGlint=gl.getUniformLocation(program,'keyGlint');
   uniforms.mirrorTouch=gl.getUniformLocation(program,'mirrorTouch');
   uniforms.spareTorch=gl.getUniformLocation(program,'spareTorch');
   for(const key of ['eye','offset','basis','scale','spin','tex','labels','lamp','direction','power[0]','basinShape','washMotion','stallPlanes[0]','mirrorInk','mirrorState','attendance','pianistPose','pianistLook','eyeCentres[0]']) uniforms[key]=gl.getUniformLocation(program,key);
@@ -2511,7 +2610,12 @@ function createSchoolRenderer(canvas) {
       }
       case 'stallDoor':
         m.asset('stallDoor');
-        L(0,1.72,.053,.135,.094,String(p.number).padStart(2,'0'),'exit',.035);break;
+        if(p.number===3){
+          B(0,1.72,.032,.205,.125,.011,'#a0a690',STEEL);
+          m.face([[-.10,1.78,.038],[.10,1.78,.038],[.10,1.66,.038],[-.10,1.66,.038]],
+            [0,0,1],'#ffffff',-8,0,[[273,225],[495,225],[495,358],[273,358]].map(([x,y])=>[x/1024,y/512]));
+        }else L(0,1.72,.053,.135,.094,String(p.number).padStart(2,'0'),'exit',.035);
+        break;
       case 'stallSide':
         B(0,1.164,0,w,1.90,d,'#719186',PAINT);
         B(0,2.122,0,w+.024,.035,d+.008,'#a5afa1',STEEL);
@@ -3052,7 +3156,7 @@ function createSchoolRenderer(canvas) {
     }
     const movable=new Set(['mannequin','notebook','heart','cloth']);
     for(const p of plan.props){
-      if(movable.has(p.type)||p.type==='stallDoor'&&p.number<=2)continue;
+      if(movable.has(p.type)||p.type==='stallDoor')continue;
       m.interior(portals[floor].get(p.room));
       S(p.x,p.z,p.yaw);furniture(m,p);
       if(p.type==='medical'){
@@ -3483,9 +3587,30 @@ function createSchoolRenderer(canvas) {
     const m=meshBuilder();m.asset(name);return m.finish();
   }
   const handleMesh=hardwareAsset('tapHandle'),plugMesh=hardwareAsset('basinPlug');
-  const stallMeshes=WORLD.floors[1].props.filter(p=>p.type==='stallDoor'&&p.number<=2).map(p=>{
-    const m=meshBuilder();furniture(m,p);return m.finish();
+  const pivotY=1.37,plateZ=.029;
+  const stallMeshes=WORLD.floors[1].props.filter(p=>p.type==='stallDoor').map(p=>{
+    const m=meshBuilder();furniture(m,p);
+    if(p.number===3){
+      m.asset('stallEscutcheon',[1,1,1],[0,pivotY,plateZ]);
+      const y=pivotY+.069,z=plateZ+.017;
+      m.face([[-.082,y+.031,z],[.082,y+.031,z],[.082,y-.031,z],[-.082,y-.031,z]],
+        [0,0,1],'#ffffff',-8,0,[[515,347],[847,347],[847,474],[515,474]].map(([x,y])=>[x/1024,y/512]));
+    }
+    return m.finish();
   });
+  // Bake a quarter turn into the local mesh so the existing roll axis
+  // becomes the horizontal spindle. Undo it before rotating about the jamb.
+  const bailBuilder=meshBuilder();bailBuilder.set(0,0,Math.PI/2);bailBuilder.asset('stallBail');
+  const bailMesh=bailBuilder.finish();
+  function drawThirdStall(game,clock){
+    const t=thirdStallMotion(game,clock);
+    gl.uniform4f(uniforms.stallInk,t.left,t.right,t.slap,t.marks);
+    gl.uniform2f(uniforms.bailTurn,Math.cos(t.ring),Math.sin(t.ring));
+    gl.uniform1f(uniforms.keyGlint,t.glint);
+    bind(stallMeshes[2],t.x,0,t.z,t.yaw);
+    const axle=plateZ+.039;
+    bind(bailMesh,t.x+axle*Math.sin(t.yaw),pivotY,t.z+axle*Math.cos(t.yaw),t.yaw-Math.PI/2,t.ring);
+  }
   const fluids=meshBuilder(),waterTone='#a8c7bd';
   const circle=(i,n)=>[Math.cos(i*Math.PI*2/n),Math.sin(i*Math.PI*2/n)];
   for(let i=0;i<22;i++){
@@ -3596,6 +3721,13 @@ function createSchoolRenderer(canvas) {
   if(typeof drawCabinetCard==='function'){
     const c=inkSheet.getContext('2d');
     c.save();c.translate(512,0);c.scale(512/600,512/600);drawCabinetCard(c);c.restore();
+  }
+  // Below the loan card, outside both mirror regions and the 1 KB light strip.
+  if(typeof drawStallPrint==='function'){
+    const c=inkSheet.getContext('2d');
+    c.save();c.translate(272,224);drawStallNumber(c);c.restore();
+    c.save();c.translate(515,347);drawStallTag(c);c.restore();
+    c.save();c.translate(853,343);drawStallPrint(c);c.restore();
   }
   const inkTexture=upload(inkSheet,2,false);
   gl.uniform1i(uniforms.mirrorInk,2);
@@ -3836,6 +3968,7 @@ function createSchoolRenderer(canvas) {
       const angle=pendulumAngle(game?.music,clock);
       gl.uniform2f(uniforms.pendulumTurn,Math.sin(angle),1-Math.cos(angle));
     }
+    if(viewWashroom)drawThirdStall(game,clock);
     if(nearStairs)bind(plans[other].opaque,0,(other-1)*rise);
     bind(plans[floor].opaque,0,floorBase);bind(stairsMesh);
     if(floor===1||nearStairs){
