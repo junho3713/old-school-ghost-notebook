@@ -569,6 +569,7 @@ const WORLD = (() => {
     const x=washroom.centres[i];
     spot('ragStall'+(i+1),'천 조각',1,x+.14,1.74,{x:x+.64,z:1.04,targetY:.066});
   }
+  const musicPulls=[];
   for(const d of floors[2].doors.filter(d=>d.room==='music')){
     const id=d.role==='back'?'musicRearDoor':'musicDoor';
     // The handle sits on the jamb beside the parked sliding panel.
@@ -576,6 +577,11 @@ const WORLD = (() => {
       {x:d.x+d.slide*(d.width/2+.13),z:d.z+d.normalZ*.235,targetY:.96});
     Object.assign(spots[id],{normalX:d.normalX,normalZ:d.normalZ,
       insideX:d.x+d.slide*(d.width/2-.08),insideZ:d.z-d.normalZ*.145});
+    for(const face of [1,-1]){
+      const s=spots[id],x=face===1?s.targetX:s.insideX,z=face===1?s.targetZ+.022:s.insideZ+.008;
+      musicPulls.push({key:id,x,z,y:s.targetY+.055,face,side:d.slide*face,yaw:face===1?0:Math.PI,
+        note:{x:x+d.slide*.282,y:s.targetY+.03,z:z+face*.011}});
+    }
   }
 
   function touches(x,z,r,x1,z1,x2,z2) {
@@ -671,7 +677,7 @@ const WORLD = (() => {
   };
   const spawn={floor:1,x:6.08,z:14.1,yaw:-2.43,pitch:-.17,lamp:true};
   const title={floor:2,x:4.36,z:8.78,yaw:1.46,pitch:.015,lamp:true};
-  return {width,depth,floorHeight,stairs,routes,floors,spots,lightSwitches,spawn,title,washroom,washEntry,stallPose,stallSweep,propBounds,blocksLamp,basinVolume,canStand,move,roomAt,stairAt,relativeHeight,lockup,keybed,keyView,nameTag,rollGlass,rollView,lid,lidView};
+  return {width,depth,floorHeight,stairs,routes,floors,spots,lightSwitches,spawn,title,washroom,washEntry,stallPose,stallSweep,propBounds,blocksLamp,basinVolume,canStand,move,roomAt,stairAt,relativeHeight,lockup,keybed,keyView,nameTag,rollGlass,rollView,lid,lidView,musicPulls};
 })();
 if(typeof globalThis!=='undefined') globalThis.WORLD=WORLD;
 if(typeof module!=='undefined' && module.exports) module.exports=WORLD;
@@ -838,11 +844,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     lines.push('「'+rollLead(r)+'」');
     return lines.join('\n');
   }
+  const pullWarning='「고리를 잡은 순간부터 네 곡. 나는 네 번째 곡이 끝나도 문밖으로 못 나갔다.」';
+  function pullLead(s){
+    return s.mode==='coop'?'「내가 칠게. 넌 창가의 추를 잡아 줘. 손이 모자라면 흔들리는 고리 너머로 불을 비춰. 그 애 눈에.」':
+      '「문은 이미 열려 있어. 먼저 악보와 부적을 맞춰 둬. 연주가 시작되면 창가에 있는 추를 한가운데 고정해. 그때만 건반이 눌려.」';
+  }
+  function pullLit(s,p){
+    return p.lamp || (s.lights.music && w().roomAt(p.floor,p.x,p.z)?.id==='music');
+  }
   function create(){
     return {bookFound:false,clockRead:false,deskRead:false,paneAt:null,paneRead:false,broadcastRead:false,knocks:0,knockBy:null,responseAt:0,
       knockX:0,knockZ:0,scareAt:0,answerAt:0,keyRevealed:false,keyTaken:false,cabinetOpen:false,cabinetAt:null,
       ragSpot:ragSpots[Math.floor(Math.random()*ragSpots.length)],chalkAt:null,chalkNotes:[],mirrorAt:null,mirrorNote:'',mirrorRead:false,mirrorKnockAt:null,
-      chestPin:false,stubDriver:false,sealLeft:false,sealRight:false,roll:newRoll()};
+      chestPin:false,stubDriver:false,sealLeft:false,sealRight:false,pullRead:false,roll:newRoll()};
   }
   function mirrorVisible(s,p){
     return Boolean(s && p?.lamp && !s.lights.restroom && s.washroom?.taps.some(Boolean) && canRead(s,p,'mirrorCode'));
@@ -954,6 +968,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   }
   function label(s,key,p){
     const m=s.mystery;
+    if(key==='pullNote')return m.pullRead?'연습 쪽지 다시 읽기':'문고리 옆 쪽지 읽기';
     if(finds[key])return finds[key].name+' 줍기';
     if(fragments.includes(key))return ({rollBook:'13번 출석부 펼치기',rollTape:'방송반 녹음기 살펴보기',rollTag:'실내화 주머니 살펴보기'})[key];
     if(key==='rollMirror')return rollReady(s,p)?'13번의 이름 부르기':'전신거울 살피기';
@@ -1040,6 +1055,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   }
   function use(s,p,key,now){
     const m=s.mystery;
+    if(key==='pullNote'){
+      if(!pullLit(s,p))return '종이에 눌린 연필 자국이 있다. 손전등을 비춰 보자.';
+      m.pullRead=true;return pullWarning;
+    }
     if(key==='washKnock')return knock(s,p,now);
     if(!label(s,key,p))return;
     if(key==='rollMirror'||fragments.includes(key))return register(s,p,key,now);
@@ -1136,6 +1155,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     if(fragments.includes(key))return Boolean(c.roll.letters[fragments.indexOf(key)]);
     if(key==='rollMirror')return c.roll.seen;
     switch(key){
+      case 'pullNote':return Boolean(c.pullRead);
       case 'hallClock':return c.clockRead;
       case 'wetTrace':return c.roll.trace;
       case 'rollShoes':return c.roll.shoes;
@@ -1288,7 +1308,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       music:{...s.music,sealCode:m.sealLeft&&m.sealRight&&!m.sealFit?s.music.sealCode:undefined,
         pattern:complete && s.book===id?s.music.pattern:[]}};
   }
-  root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,traceRecord,keyRecord,sealRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,paneTrace,
+  root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,traceRecord,keyRecord,sealRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,paneTrace,pullWarning,pullLead,pullLit,
     newRoll,rollNotes,rollLead,rollReady,callName,operateTape,turnTag,cabinetDelay,cabinetMoving,loanCard,loanSlip,takeSlip,mirrorBeat};
   if(typeof module!=='undefined' && module.exports)module.exports=root.MYSTERY;
 })(globalThis);
@@ -1545,12 +1565,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   function openMusic(s,id,key,now) {
     const m=s.music;
     if(m.sealed) return '열린 문 너머로 고요한 음악실이 보인다.';
-    if(m.startedAt) return '손잡이가 차갑다. 네 번째 연주가 끝나기 전에 봉인해야 한다.';
+    if(m.startedAt){
+      if(m.progress===3)return '두 고리가 멎었다. 피아노 뚜껑에 인장을 찍을 시간은 아직 흐르고 있다.';
+      if(m.steadyBy||m.guardBy)return '고리가 잠잠하다. 건반을 누를 수 있다.';
+      if(key!==m.door)return '이 고리는 차갑다. '+hauntedDoor(m)+' 쪽에서만 쇠가 부딪힌다.';
+      return '손바닥을 타고 박자가 전해진다. 쪽지 속 추와 같은 박자다.';
+    }
     if(!s.book) return '손잡이에 새겨진 무늬가 수첩 표지와 같다. '+notes(s,id);
     Object.assign(m,{startedAt:now,hushUntil:now+900,round:1,due:now+900+rounds[0],
       door:key,playerStarted:id,shadow:shadowPosition(S(key),0)});
     addLog(s,'문고리를 잡는 순간 피아노 소리가 뚝 끊겼다.');
-    return '손잡이가 돌아갔다. 잠깐의 정적 뒤에 첫 연주가 시작된다.';
+    return '고리를 돌리자 소리가 끊겼다. 네 번째 연주가 끝나기 전에 봉인을 마쳐야 한다.';
   }
   function finalDeadline(m){
     if(!m.due || m.sealed)return 0;
@@ -1815,6 +1840,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       capture(s,inMusic[0],now);resetMusic(s);
     }
   }
+  // Read the sheet by hitting its paper, rather than its neighbour's broad
+  // grip cone. A reading must never start the four-performance clock.
+  function aimedSlip(p){
+    if(p.floor!==2)return;
+    const dz=Math.cos(p.yaw)*Math.cos(p.pitch);
+    for(const mount of world().musicPulls){
+      if(dz*mount.face>=-.025)continue;
+      const n=mount.note,d=(n.z-p.z)/dz;
+      if(d<=0 || d>interactionRange)continue;
+      if(Math.abs(p.x+Math.sin(p.yaw)*Math.cos(p.pitch)*d-n.x)>.163 ||
+         Math.abs(1.59+Math.sin(p.pitch)*d-n.y)>.184)continue;
+      if(!blockedReach(world().floors[2],p,n,1.59,'pullNote'))return mount;
+    }
+  }
   const sharedTargets=['book','rescue','exit','east2','give','washKnock','washEntry'];
   const dayTargets={
     1:[...sharedTargets,'mannequin'],
@@ -1852,6 +1891,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     }
     const wash=washTarget(s,p);
     if(wash && wash.score>best)return result(wash.target,wash.label);
+    if(s.day===2 && (key==='musicDoor'||key==='musicRearDoor'||!key) && aimedSlip(p))key='pullNote';
     const clueLabel=mystery().label(s,key,p);
     if(key==='mirrorCode' && mystery().canWipe(s,p))return result(key,clueLabel,'wipe');
     if(clueLabel)return result(key,clueLabel,key==='rollMirror' && mystery().rollReady(s,p)?'roll':'use');
@@ -1867,7 +1907,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       return result(key,s.mode==='solo'?'메트로놈 추 고정하기':'메트로놈 추 붙잡기');
     }
     if(!key)return result(null,'','');
-    const handleLabel=s.music.sealed?'음악실 문 살피기':s.music.startedAt?'음악실 문틈 살피기':'음악실 문고리 잡기';
+    const handleLabel=s.music.sealed?'음악실 문 살피기':s.music.startedAt?'음악실 문틈 살피기':'문고리 잡고 연주 시작';
     const labels={musicDoor:handleLabel,musicRearDoor:handleLabel,east2:'비상계단 빗장 풀기',washKnock:'문 두드리기',
       rescue:'가운데 철문을 열어 동료 구출하기',
       exit:(s.science.sealed && s.music.sealed)?'현관문 열고 탈출하기':'현관 봉인 확인',
@@ -1962,6 +2002,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       else entries.push('「'+hauntedDoor(m)+' 손잡이를 놓고 불빛을 조금 올렸어. 문틈에 얼굴이 떠올랐고, 그때 네 건반이 처음으로 눌렸어.」',
         '「팔이 떨리면 창가의 추를 잡아 줘. 같은 박자로 흔들리니까.」');
     }
+    if(c.pullRead)entries.push('','문고리 옆 연습 쪽지',mystery().pullWarning,mystery().pullLead(s));
     if(s.practice)entries.push('','연습용 덧글','문고리를 잡고 메트로놈의 추를 고정한다. 세 음을 순서대로 누른 뒤 뚜껑에 부적을 붙인다. 건반은 숫자 1~7, 인장은 부적 뒷면 그림 순서로 누른다.');
     else{
       entries.push('','악보에 남은 흔적',
@@ -2332,6 +2373,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     const scrap=key==='sealLeft'||key==='sealRight';
     const firstPickup=(key==='stallKey'||key==='wetTrace'||scrap) && !mystery().recorded(s,key);
     const notice=interact(s,id,key,action,now);
+    if(action==='use' && key==='pullNote' && mystery().pullLit(s,p))
+      return {notice,examined:key,mount:world().musicPulls.indexOf(aimedSlip(p)),teleport:false};
     if(firstGlass && s.mystery.mirrorRead && s.mystery.mirrorKnockAt===now)
       return {notice,examined:'mirrorKnock',teleport:false};
     if(action==='use' && firstPickup && mystery().recorded(s,key))
@@ -4226,6 +4269,82 @@ function makeSchoolPrints(c,cast){
   };
 }
 
+// Rubbed pencil on the back of a piece of exercise paper. The four letters
+// are ink strokes so even a machine without a Korean font prints the slip.
+function drawMusicDoorSlip(c){
+  c.save();
+  c.beginPath();c.rect(0,0,208,236);c.clip();
+  c.lineCap='round';c.lineJoin='round';
+  let seed=444;
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  const carbon='#302821',ochre='#875337',red='#ae1c10',paper='#f1dfb8';
+  function rect(x,y,w,h,color){c.fillStyle=color;c.fillRect(x,y,w,h);}
+  function mark(color,width,...p){
+    c.beginPath();c.moveTo(p[0],p[1]);
+    for(let i=2;i<p.length;i+=2)c.lineTo(p[i],p[i+1]);
+    if(width){c.strokeStyle=color;c.lineWidth=width;c.stroke();}
+    else{c.fillStyle=color;c.fill();}
+  }
+  function loop(x,y,w,h,color,size){
+    const path=[];
+    for(let i=0;i<=28;i++){
+      const a=.67+i*.233;
+      path.push(x+w*Math.cos(a),y+h*Math.sin(a)-.12*w*Math.cos(a)+Math.sin(a*3)*.6);
+    }
+    mark(color,size,...path);
+  }
+  rect(0,0,208,236,paper);
+  for(let j=0;j<9;j++)rect(0,54+j*21,208,1,'#77817256');
+  for(let j=0;j<16;j++){
+    c.strokeStyle='#874f2e08';c.lineWidth=2;c.strokeRect(j,j,208-2*j,236-2*j);
+  }
+  for(let j=0;j<1300;j++)rect(random()*208,random()*236,1+3*random(),1,random()<.5?'#68401a16':'#fff8d844');
+  // 창가의 추
+  const ink=(...p)=>mark(carbon,4.4,...p);
+  ink(23,14,29,15);ink(15,21,37,19);ink(28,21,24,27,15,33);ink(26,26,36,30);
+  ink(43,13,43,33);ink(44,23,51,22);loop(34,41,10,6,carbon,4.1);
+  ink(60,20,78,17,75,28,69,36,60,42);ink(87,13,86,47);ink(88,29,95,28);
+  loop(116,25,9,8,carbon,4.3);ink(103,41,119,39,131,36);ink(136,13,135,46);
+  ink(169,13,176,14);ink(158,19,186,18);ink(173,19,169,24,158,30);
+  ink(172,23,185,28);ink(154,36,192,33);ink(174,36,173,48);
+  // The window frame and sill fade out behind the dark wooden body.
+  rect(23,66,162,107,'#b1b4a1');
+  for(let j=0;j<32;j++){
+    const x=24+random()*160;
+    mark('#fffae33b',1+random()*4,x,68,x-6,85+random()*83);
+  }
+  for(const x of [23,65,143,185])mark('#676456',4,x,65,x-1,171);
+  for(const y of [65,93,171])mark('#706b58',4,21,y+1,186,y-1);
+  mark('#514634',2,14,178,194,176);
+  for(let j=0;j<24;j++)mark('#49332848',1.6,42+random()*68,218+random()*6,128+random()*37,218+random()*6);
+  // The same stepped base, ribs, key and three slider ridges as the prop.
+  rect(69,209,10,10,carbon);rect(129,209,10,10,carbon);
+  rect(133,181,21,5,carbon);rect(151,175,5,17,carbon);
+  mark(carbon,0,60,197,88,75,120,75,147,197);
+  mark(ochre,0,65,195,91,78,117,78,142,195);
+  mark(carbon,0,73,196,95,78,113,78,135,196);
+  for(const side of [-1,1]){
+    mark('#edc583',1.6,104+side*14,81,104+side*38,192);
+    for(let i=0;i<13;i++){
+      const x=104+side*(8+i*1.44);
+      mark('#cfb998',1.4,x,89+i*8,x-side*(i%3?3:6),89+i*8);
+    }
+  }
+  rect(85,71,38,8,carbon);rect(100,63,8,9,carbon);
+  rect(58,194,92,19,carbon);rect(62,197,84,8,ochre);rect(61,201,86,2,'#e4b768');
+  mark('#f6eacf',4,104,87,104,187);
+  loop(104,184,7,7,'#e4b768',4);
+  rect(91,123,26,21,'#edbf66');
+  for(let j=0;j<3;j++)rect(94,127+5*j,20,2,'#855428');
+  loop(104,133,24,20,red,5);loop(104,133,26,22,red,1.6);
+  for(const side of [-1,1]){
+    const x=104+side*37;
+    mark(red,6,x+side*37,121,x+side*18,129,x,132);
+    mark(red,6,x+side*11,118,x,132,x+side*15,141);
+  }
+  c.beginPath();c.restore();
+}
+
 ;
 /* Reverse of the joined talisman. Local coordinates are 336 × 456.
    Press IDs match the brass sun, crescent and plum on the piano lid. */
@@ -5354,6 +5473,22 @@ function departurePose(ms,gate,returned){
     eyeHeight:1.53+.028*Math.cos(walk*14*Math.PI)*Math.sin(Math.PI*walk)-.082*bend,
     swing:[1.5*ease(550,2450),1.5*ease(873,2800)],
     beat:(t-2325)/300,ms:t,returned:!!returned,lamp:false};
+}
+// The two faces of the chosen pull share one spindle. Outside the timed
+// ritual both doors twitch, then only the haunted door follows the rod.
+function musicPullAngle(game,door,clock,sweep){
+  const m=game?.music;
+  if(game?.day!==2 || !m || m.sealed || m.progress===3)return 0;
+  if(!m.startedAt){
+    const t=(clock+(door==='musicRearDoor'?240:0))%2400;
+    return .135*Math.sin(t*Math.PI/300)+.116*Math.sin(t*Math.PI/60)*Math.exp(-t/330);
+  }
+  if(m.door!==door || m.steadyBy || m.guardBy)return 0;
+  if(clock<m.hushUntil){
+    const t=Math.max(0,clock-m.startedAt);
+    return t<510?.85*Math.sin(t*Math.PI/510)**2:0;
+  }
+  return sweep;
 }
 function createSchoolRenderer(canvas) {
   const gl = canvas.getContext('webgl', {alpha:false, antialias:true, powerPreference:'low-power'});
@@ -7135,6 +7270,9 @@ function createSchoolRenderer(canvas) {
     const [x,y]=sealRect(code);
     lc.save();lc.translate(x,y);lc.scale(.75,.5);drawSealBack(lc,order);lc.restore();
   });
+  // Last column of the lower four label rows, before the six seal backs.
+  const slipX=1067,slipY=242;
+  lc.save();lc.translate(slipX,slipY);drawMusicDoorSlip(lc);lc.restore();
   function signTexture(text,type='room'){
     if(type==='sealBack'){
       const [x,y]=sealRect(text);
@@ -7142,7 +7280,8 @@ function createSchoolRenderer(canvas) {
     }
     if(type==='tornSeal')return printUV('seal');
     const key=type+text;if(labelIndex.has(key))return labelIndex.get(key);
-    const i=labelIndex.size, x=(i%6)*256,y=Math.floor(i/6)*80;
+    const n=labelIndex.size,i=n<24?n:n+Math.floor((n-24)/5);
+    const x=(i%6)*256,y=Math.floor(i/6)*80;
     const sx=213/256;
     if(y>=640)throw Error('School sign rows overlap the prop atlas');
     lc.save();lc.scale(sx,.75);
@@ -8897,11 +9036,6 @@ function createSchoolRenderer(canvas) {
         B(v*(w/2-.023),1.275,0,.112,2.55,.255,'#715b43',WOOD);
         B(v*(w/2+.014),1.14,.144,.087,2.28,.074,'#937b59',WOOD);
       }
-      if(d.room==='music'){
-        const insidePull=side*(w/2-.08);
-        B(insidePull,.96,-.132,.063,.190,.016,'#433d33',STEEL);
-        B(insidePull,.96,-.146,.033,.142,.018,'#ab9774',STEEL);
-      }
       glazing(0,2.41,0,w-.10,.23,'#788b88');
       B(0,2.42,0,.038,.24,.06,oak,WOOD);
       B(0,.012,0,w,.024,.26,'#897e68',STEEL);
@@ -8920,7 +9054,7 @@ function createSchoolRenderer(canvas) {
         B(off,top+.018,z,leaf,.07,.055,oak,WOOD);
         glazing(off,(low+top)/2,z,leaf-.11,top-low,'#91a197');
         B(off,1.83,z,leaf-.10,.032,.042,oak,WOOD);
-        if(k===1){
+        if(k===1 && d.room!=='music'){
           B(off-side*(leaf/2-.090),.96,z+.033,.074,.222,.019,'#342f29',STEEL);
           B(off-side*(leaf/2-.090),.96,z+.048,.041,.169,.017,'#b8a477',STEEL);
         }
@@ -9490,6 +9624,42 @@ function createSchoolRenderer(canvas) {
   function hardwareAsset(name){
     const m=meshBuilder();m.asset(name);return m.finish();
   }
+  // Register each pull on the visible face used by the interaction ray.
+  // The timber pads clear the projecting rails on the parked sliding leaf.
+  const musicPulls=WORLD.musicPulls.map(a=>({...a,
+    bounds:{x1:a.x-.54,x2:a.x+.54,z1:a.z-.07,z2:a.z+.07,y1:.81,y2:1.33,indoor:true}}));
+  function musicPlate(side){
+    const m=meshBuilder();
+    m.box(0,-.054,-.028,.158,.277,.047,'#553e2a',WOOD);
+    m.box(0,-.054,-.003,.146,.264,.006,'#816041',WOOD);
+    m.asset('musicRose');
+    // The exercise page is tacked along the same rail. A fold lifts the
+    // loose corner away from the wood, with continuous ink over the bend.
+    const point=(u,v,d=0)=>[side*.282+.276*(u-.5)+.017*(v-.5),
+      .131-.312*v+.016*(u-.5),.003+.009*Math.abs(u-.46)+.019*v*v+d];
+    const uv=(u,v)=>[(slipX+4+u*200)/2048,(slipY+4+v*228)/2048];
+    for(const [a,b] of [[0,.46],[.46,1]])for(const [t,f] of [[0,.58],[.58,1]]){
+      const band=[[a,t],[b,t],[b,f],[a,f]];
+      m.face(band.map(([u,v])=>point(u,v)),[a?-.033:.033,f>.6?.085:.031,1],
+        '#fff9ec',-1,.045,band.map(([u,v])=>uv(u,v)));
+    }
+    m.box(side*.28,.012,-.025,.168,.026,.057,'#59412d',WOOD);
+    const [px,py,pz]=point(.48,.378);
+    m.box(px,py,pz+.001,.018,.015,.009,'#6a221a',STEEL);
+    m.box(px-.002,py+.003,pz+.006,.008,.004,.002,'#e68557',STEEL);
+    return m.finish();
+  }
+  // Compile both handed plates with the floor. Turning toward a door during
+  // the timed ritual must not upload new buffers.
+  const pullSheets=[musicPlate(-1),musicPlate(1)],musicBailMesh=hardwareAsset('musicBail');
+  function drawMusicPulls(game,clock,sweep){
+    for(const a of musicPulls){
+      if((viewEye.z-a.z)*a.face<-.065 || Math.abs(viewEye.x-a.x)>15 || !inView(a.bounds,rise))continue;
+      const roll=a.face*musicPullAngle(game,a.key,clock,sweep);
+      bind(pullSheets[a.side>0?1:0],a.x,rise+a.y,a.z,a.yaw);
+      bind(musicBailMesh,a.x,rise+a.y,a.z,a.yaw,roll);
+    }
+  }
   const handleMesh=hardwareAsset('tapHandle'),plugMesh=hardwareAsset('basinPlug');
   const pivotY=1.37,plateZ=.029;
   const stallMeshes=WORLD.floors[1].props.filter(p=>p.type==='stallDoor').map(p=>{
@@ -10018,7 +10188,7 @@ function createSchoolRenderer(canvas) {
       const {x,y,z,yaw,tilt}=register,len=.15*Math.cos(tilt),h=.15*Math.sin(tilt);
       gl.uniform3f(uniforms.study,y-.872,h,-1.25);
       gl.uniform4f(uniforms.registerCast,x,z+.0026,len*Math.cos(yaw)+.21*h,-len*Math.sin(yaw)+.33*h);
-    }else gl.uniform3f(uniforms.study,0,0,camera.tagElapsed!=null?-1:0);
+    }else gl.uniform3f(uniforms.study,0,0,camera.tagElapsed!=null || camera.pullNote?-1:0);
     let changed=!lightsUploaded;
     for(let i=0;i<zones.length;i++){
       const on=game?.lights?.[zones[i].id]===true?1:0;
@@ -10058,6 +10228,7 @@ function createSchoolRenderer(canvas) {
     if(floor===2 || nearStairs){
       const angle=pendulumAngle(game?.music,clock);
       gl.uniform2f(uniforms.pendulumTurn,Math.sin(angle),1-Math.cos(angle));
+      drawMusicPulls(game,clock,angle-centreArm);
     }
     if(viewWashroom)drawThirdStall(game,clock);
     if(nearStairs){bind(plans[other].opaque,0,(other-1)*rise);drawPlacements(other);}
@@ -11327,7 +11498,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
     wipeAt(.16+q*.68,.5+.055*Math.sin(7*q));
     if(q===1||game.mystery.mirrorNote)endStroke();
   }
-  let inspected='',tapeHiss,study=null,deck=null,tagStudy=null;
+  let inspected='',tapeHiss,study=null,deck=null,tagStudy=null,inspectedPull;
   let registerStart=-Infinity;
   function resetStudy(){
     const sheet=inspected.startsWith('seal')||inspected==='loanCard';
@@ -11814,12 +11985,14 @@ function createWashroomAudio(context, world, destination=context.destination) {
     if(result.examined==='rollShoes'){showStudy(MYSTERY.shoeRecord(game));return;}
     study=null;
     inspected=result.examined;
+    if(inspected==='pullNote')inspectedPull=WORLD.musicPulls[result.mount];
     clearTimeout(toastTimer);$('toast').textContent='';
     if(inspected==='rollTape'){recorder(result);return;}
     if(inspected==='rollTag'){inspectTag(result);return;}
     const roll=game.mystery.roll;
     registerStart=inspected==='rollBook' && newSurname && roll.letters[0]?performance.now():-Infinity;
     const [line,title,note]={
+      pullNote:['음악실　/　합주 연습','창가의 추',MYSTERY.pullLead(game)],
       deskMemo:['1-A　/　김서윤','접힌 당번 쪽지','번호를 본 뒤에는 손전등도 꺼. 황동 고리 안의 칼금만큼 한 박자씩 세 번. 문에 손자국이 둘 생겨도 열쇠가 떨어질 때까지 꼼짝 마.\n\n내가 흰 천을 어디에 뒀는지, 등 뒤 복도 창에 붙어 있던 그 애가 알고 있어.'],
       broadcastLog:['숙직실　/　교구 대출','숙직 일지','황동 핀은 복도 쪽 실험대 끝에 두었다. 해골 표본에서 먼 쪽이다. 이젤 수리에 쓴 일자드라이버는 창가 작업대에.'],
       rollBook:roll.released?['1-B　/　출석 13번','돌아온 이름']:['1-B　/　결석 13번','출석부의 빈칸']
@@ -11844,6 +12017,12 @@ function createWashroomAudio(context, world, destination=context.destination) {
     if(tagStudy)return tagCamera();
     const spot=WORLD.spots[inspected],small=innerWidth<=680;
     const cropX=small?1:.61,cropY=small?(deck&&innerHeight<=700?.44:.54):1;
+    if(inspected==='pullNote' && inspectedPull){
+      const {x,z,y,face,side}=inspectedPull;
+      const d=Math.max(.36,.477*innerHeight*cropY/(innerWidth*cropX));
+      return {floor:2,x:x+side*face*.185,z:z+face*d,eyeHeight:y+.018,
+        yaw:face===1?Math.PI:0,pitch:-.117,lamp:camera.lamp,cropX,cropY,pullNote:true};
+    }
     if(study){
       const {tilt,turn,sheet}=study;
       if(inspected==='sealPair'){
