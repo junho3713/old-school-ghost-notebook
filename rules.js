@@ -484,7 +484,10 @@
     else if(s.items.heart){
       entries.push('심장 뒷면　둥근 금속판 한쪽에 파란 물감이 말라붙었다. 가운데 구멍에서 자국이 뚝 끊긴다.');
       if(c.chestPin && c.stubDriver)entries.push('조립 메모　「모형 앞에서 일자드라이버로 황동 핀을 돌려, 끊어진 파란 선을 이을 것.」');
-      if(!c.broadcastRead && (!c.chestPin || !c.stubDriver))entries.push('약품장 대출표　「고정 공구는 숙직 일지 뒷장에 기입할 것.」');
+      if(c.cabinetOpen && (!c.chestPin || !c.stubDriver)){
+        entries.push('교구 대출표　'+mystery().loanCard(s).note);
+        if(!c.broadcastRead)entries.push('대출표 하단　「고정 공구는 숙직 일지 뒷장에 기입할 것.」');
+      }
     }
     else if(c.cabinetOpen)entries.push('열린 약품장　안쪽 받침에 심장 모형이 놓여 있다.');
     else if(c.keyTaken)entries.push('열쇠 꼬리표　약병 그림 아래 「숙직 일지 참조」');
@@ -840,7 +843,9 @@
     if(!accepted || p.warp!==warp) return {notice:'',teleport:true};
     if(s.phase!=='active' || !action || typeof action!=='string') return {notice:'',teleport:false};
     const key=context(s,id).target;
+    const readingCard=key==='heartCabinet' && s.items.heart && s.mystery.cabinetOpen;
     const notice=interact(s,id,key,action,now);
+    if(action==='use' && readingCard)return {notice,examined:'loanCard',teleport:false};
     if(action==='use' && ['deskMemo','broadcastLog','rollBook','rollTag','rollTape','rollShoes'].includes(key)
       && mystery().recorded(s,key) && (p.lamp||s.lights[room(p)])){
       return {notice,examined:key,teleport:false};

@@ -48,7 +48,14 @@ knocks(pair);R.tick(pair,time+=2490);assert(m.responseAt>time && !m.keyRevealed)
 R.tick(pair,time+=15);assert(m.keyRevealed && !m.keyTaken);
 useAt(pair,'stallKey','p2');assert(m.keyTaken);
 useAt(pair,'heartCabinet','p2');assert(m.cabinetOpen && !pair.items.heart);
+const opened=m.cabinetAt;
+assert.equal(opened,time);
+useAt(pair,'heartCabinet','p1');assert(!pair.items.heart,'a partner cannot skip the door opening');
+assert.equal(m.cabinetAt,opened,'early inspection must not restart the key turn');
+R.tick(pair,time=opened+1400);
 useAt(pair,'heartCabinet','p1');assert(pair.items.heart);
+assert(M.evidence(pair,'p1').some(item=>item.key==='loanCard'));
+assert(!M.evidence(pair,'p2').some(item=>item.key==='loanCard'));
 at(pair,'mannequin','p2');
 useAt(pair,'mannequin');assert(!pair.science.installed && pair.items.heart);
 collectPart(pair,'chestPin','p1',true);

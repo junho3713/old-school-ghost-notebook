@@ -173,7 +173,8 @@ function createSchoolRenderer(canvas) {
     uniform mediump vec3 eye;
     uniform vec3 offset;
     uniform vec4 basis;
-    uniform vec2 scale, spin;
+    uniform vec2 scale;
+    uniform vec4 spin;
     uniform vec2 pendulumTurn;
     uniform mediump vec4 basinShape, washMotion;
     uniform vec4 pianistPose;
@@ -256,6 +257,11 @@ function createSchoolRenderer(canvas) {
           localPos=vec3(0.,basinShape.z,-.0174)+basinShape.w*(pos+flight);
         }
       }
+      if(spin.w!=0.){
+        mat2 roll=mat2(spin.z,spin.w,-spin.w,spin.z);
+        localPos.xy=roll*localPos.xy;
+        localNormal.xy=roll*localNormal.xy;
+      }
       vec3 p=vec3(localPos.x*spin.x+localPos.z*spin.y,localPos.y,-localPos.x*spin.y+localPos.z*spin.x)+offset;
       vec3 n=vec3(localNormal.x*spin.x+localNormal.z*spin.y,localNormal.y,-localNormal.x*spin.y+localNormal.z*spin.x);
       vec3 delta=p-eye;
@@ -307,7 +313,7 @@ function createSchoolRenderer(canvas) {
     }
     void main(){
       float m=style.x;
-      if(m< -5.5){
+      if(m< -5.5 && m> -7.5){
         // A single transparent strip of 13 sole impressions. The heel lands
         // before the toes. Missing rubber leaves an untouched strip of tile.
         float age=traceTime.x-style.y;
@@ -575,7 +581,7 @@ function createSchoolRenderer(canvas) {
         float exposed=1.;
         vec2 wet=vec2(.5);
         if(inkPane){
-          wet=texture2D(mirrorInk,vec2(.003,.314)+at*vec2(.494,.62)).gb;
+          wet=texture2D(mirrorInk,vec2(.0015,.314)+at*vec2(.247,.62)).gb;
           reflected+=vec3(.7,.9,.86)*(wet.x-.485)*(.12+.23*mist);
         }
         if(inkPane && mirrorTouch.x>=0.){
@@ -598,7 +604,7 @@ function createSchoolRenderer(canvas) {
         if(inkPane && at.x>.09 && at.x<.91 && at.y>.32 && at.y<.68){
           vec2 uv=(at-vec2(.09,.32))/vec2(.82,1.44);
           uv.y+=.008*(wet.y-.5);
-          float stroke=texture2D(mirrorInk,uv).a;
+          float stroke=texture2D(mirrorInk,uv*vec2(.5,1.)).a;
           vec3 rust=vec3(.81,.161,.105)*(.76+.29*torchOnGlass());
           reflected=mix(reflected,rust,stroke*(.17+.83*exposed)*clamp(1.29-.72*wet.x,.37,1.));
         }
@@ -607,7 +613,7 @@ function createSchoolRenderer(canvas) {
           vec2 mark=(at-vec2(.586,.053+.042*smoothstep(.4,4.,age)))/vec2(.174,.339);
           mark.x+=.18*(.5-mark.y);
           if(mark.x>0.&&mark.x<1.&&mark.y>0.&&mark.y<1.){
-            float touch=texture2D(mirrorInk,vec2(.5,.625)*mark+vec2(0.,.3125)).r;
+            float touch=texture2D(mirrorInk,vec2(.25,.625)*mark+vec2(0.,.3125)).r;
             float fade=smoothstep(.04,.19,age)*(1.-smoothstep(3.,6.,age));
             reflected=mix(reflected,vec3(.652,.74,.674),min(1.,touch*1.13)*fade);
           }
@@ -703,7 +709,7 @@ function createSchoolRenderer(canvas) {
       }
       vec3 base=tint;
       if(m<-.5) {
-        vec4 ink=m<-3.5?texture2D(foyerInk,coords):texture2D(labels,coords);
+        vec4 ink=m<-7.5?texture2D(mirrorInk,coords):m<-3.5?texture2D(foyerInk,coords):texture2D(labels,coords);
         if(ink.a<.31)discard;
         base*=ink.rgb;
       }
@@ -3380,8 +3386,14 @@ function createSchoolRenderer(canvas) {
   const rubbingMesh=rubbing.finish();
   upload(labelCanvas,1,true);
   const inkCanvas=artboard(512,128),ink=inkCanvas.getContext('2d');
-  // The inscription and wet hand share one sampler on WebGL 1 hardware.
-  const inkTexture=upload(artboard(512,512),2,false);
+  // The two mirror subimages stay on the left. The paper on the right
+  // shares their sampler so eight texture units still suffice on WebGL 1.
+  const inkSheet=artboard(1024,512);
+  if(typeof drawCabinetCard==='function'){
+    const c=inkSheet.getContext('2d');
+    c.save();c.translate(512,0);c.scale(512/600,512/600);drawCabinetCard(c);c.restore();
+  }
+  const inkTexture=upload(inkSheet,2,false);
   gl.uniform1i(uniforms.mirrorInk,2);
   let lastInscription='',printed=false;
   function prepareMirror(game,camera,clock){
@@ -3507,7 +3519,7 @@ function createSchoolRenderer(canvas) {
     }
     if(count)flush();
   }
-  function bind(mesh,x=0,y=0,z=0,yaw=0){
+  function bind(mesh,x=0,y=0,z=0,yaw=0,roll=0){
     if(mesh.buffer!==lastBuffer){
       gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);lastBuffer=mesh.buffer;
       let offset=0;
@@ -3516,7 +3528,8 @@ function createSchoolRenderer(canvas) {
         gl.vertexAttribPointer(attributes[i],n,gl.FLOAT,false,52,offset*4);offset+=n;
       }
     }
-    gl.uniform3f(uniforms.offset,x,y,z);gl.uniform2f(uniforms.spin,Math.cos(yaw),Math.sin(yaw));
+    gl.uniform3f(uniforms.offset,x,y,z);
+    gl.uniform4f(uniforms.spin,Math.cos(yaw),Math.sin(yaw),roll?Math.cos(roll):1,roll?Math.sin(roll):0);
     if(mesh.sections?.length)drawSections(mesh,y);
     else if(mesh.elements){
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.elements);
@@ -3542,7 +3555,7 @@ function createSchoolRenderer(canvas) {
     gl.uniform3f(uniforms.direction,sy*cp,sp,cy*cp);
     gl.uniform1f(uniforms.lamp,camera.lamp?(camera.locked?.26:1):0);
     if(camera.study){
-      const kind=({stallKey:1,chestPin:2,stubDriver:3,sealPair:5,rollShoes:6,heart:7,fitting:7})[camera.study]||4;
+      const kind=({stallKey:1,chestPin:2,stubDriver:3,sealPair:5,loanCard:5,rollShoes:6,heart:7,fitting:7})[camera.study]||4;
       gl.uniform3f(uniforms.study,Math.cos(camera.turn),Math.sin(camera.turn),kind);
       investigation.preview(camera.study,bind,camera.turn,camera.flip,camera.notch,camera.pinTurn);
       if(camera.flip && camera.compare && camera.study==='rollShoes'){

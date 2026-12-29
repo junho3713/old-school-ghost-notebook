@@ -65,6 +65,24 @@ test('fast swipes and the keyboard sleeve finish the same mirror without moving 
     a.click('use');assert.equal(a.peek().panel,'');assert.match(a.el('toast').textContent,/라/);
   }
 });
+test('the 03 drawer saves its opening time and the supply diagram remains on the shelf and in the notebook',()=>{
+  const s=RULES.create('solo',8000),p=s.players.p1;
+  Object.assign(p,{floor:1,x:23.24,z:1.86,yaw:Math.PI/2,pitch:-.38});
+  Object.assign(s.mystery,{bookFound:true,keyTaken:true,keyRevealed:true,deskRead:true});
+  s.book='p1';s.bookDrop=null;
+  const disk=storage(s),b=tab(disk);
+  b.click('continueSolo');b.click('use');b.hide();
+  const opened=disk.read();assert.equal(opened.mystery.cabinetAt,8000);
+  const a=tab(disk);a.click('continueSolo');a.click('use');
+  assert(!a.peek().game.items.heart);
+  RULES.tick(opened,9400);
+  const c=tab(storage(opened));c.click('continueSolo');c.click('use');
+  assert(c.peek().game.items.heart);c.click('use');
+  assert.equal(c.view().study,'loanCard');c.choose('close');
+  c.click('bookBtn');assert.match(c.el('collected').innerHTML,/loanCard/);
+  c.examine('loanCard');assert.equal(c.view().study,'loanCard');
+  assert.match(c.el('dialog').innerHTML,/과학실.*복도 쪽.*황동 핀.*미술실.*창가/);
+});
 test('the notebook heart and the interactive pin share a mark, including after a save and reload',()=>{
   const s=RULES.create('solo',1000);
   Object.assign(s.players.p1,{floor:2,x:19.5,z:3.74,yaw:Math.PI,pitch:-.28});

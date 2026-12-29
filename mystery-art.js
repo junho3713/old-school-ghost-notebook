@@ -1,7 +1,7 @@
 /* Portable meshes for the sheets players find, the medicine locker and its key. */
 const sealTear=[.49,.56,.50,.54,.45,.48,.42,.53,.51,.55,.48];
 function makeInvestigationProps(world,meshBuilder,signTexture,mat){
-  const {paper,metal,wood,paint,glass}=mat;
+  const {paper,metal,wood,paint}=mat;
   function build(model){const m=meshBuilder();model(m);return m.finish();}
   const memo=build(m=>{
     m.asset('dutySlip');m.top('memo',0,.0083,0,.317,.226,'#f8f3e5');
@@ -42,6 +42,15 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
     {id:'sealRight',day:2,mesh:sealHalf(1),y:.830,yaw:.24}
   ];
   const cabinet=world.floors[1].props.find(p=>p.type==='cabinet'&&p.room==='infirmary');
+  const cabinetBounds={x1:cabinet.x-1.16,x2:cabinet.x+.36,y1:0,y2:1.71,
+    z1:cabinet.z-1.11,z2:cabinet.z+1.11};
+  function ticket(m,points,normal){
+    m.face(points,normal,'#fff9ed',-8,.048,[[.501,.002],[.999,.002],[.999,.648],[.501,.648]]);
+  }
+  const loanCard=build(m=>{
+    m.box(0,.003,0,.45,.005,.293,'#b8aa83',paper);
+    ticket(m,[[-.225,.006,-.146],[.225,.006,-.146],[.225,.006,.146],[-.225,.006,.146]],[0,1,0]);
+  });
   const cab=build(m=>{
     const B=m.box,w=cabinet.w,d=cabinet.d;
     const f=d/2;
@@ -50,10 +59,12 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
     for(const y of [.075,.55,.984,1.62])B(0,y,0,w,.045,d,'#788278',metal);
     B(0,1.655,.013,w+.033,.052,d+.087,'#52665c',metal);
     B(0,.046,.018,w+.022,.08,d+.061,'#475850',metal);
-    // The removable classroom model has a permanent enamel cradle and a label.
-    B(0,1.016,.118,.347,.020,.25,'#30403a',metal);
-    B(0,1.033,.118,.308,.020,.222,'#a6b3a5',metal);
-    for(const s of [-1,1])B(s*.133,1.051,.118,.027,.023,.17,'#625644',metal);
+    // Signed diagram behind the heart. Both copies use the same ink.
+    for(const x of [-.23,.23])B(x,1.318,-.224,.024,.346,.143,'#38453e',metal);
+    B(0,1.318,-.144,.587,.420,.026,'#534737',wood);
+    ticket(m,[[-.271,1.494,-.129],[.271,1.494,-.129],[.271,1.142,-.129],[-.271,1.142,-.129]],[0,0,1]);
+    B(0,1.505,-.124,.158,.025,.019,'#b7ab82',metal);
+    for(const s of [-1,1])B(s*.156,1.016,.025,.025,.021,.594,'#5b695e',metal);
     B(0,.958,.327,.276,.083,.018,'#373e34',metal);
     m.front('jar5',0,.958,.338,.244,.073);
     // Bundled teaching charts and wrapped supplies on the lower shelves.
@@ -84,21 +95,56 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
     }
   });
   const lockerDoor=build(m=>{
-    const B=m.box;
-    m.asset('rolledDoor',[1.372,1.563,1.35],[.348,.0355,-.0195]);
-    m.front('enamel1',.348,.817,.021,.663,1.531,'#f6f4df',0,-3);
-    B(.348,1.346,.028,.605,.38,.017,'#394b44',metal);
-    B(.348,1.346,.039,.567,.34,.009,'#324947',glass);
-    for(let i=0;i<16;i++)B(.092+i*.034,1.346,.045,.009,.336,.006,'#536a61',glass);
-    B(.348,1.346,.048,.02,.36,.008,'#949782',metal);
-    B(.347,1.07,.033,.412,.126,.024,'#544e38',metal);
-    m.front('caseTag',.347,1.07,.047,.38,.096,'#fff9e9',.015);
-    B(.594,.899,.034,.102,.303,.023,'#30413c',metal);
-    m.asset('lockerPull',[1.2,1.19,.83],[.594,.832,.045],{'#b7b096':'#d1bf92'});
-    B(.594,.794,.053,.048,.063,.017,'#bc9964',metal);
-    B(.594,.796,.064,.014,.034,.005,'#272922',metal);
-    for(const y of [.168,.859,1.472])B(.017,y,.037,.039,.109,.031,'#9c9f8b',metal);
+    m.set(-.007,-.021);
+    m.asset('dispensaryDoor',undefined,[0,.036,0]);
+    m.front('enamel1',.348,.817,.020,.661,1.534,'#fffcf5',0,-3);
+    m.front('caseTag',.347,1.07,.043,.38,.096,'#fff9e9',.015);
   });
+  const tray=build(m=>{
+    m.asset('specimenTray');
+    // The pointed resin insert sits in an oval rubber ring.
+    for(let i=0;i<18;i++){
+      const at=(j,h,r)=>[.026+r*.072*Math.cos(j*Math.PI/9),h,r*.051*Math.sin(j*Math.PI/9)];
+      m.face([at(i,.037,.99),at(i,.046,.83),at(i+1,.046,.83),at(i+1,.037,.99)],
+        [0,1,0],'#32403b',paint);
+      m.face([at(i,.046,.83),at(i,.046,.37),at(i+1,.046,.37),at(i+1,.046,.83)],
+        [0,1,0],'#18211e',paint);
+      m.face([at(i,.046,.37),at(i,.037,.30),at(i+1,.037,.30),at(i+1,.046,.37)],
+        [0,1,0],'#141d19',paint);
+    }
+  });
+  const turningKey=build(m=>{
+    m.set(0,0,Math.PI/2);
+    m.asset('cabinetKey',undefined,[0,-.011,0]);
+    m.top('infirmaryTag',-.139,.0009,-.009,.074,.044);
+  });
+  function drawCabinet(game,now,bind,heart){
+    const {x,yaw,z,d}=cabinet;
+    const m=game?.mystery;
+    const age=!m?.cabinetOpen?0:Number.isFinite(m.cabinetAt)?Math.max(0,now-m.cabinetAt):Infinity;
+    const ease=(start,end)=>{
+      const v=Math.max(0,Math.min(1,(age-start)/(end-start)));
+      return v*v*(3-2*v);
+    };
+    const hx=x-d/2-.043,hz=z-.343,a=yaw-1.61*ease(504,1220);
+    bind(cab,x,0,z,yaw);
+    bind(lockerDoor,hx,0,hz,a);
+    if(!m?.cabinetOpen)return;
+    if(age<503){
+      const reach=.132+.136*(1-ease(0,150)+ease(378,503));
+      const turn=(ease(144,291)-ease(314,399))*1.38;
+      bind(turningKey,hx+.587*Math.cos(a)+reach*Math.sin(a),.794,
+        hz-.587*Math.sin(a)+reach*Math.cos(a),a,turn);
+    }
+    if(age<=504)return;
+    const tx=x-.121-.205*ease(1080,1400);
+    bind(tray,tx,1.007,z,yaw);
+    if(!game.items.heart){
+      const beat=age<4800?(age-1400)%1680:-1;
+      const pulse=beat<0?0:Math.exp(-Math.pow((beat-134)/60,2))+.61*Math.exp(-Math.pow((beat-354)/70,2));
+      bind(heart,tx,1.044,z,yaw,.094*pulse);
+    }
+  }
   const chalk={};
   for(const note of ['도','레','미','파','솔','라','시','…']){
     chalk[note]=build(m=>m.label(0,0,0,.30,.18,note,'chalkMark',.035));
@@ -153,10 +199,7 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
     if(floor===1){
       if(!game?.mystery?.roll?.released && camera.x<14 && (!inView||inView(shoeBounds)))
         bind(shoes,shoeSpot.targetX,.656,16.45,Math.PI);
-      bind(cab,cabinet.x,0,cabinet.z,cabinet.yaw);
-      // Its hinge stays at the left edge of the centre compartment.
-      bind(lockerDoor,cabinet.x-cabinet.d/2-.022,0,cabinet.z-.35,cabinet.yaw-(mystery?.cabinetOpen?1.62:0));
-      if(mystery?.cabinetOpen&&!game.items.heart)bind(heart,cabinet.x-.12,1.043,cabinet.z,cabinet.yaw);
+      if(!inView||inView(cabinetBounds))drawCabinet(game,now,bind,heart);
       if(mystery?.keyRevealed&&!mystery.keyTaken&&(!inView||inView(keyBounds))){
         const spot=S.stallKey,progress=Math.max(0,Math.min(1,(now-(mystery.answerAt||0))/620));
         bind(key,spot.targetX,.002,spot.targetZ-.43*(1-progress),-.32);
@@ -213,6 +256,7 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
     bind(indexedPin,0,0,0,angle-pinTurn*Math.PI/4);
   }
   function preview(id,bind,angle,flip=false,notch=3,pinTurn=null){
+    if(id==='loanCard'){bind(desk);bind(loanCard,0,0,0,angle);return;}
     if(id==='heart'||id==='fitting'){
       heartPreview(bind,angle,flip,notch,pinTurn);return;
     }

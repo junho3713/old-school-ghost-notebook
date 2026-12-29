@@ -12,6 +12,7 @@ const parts = {
   PROPS: 'school-props.js',
   MYSTERY_ART: 'mystery-art.js',
   MIRROR_PRINT: 'mirror-print.js',
+  CABINET_CARD: 'cabinet-card.js',
   RENDER: 'render.js',
   MUSIC: 'music.js',
   THEME: 'theme.js',

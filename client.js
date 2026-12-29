@@ -263,6 +263,28 @@
     tone(162,.028,.08,0,'triangle');
     tone(428,.039,2.27);tone(433,.024,2.04);tone(1001,.017,1.48);tone(1708,.009,.71);
   }
+  let cabinetTime=null,cabinetBeat=-1;
+  function cabinetSound(now){
+    const at=game.mystery?.cabinetAt;
+    if(!Number.isFinite(at)||game.day!==1||game.items.heart)return;
+    const age=now-at;
+    if(age<0||age>4800)return;
+    if(cabinetTime!==at){cabinetTime=at;cabinetBeat=-1;}
+    // Cross each event just once. Do not replay older beats on reconnect.
+    const due=[154,490,1370,1534,1754,3214,3434];
+    while(cabinetBeat+1<due.length && age>=due[cabinetBeat+1]){
+      const i=++cabinetBeat;
+      if(age-due[i]>170 || WORLD.roomAt(camera.floor,camera.x,camera.z)?.id!=='infirmary')continue;
+      const spot=WORLD.spots.heartCabinet;
+      const level=.075/Math.max(1,Math.hypot(camera.x-spot.targetX,camera.z-spot.targetZ)*.68);
+      if(i<3){
+        tone(i===2?172:385,level*.57,.08,0,'triangle');tone(i===2?724:1250,level*.23,.05,.008);
+      }else{
+        const amp=i%2?level:level*.65;
+        tone(74,amp,.19);tone(106,amp*.42,.105,0,'triangle');
+      }
+    }
+  }
   function ambient(t) {
     if (!game || game.phase!=='active') {themeTrack?.silence();pianoTrack?.leave();return;}
     if(panel!=='pause' && !readingSolo() && !document.hidden)washroomSound(t);
@@ -273,6 +295,7 @@
     const distance=Math.hypot(dx,dz);
     const clock=session?game.tickAt:soloClock,phase=RULES.bellPhase(game,clock);
     lockerSound(clock);
+    if(game.mystery?.cabinetAt!=null)cabinetSound(gameTime(t));
     if(phase==='warning'||phase==='ring'){
       themeTrack?.silence();bellSound(phase,clock);
       if(phase==='ring')wetFootstep(clock);
@@ -516,12 +539,16 @@
         if(teleported && !game.science.installed)closePanel(false);
         else updateFit(packet.action.startsWith('fit:')?result:null);
       }else if(panel==='inspect' && study){
-        const item=inspected==='rollShoes' && !game.mystery.roll.released?MYSTERY.shoeRecord(game):
+        const item=inspected==='loanCard' && game.mystery.cabinetOpen && game.items.heart?MYSTERY.loanCard(game):
+          inspected==='rollShoes' && !game.mystery.roll.released?MYSTERY.shoeRecord(game):
           MYSTERY.evidence(game,seat).find(f=>f.key===inspected);
         if(!item)journal();
         else if(inspected==='rollShoes')updateSoles();
         else if(inspected==='heart')heartText();
-        else setText($('itemLead'),item.lead);
+        else {
+          if(inspected==='loanCard')setText($('itemNote'),item.note);
+          setText($('itemLead'),item.lead);
+        }
       }
       if(panel==='journal')journalText();
       if(game.phase==='won'||game.phase==='lost')ending();hud(true);
@@ -632,10 +659,11 @@
   }
   let inspected='',tapeHiss,study=null;
   function resetStudy(){
-    const sheet=inspected.startsWith('seal');
+    const sheet=inspected.startsWith('seal')||inspected==='loanCard';
     study={sheet,flip:false,compare:0,turn:inspected==='chestPin'?.83:sheet?.04:inspected==='heart'?0:-.19,
       tilt:sheet?1.32:inspected==='chestPin'?.53:inspected==='stallKey'?1.12:.82};
     if(inspected==='heart')study.tilt=1.28;
+    if(inspected==='loanCard'){study.tilt=1.49;study.turn=-.02;}
   }
   function heartText(){
     setText($('flipHeart'),study.flip?'앞면 보기':'뒤집기');
@@ -727,7 +755,7 @@
     const back=game.book===seat?'<button data-do="openNotes">수첩으로</button>':'<button data-do="close">내려놓기</button>';
     clearTimeout(toastTimer);$('toast').textContent='';
     modal('inspect',item.title,'<div class="evidenceLine">'+escapeHtml(item.from)+'</div>'+
-      '<p>'+escapeHtml(item.note)+'</p><p class="evidenceBack" id="itemLead">'+escapeHtml(item.lead)+'</p>'+
+      '<p id="itemNote">'+escapeHtml(item.note)+'</p><p class="evidenceBack" id="itemLead">'+escapeHtml(item.lead)+'</p>'+
       '<div class="turnHint">물건을 드래그하거나 방향키로 돌려 보세요.</div>'+
       '<div class="row"><button data-do="turnLeft" aria-label="왼쪽으로 돌리기">↶</button>'+
       '<button data-do="turnRight" aria-label="오른쪽으로 돌리기">↷</button>'+
@@ -754,6 +782,7 @@
     for(const dt of [1.51,1.94]){tone(117,.07,.18,dt,'triangle');tone(261,.033,.09,dt+.014);}
   }
   function inspect(result){
+    if(result.examined==='loanCard'){showStudy(MYSTERY.loanCard(game));return;}
     if(result.examined==='rollShoes'){showStudy(MYSTERY.shoeRecord(game));return;}
     study=null;
     inspected=result.examined;
@@ -961,7 +990,8 @@
       helper?'철문 바로 앞에 동료가 있다.':'');
     const ctx=RULES.context(game,seat,pose());
     const door=ctx?.target==='washKnock' && game.day===1 && game.mystery.knockBy===seat;
-    $('use').hidden=!ctx?.label || game.phase!=='active'||Boolean(door&&game.mystery.responseAt);
+    const opening=ctx?.target==='heartCabinet' && MYSTERY.cabinetMoving(game,clock);
+    $('use').hidden=!ctx?.label || game.phase!=='active'||opening||Boolean(door&&game.mystery.responseAt);
     if(ctx?.label)setText($('use').querySelector('span'),door?ctx.label+' ('+game.mystery.knocks+'/3)':ctx.label);
     setText($('lightBtn'),'손전등 '+(camera.lamp?'켬':'끔'));
   }

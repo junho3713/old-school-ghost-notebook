@@ -62,7 +62,11 @@ function collectEvidence(s,id,goTo,useAt,press,advance){
   assert(s.mystery.responseAt>0);
   r.tick(s,advance(2600));assert(s.mystery.keyRevealed);
   p.lamp=true;
-  useAt(s,id,'stallKey');useAt(s,id,'heartCabinet');useAt(s,id,'heartCabinet');
+  useAt(s,id,'stallKey');useAt(s,id,'heartCabinet');
+  assert(s.mystery.cabinetOpen && !s.items.heart);
+  press(s,id);assert(!s.items.heart);
+  r.tick(s,advance(1400));
+  press(s,id);assert(s.items.heart);
   useAt(s,id,s.mystery.ragSpot);
   useAt(s,id,'stubDriver');useAt(s,id,'chestPin');
   assert(s.mystery.stubDriver && s.mystery.chestPin);

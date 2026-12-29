@@ -89,7 +89,7 @@
   }
   function create(){
     return {bookFound:false,clockRead:false,deskRead:false,broadcastRead:false,knocks:0,knockBy:null,responseAt:0,
-      knockX:0,knockZ:0,scareAt:0,answerAt:0,keyRevealed:false,keyTaken:false,cabinetOpen:false,
+      knockX:0,knockZ:0,scareAt:0,answerAt:0,keyRevealed:false,keyTaken:false,cabinetOpen:false,cabinetAt:null,
       ragSpot:ragSpots[Math.floor(Math.random()*ragSpots.length)],chalkNotes:[],mirrorNote:'',mirrorRead:false,
       chestPin:false,stubDriver:false,sealLeft:false,sealRight:false,roll:newRoll()};
   }
@@ -152,6 +152,11 @@
       default:return [];
     }
   }
+  const cabinetDelay=1400;
+  function cabinetMoving(s,now=s.tickAt){
+    const m=s.mystery;
+    return m.cabinetOpen && Number.isFinite(m.cabinetAt) && now-m.cabinetAt<cabinetDelay;
+  }
   function label(s,key,p){
     const m=s.mystery;
     if(finds[key])return finds[key].name+' 줍기';
@@ -162,7 +167,8 @@
     if(key==='hallClock')return m.clockRead?'시계 밑의 경고 다시 읽기':'멈춘 괘종시계 살피기';
     if(key===m.ragSpot)return '흰 천 집어 들기';
     const labels={deskMemo:m.deskRead?'당번 쪽지 다시 읽기':'접힌 쪽지 펼치기',broadcastLog:m.broadcastRead?'숙직 일지 다시 읽기':'먹지 자국 살피기',
-      heartCabinet:m.cabinetOpen?(s.items.heart?'빈 보관함 살피기':'심장 모형 꺼내기'):'보관함 자물쇠 살피기',
+      heartCabinet:!m.cabinetOpen?(m.keyTaken?'03번 열쇠로 약품장 열기':'보관함 자물쇠 살피기'):
+        cabinetMoving(s)?'움직이는 받침 살펴보기':s.items.heart?'교구 대출표 다시 보기':'심장 모형 꺼내기',
       stallKey:'문 밑의 열쇠 줍기',chalkCode:m.chalkNotes.length?'칠판의 두 음 다시 읽기':'분필 자국 살피기',
       mirrorCode:s.lights.restroom||!p?.lamp?'김 서린 거울 살펴보기':
         s.day===2?(m.mirrorNote?'거울의 셋째 음 다시 읽기':'거울에 서린 김 닦기'):'거울의 붉은 글씨 읽기'};
@@ -275,9 +281,13 @@
         return '';
       case 'heartCabinet':
         if(!m.keyTaken)return '약품장에 붙은 대출표에 「03 · 1-A 청소 당번」이 적혀 있다.';
-        if(!m.cabinetOpen){m.cabinetOpen=true;return '열쇠를 돌렸다. 보관함 안에 심장 모형이 보인다.';}
-        if(s.items.heart)return '보관함은 비어 있다.';
-        s.items.heart=true;return '심장 모형을 꺼냈다. 수첩에서 뒤집어 보자. 금속판에 물감이 묻었다.';
+        if(!m.cabinetOpen){
+          m.cabinetOpen=true;m.cabinetAt=now;
+          return '열쇠를 돌리자 약품장 안에서 무언가 두 번 뛰었다.';
+        }
+        if(cabinetMoving(s,now))return '받침이 저절로 밀려 나온다. 멎을 때까지 기다리자.';
+        if(s.items.heart)return '황동 핀은 과학실 복도 쪽 실험대, 일자드라이버는 미술실 창가 작업대.';
+        s.items.heart=true;return '심장을 꺼내고 뒤에 꽂힌 교구 대출표를 수첩에 베껴 뒀다.';
       case 'chalkCode':
         if(!chalkVisible(s,p))return '';
         m.chalkNotes=s.music.pattern.slice(0,2);
@@ -319,6 +329,15 @@
   }
   // Only recorded finds are available for re-examination. The second night
   // uses a new set of evidence even though day-one flags survive a save.
+  function loanCard(s){
+    const m=s.mystery;
+    const pin=m.chestPin?'황동 핀을 챙겼다.':'과학실 복도 쪽 실험대 끝에 황동 핀을 뒀다.';
+    const driver=m.stubDriver?'일자드라이버를 챙겼다.':'이젤을 고친 일자드라이버는 미술실 창가 작업대에 있다.';
+    return {key:'loanCard',title:'교구 대출표',from:'보건실　/　03번 약품장',note:pin+' '+driver,
+      lead:s.science.installed?'가슴은 닫혔다. 모형의 어깨에 흰 실밥이 남았다.':
+        m.chestPin&&m.stubDriver?'심장을 뒤집어 보자. 금속판의 파란 선은 어디서 끊겼지?':
+        '두 공구에 파란 물감이 묻어 있다. 심장 뒷면에도 같은 자국이 있었나?'};
+  }
   function evidence(s,id){
     if(s.book!==id || s.practice || s.phase!=='active')return [];
     const c=s.mystery,items=[];
@@ -328,6 +347,7 @@
       if(s.items.heart && !fitted)add('heart','심장 모형','보건실　/　교구 보관함',
         '금색 선을 따라 손가락을 옮기자 플라스틱 속에서 무언가 한 번 뛰었다. 뒤쪽에 차가운 쇠가 만져진다.',
         '뒷면의 금속판을 살펴보자.');
+      if(c.cabinetOpen && s.items.heart)items.push(loanCard(s));
       if(c.keyTaken)add('stallKey','03번 열쇠','화장실　/　세 번째 칸',
         '낡은 가죽표에 십자가가 그려진 약병과 숫자 03이 찍혀 있다. 아래에 작은 글씨로 「숙직 일지 참조」.',
         c.cabinetOpen?'약품장 문을 연 열쇠다. 문에 붙어 있던 교구 보관표에도 같은 그림이 있었다.':
@@ -367,6 +387,6 @@
       music:{...s.music,pattern:complete && s.book===id?s.music.pattern:[]}};
   }
   root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,
-    newRoll,rollNotes,rollLead,rollReady,callName};
+    newRoll,rollNotes,rollLead,rollReady,callName,cabinetDelay,cabinetMoving,loanCard};
   if(typeof module!=='undefined' && module.exports)module.exports=root.MYSTERY;
 })(globalThis);

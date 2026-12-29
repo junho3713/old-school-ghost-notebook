@@ -2,6 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const W=require('../world.js'),R=require('../rules.js');
+const M=require('../mystery.js');
 const {face}=require('./verify-school-ritual.cjs');
 function investigation(day=1){
   const s=R.create('solo',1000),p=s.players.p1;
@@ -34,13 +35,28 @@ test('the tap, both light sources and a failed fourth knock each leave a usable 
   assert.match(use('stallKey'),/약품장/);
 });
 test('skipping the night log leaves a path back to the tool register',()=>{
-  const {s,use,page}=investigation();
+  const {s,p,use,page}=investigation();
   Object.assign(s.mystery,{deskRead:true,keyTaken:true,keyRevealed:true});
-  use('heartCabinet');use('heartCabinet');
+  use('heartCabinet');
+  const opened=s.tickAt;
+  assert.equal(s.mystery.cabinetAt,opened);
+  R.step(s,p.id,null,'use',opened+1399);
+  assert(!s.items.heart);
+  assert(!M.evidence(s,p.id).some(item=>item.key==='loanCard'));
+  R.step(s,p.id,null,'use',opened+1400);
+  assert(s.items.heart);
+  assert(M.evidence(s,p.id).some(item=>item.key==='loanCard'));
   assert.match(page(),/고정 공구.*숙직 일지/);
   use('broadcastLog');
   assert.match(page(),/황동 핀.*복도 쪽 실험대/);assert.match(page(),/이젤.*창가 작업대/);
   assert.doesNotMatch(page(),/고정 공구.*숙직 일지/);
+});
+test('an older save with the cabinet already open needs no second key turn',()=>{
+  const {s,use}=investigation();
+  Object.assign(s.mystery,{keyTaken:true,keyRevealed:true,cabinetOpen:true});
+  delete s.mystery.cabinetAt;
+  use('heartCabinet');
+  assert(s.items.heart);
 });
 test('second-night questions follow local evidence when explored out of order',()=>{
   const {s,aim,use,hint,page}=investigation(2);
