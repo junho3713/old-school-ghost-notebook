@@ -842,6 +842,13 @@
     if(Number.isFinite(pose.pitch)) p.pitch=Math.max(-1.53,Math.min(1.53,pose.pitch));
     if(typeof pose.lamp==='boolean') p.lamp=pose.lamp;
     p.fitting=Boolean(pose.fitting && canFit(s) && Number.isFinite(targetScore(s,p,'mannequin',S('mannequin'))));
+    // Only the number of fingertips reaching for the glass is visible to a
+    // partner. The order of the actual name stays local until submission.
+    if(s.mode==='coop'){
+      if(Number.isInteger(pose.rollMarks) && pose.rollMarks>=0 && pose.rollMarks<=3 &&
+         mystery().rollReady(s,p) && canInspect(s,p,'rollMirror'))p.rollMarks=pose.rollMarks;
+      else delete p.rollMarks;
+    }
     p.movedAt=now;return true;
   }
   function step(s,id,pose=null,action='',now=Date.now()) {

@@ -228,6 +228,27 @@ function pressedKey(m,clock){
   const u=Math.min(1,t/65,(480-t)/266);
   return {index:key.index,angle:.031*u*u*(3-2*u)};
 }
+// Share the apparition with witnesses without copying the book's letters.
+// On a wrong call the child reaches the glass before the handprint lands.
+function rollReflection(r,reader,localCount,clock){
+  const remaining=r.retryAt-clock;
+  const lift=r.released?Math.max(0,clock-(r.releasedAt??clock)):0;
+  const clamp=t=>Math.max(0,Math.min(1,t));
+  const fade=clamp((2450-lift)/1100);
+  const remote=reader && !reader.away && !reader.trapped && !reader.lamp && reader.floor===2?reader.rollMarks:null;
+  const count=localCount??remote;
+  const listening=count!=null && r.letters.every(Boolean);
+  let distance=listening?2.24-.425*count:r.letters.every(Boolean)?3.45:6.5;
+  let fright=0,palm=0;
+  if(remaining>0){
+    const age=3800-remaining;
+    fright=clamp(age/345)*clamp(remaining/1050);
+    palm=clamp((age-338)/110)*clamp(remaining/1370);
+    distance=.965-(fright*.575)+2.48*clamp(1-remaining/1000);
+  }else if(r.released)distance=.965+1.65*clamp((lift-640)/1480)**2;
+  return {distance,fade,hand:clamp(lift/680),fright,palm,
+    ink:localCount==null?0:r.released?clamp(1-lift/1400):remaining>0?clamp(1-(3800-remaining)/415):1};
+}
 function createSchoolRenderer(canvas) {
   const gl = canvas.getContext('webgl', {alpha:false, antialias:true, powerPreference:'low-power'});
   if (!gl) throw new Error('WebGL을 시작할 수 없습니다. 브라우저의 그래픽 가속 설정을 확인해 주세요.');
@@ -460,10 +481,21 @@ function createSchoolRenderer(canvas) {
     uniform vec2 mirrorState;
     uniform vec4 mirrorTouch; // shared five-bit mask, print age, local fingertip UV
     uniform vec3 attendance;
+    uniform mediump vec3 rollInk; // entered writing, wrong-answer approach, wet hand
     vec4 roomLamp(vec3 p){
       if(p.y<${WORLD.floorHeight.toFixed(3)}){${lightingLayout(WORLD.floors[1],1)}}
       else{${lightingLayout(WORLD.floors[2],2)}}
       return vec4(0.);
+    }
+    float sleeveDistance(vec2 p,vec2 a,vec2 b){
+      vec2 span=b-a;
+      return length(p-a-span*clamp(dot(p-a,span)/dot(span,span),0.,1.));
+    }
+    bool rollPalm(vec2 palm){
+      float finger=clamp(floor(palm.x/.016)+.5,-1.5,1.5);
+      return length((palm-vec2(0.,.037))*vec2(1.2,1.))<.047 ||
+        sleeveDistance(palm,vec2(.016*finger,.063),vec2(.023*finger,.136-.014*abs(finger+.25)))<.007 ||
+        sleeveDistance(palm,vec2(.024,.035),vec2(.061,.078))<.010;
     }
     float torchOnGlass(){
       vec3 ray=world-eye;
@@ -932,6 +964,8 @@ function createSchoolRenderer(canvas) {
             silver+=vec3(.29,.31,.29)*tileLight*fixture.w;
           }else{
             silver=vec3(.13,.15,.146)+.023*smoothstep(.5,3.5,hit.x);
+            vec2 seam=abs(fract(hit.xz/.53)-.5);
+            silver*=.8+.2*smoothstep(.002,.028,min(seam.x,seam.y));
           }
         }else{
           silver=mix(vec3(.16,.20,.18),vec3(.29,.31,.28),smoothstep(.94,1.16,hit.y-fy));
@@ -939,47 +973,127 @@ function createSchoolRenderer(canvas) {
             float first=fy>1.?2.20:12.66;
             float pane=1.-smoothstep(1.68,1.82,abs(mod(hit.x-first+2.06,4.12)-2.06));
             pane*=smoothstep(.68,.77,hit.y-fy)*(1.-smoothstep(2.72,2.82,hit.y-fy))*step(first-1.8,hit.x);
-            silver+=vec3(.07,.10,.12)*pane;
+            float rail=abs(hit.y-fy-2.17);
+            float sash=abs(mod(hit.x-first+.566,1.133)-.566);
+            silver+=vec3(.115,.172,.207)*pane*smoothstep(.009,.047,min(rail,sash));
+            silver-=.054*pane*(1.-smoothstep(.007,.044,min(rail,sash)));
+          }else{
+            float bay=abs(mod(hit.x-2.37+4.3,8.6)-4.3);
+            float above=hit.y-fy;
+            if(bay<.83 && above<2.55){
+              silver*=.50+.19*smoothstep(.03,.11,.83-bay);
+              if(bay>.12 && bay<.69 && above>1.25 && above<2.11)silver*=.41;
+            }else if(above>1.13 && above<2.42 && bay>1.08){
+              silver*=.37+.42*smoothstep(.016,.067,abs(fract(bay-.16)-.5));
+            }
           }
         }
         silver=mix(silver,vec3(.16,.185,.18),smoothstep(13.,49.,t)*.82);
+        vec2 glassPoint=vec2(${WORLD.spots.rollMirror.targetZ.toFixed(3)}-world.z,world.y-fy);
+        if(fy>1. && (rollInk.x>0. || rollInk.y>0.)){
+          vec2 spot=(glassPoint-vec2(0.,1.47))*vec2(2.54,2.14);
+          float halo=max(0.,1.-dot(spot,spot));
+          silver+=vec3(.15,.19,.185)*halo;
+          silver=mix(silver,silver*vec3(1.5,.55,.46),rollInk.y);
+        }
         // A presence behind the viewer, visible only in upstairs silver.
         // Project into the same reflected space as the floor and windows.
         if(fy>1. && attendance.y>.001 && r.x>.01){
           float ts=(attendance.x-world.x)/r.x;
           vec2 q=(world+r*ts).zy-vec2(9.075,fy);
           float x=q.x, h=q.y, hand=attendance.z;
+          x+=.027*sin(h*3.7)*rollInk.y;
           if(ts>0. && ts<t && abs(x)<.49 && h>0. && h<1.98){
-            vec2 head=vec2((x+.046)/.131,(h-1.538)/.174);
-            float braid=.022*sin(h*30.)+.012*sin(h*94.);
-            bool hair=dot(head,head)<1. || (h>1.13+braid && h<1.55 && abs(x+.045)<.121+.05*(1.55-h));
+            float tilt=.073+.46*rollInk.y-.145*hand;
+            vec2 head=mat2(cos(tilt),sin(tilt),-sin(tilt),cos(tilt))*vec2(x+.031,h-1.538)/vec2(.13,.175);
+            float lock=x+.03+.008*sin(h*21.)-.041*rollInk.y;
+            float wave=lock*295.+2.7*sin(h*21.+lock*40.);
+            float braid=.044*sin(lock*112.)+.015*sin(wave*1.7);
+            bool hair=dot(head,head)<1. || (h>1.071+braid && h<1.556 &&
+              abs(lock)<.128+.067*(1.55-h) && abs(lock)>.062*(1.-smoothstep(1.32,1.46,h)));
             float hem=.151+.041*smoothstep(.78,1.24,h)-.111*smoothstep(1.31,1.42,h);
             bool coat=h>.62 && h<1.45 && abs(x)<hem;
             bool legs=h<.65 && abs(abs(x)-.076)<.044;
-            vec2 arm=q-vec2(.15,1.29),tip=mix(vec2(.078,-.474),vec2(.18,.476),hand);
-            float along=clamp(dot(arm,tip)/dot(tip,tip),0.,1.);
-            bool sleeve=length(arm-tip*along)<.047;
-            bool other=h>.82 && h<1.31 && abs(x+.203-.068*(h-1.1))<.044;
-            vec3 shade=vec3(.025,.032,.034);
-            if(coat && abs(x)<.032+.47*(h-1.19) && h>1.19)shade=vec3(.33,.34,.30);
-            if(sleeve && along>.92)shade=vec3(.44,.423,.38);
+            // Pivot upper arm and forearm separately so the elbow stays bent
+            // and neither bone shortens when the pupil raises a hand.
+            vec2 shoulder=vec2(.145,1.285);
+            float a=.282+2.03*hand,b=.038+3.078*smoothstep(0.,.85,hand);
+            vec2 elbow=shoulder+.235*vec2(sin(a),-cos(a)),dir=vec2(sin(b),-cos(b));
+            vec2 wrist=elbow+dir*.196;
+            float sleeve=min(sleeveDistance(q,shoulder,elbow)-.054,sleeveDistance(q,elbow,wrist)-.043);
+            // The other wrist reaches towards the viewer, as the wet print
+            // appears on the silver. This arm stays down on a correct call.
+            float reach=rollInk.y;
+            vec2 joint=mix(vec2(-.195,1.059),vec2(-.272,1.13),reach);
+            vec2 forward=vec2(-sin(3.33*reach),-cos(3.33*reach));
+            vec2 contact=joint+forward*mix(.205,.259,reach);
+            float other=min(sleeveDistance(q,vec2(-.153,1.29),joint)-.049,
+              sleeveDistance(q,joint,contact)-.044-.019*reach);
+            vec2 palm=vec2(dot(q-wrist,vec2(-dir.y,dir.x)),dot(q-wrist,dir));
+            vec2 reaching=vec2(dot(q-contact,vec2(forward.y,-forward.x)),dot(q-contact,forward));
+            bool skin=rollPalm(palm)||rollPalm(reaching/(1.+.74*reach));
+            vec3 shade=vec3(.031,.04,.05);
+            if(coat){
+              shade+=vec3(.075,.09,.099)*(.65+.35*sin(x*92.+h*5.))*(.35+.65*abs(x)/hem);
+              float collar=abs(abs(x)-.63*(h-1.23));
+              if(h>1.235 && abs(x)<.63*(h-1.23))shade=vec3(.41,.42,.395);
+              if(h>1.195 && collar<.008)shade=vec3(.61,.62,.55);
+              if(length(vec2(x,mod(h,.066)-.033))<.008 && h<1.20)shade=vec3(.47,.39,.28);
+            }
+            if(sleeve<0. || other<0.)shade=vec3(.046,.064,.076)*(.7+.3*sin(h*171.+x*39.));
+            if(skin)shade=vec3(.56,.536,.489)*(.68+.29*min(1.,abs(palm.x)*27.));
             if(hair){
-              shade=vec3(.017,.019,.021);
-              vec2 mask=(head+vec2(-.09,.18))*vec2(1.46,1.33);
-              if(dot(mask,mask)<1. && head.y<.26*sin(head.x*4.)+.09*sin(head.x*19.)){
-                float mouth=length(vec2(mask.x*3.3,(mask.y+.49)*8.));
-                shade=vec3(.56,.554,.465)*(.75-.42*mask.x);
-                if(mouth<1. || length(vec2((abs(mask.x)-.405)*4.,mask.y*7.))<1.)shade*=.04;
+              float sheen=.58+.28*sin(wave)+.14*sin(wave*2.9);
+              shade=vec3(.078,.087,.083)*sheen*(.46+.54*smoothstep(.06,.126,abs(lock)));
+              vec2 mask=(head+vec2(-.058,.15))*vec2(1.52,1.33);
+              mask.x*=1.+.42*smoothstep(.38,.93,-mask.y);
+              if(dot(mask,mask)<1. && head.y<.13+.24*sin(head.x*4.)+.083*sin(head.x*19.)){
+                float mouth=length(vec2(mask.x*4.6,(mask.y+.49)*(15.-11.7*rollInk.y)));
+                vec2 socket=vec2((abs(mask.x)-.405)*4.3,mask.y*7.);
+                shade=vec3(.71,.72,.63)*(.98-.34*mask.x-.52*dot(mask,mask));
+                shade*=.25+.75*smoothstep(.8,1.97,length(socket));
+                shade*=.36+.64*smoothstep(.8,1.49,mouth);
+                if(abs(socket.x)<.21 && socket.y<0.)shade*=.48;
+                if(mouth<1. || length(socket)<1.)shade*=.04;
+                if(length(socket)<.21)shade+=vec3(.89,.87,.77)*(.61+.39*rollInk.y);
+                float strand=sin(mask.x*32.+sin(mask.y*5.)*.63-4.*mask.y*abs(mask.x));
+                if(strand>.88 && mask.y>-.87+sin(mask.x*37.)*.45)shade*=.13;
               }
             }
-            if(coat||hair||legs||other||sleeve)
+            if(coat||hair||legs||skin||other<0.||sleeve<0.)
               silver=mix(silver,shade,attendance.y*(1.-.95*torchOnGlass())*smoothstep(0.,.13,h));
           }
         }
         float patina=texture2D(tex,(vec2(0.,0.)+.015+fract(coords*3.7)*.965)/4.).r;
         float edge=min(min(coords.x,1.-coords.x),min(coords.y,1.-coords.y)*2.);
         silver=mix(vec3(.22,.203,.163)*patina,silver,smoothstep(.003,.029+(1.-patina)*.028,edge));
-        gl_FragColor=vec4(silver*(.93+.07*patina)*(.50+.49*fixture.w+.25*torchOnGlass()),1.);return;
+        vec3 reflection=silver*(.93+.07*patina)*(.50+.49*fixture.w+.25*torchOnGlass());
+        if(fy>1. && (rollInk.x>0. || rollInk.y>0.)){
+          vec2 moisture=texture2D(mirrorInk,vec2(.002,.316)+fract(coords*vec2(1.,1.75))*vec2(.244,.608)).gb;
+          float veil=max(rollInk.x,rollInk.y)*(.31+.69*smoothstep(.12,.43,abs(glassPoint.x)));
+          reflection+=vec3(.23,.26,.239)*(moisture.x+.42*moisture.y-.57)*veil;
+        }
+        if(fy>1. && rollInk.z>0.){
+          vec2 uv=(glassPoint-vec2(.044,1.70))/vec2(.267,-.364);
+          uv.x+=.22*(.5-uv.y);
+          if(uv.x>0.&&uv.x<1.&&uv.y>0.&&uv.y<1.){
+            float stain=texture2D(mirrorInk,vec2(.25,.625)*uv+vec2(0.,.3125)).r;
+            reflection=mix(reflection,vec3(.68,.59,.49),stain*rollInk.z*.83);
+          }
+        }
+        if(fy>1. && rollInk.x>0.){
+          float lower=1.-step(1.38,glassPoint.y);
+          float middle=mix(${WORLD.rollGlass.answer.toFixed(3)},${WORLD.rollGlass.choices.toFixed(3)},lower);
+          vec2 uv=vec2(glassPoint.x,middle-glassPoint.y)/vec2(${WORLD.rollGlass.span.toFixed(3)},${WORLD.rollGlass.row.toFixed(3)})+.5;
+          if(uv.x>0.&&uv.x<1.&&uv.y>0.&&uv.y<1.){
+            vec2 px=vec2(264.5,364.5+lower*72.)+uv*vec2(239.,71.);
+            vec3 strokes=texture2D(mirrorInk,px/vec2(1024.,512.)).rgb;
+            vec3 tint=vec3(.95,.94,.79)*strokes.r+vec3(1.,.37,.23)*strokes.g;
+            tint+=vec3(.49,.66,.62)*strokes.b;
+            reflection+=tint*rollInk.x*(.86+.14*patina);
+          }
+        }
+        gl_FragColor=vec4(reflection,1.);return;
       }
       vec3 base=tint;
       if(m<-.5) {
@@ -1307,6 +1421,7 @@ function createSchoolRenderer(canvas) {
   uniforms.keyAction=gl.getUniformLocation(program,'keyAction');
   uniforms.keyGlint=gl.getUniformLocation(program,'keyGlint');
   uniforms.mirrorTouch=gl.getUniformLocation(program,'mirrorTouch');
+  uniforms.rollInk=gl.getUniformLocation(program,'rollInk');
   uniforms.spareTorch=gl.getUniformLocation(program,'spareTorch');
   for(const key of ['eye','offset','basis','scale','spin','tex','labels','lamp','direction','power[0]','basinShape','washMotion','stallPlanes[0]','mirrorInk','mirrorState','attendance','pianistPose','pianistLook','eyeCentres[0]']) uniforms[key]=gl.getUniformLocation(program,key);
   if(SCHOOL_PROPS.eyeCentres?.length===6)gl.uniform3fv(uniforms['eyeCentres[0]'],SCHOOL_PROPS.eyeCentres);
@@ -3918,6 +4033,17 @@ function createSchoolRenderer(canvas) {
   }
   const inkTexture=upload(inkSheet,2,false);
   gl.uniform1i(uniforms.mirrorInk,2);
+  // Below stall 03's plate and beside the wet hand. Reuse sampler two.
+  let rollCanvas,rollStamp='';
+  function updateRollInk({letters,order}){
+    const stamp=letters.join('')+'-'+order.join('');
+    if(rollStamp===stamp)return;
+    rollCanvas??=artboard(240,144);
+    drawRollInk(rollCanvas.getContext('2d'),letters,order);
+    gl.activeTexture(gl.TEXTURE0+2);gl.bindTexture(gl.TEXTURE_2D,inkTexture);
+    gl.texSubImage2D(gl.TEXTURE_2D,0,264,364,gl.RGBA,gl.UNSIGNED_BYTE,rollCanvas);
+    rollStamp=stamp;
+  }
   let torchDepth,beamOn=false;
   function projectTorch(peer,wash,clock){
     if(!peer){
@@ -3970,14 +4096,17 @@ function createSchoolRenderer(canvas) {
     gl.uniform2f(uniforms.mirrorState,pane,wet?1:0);
     const mask=visible&&game.day===2&&!game.mystery.mirrorNote?(game.washroom.cleared||0):-1;
     const age=visible&&game.washroom.printAt!=null?(clock-game.washroom.printAt)*.001:-1;
-    if(visible && !printed){
+    if(visible)prepareCondensation();
+    gl.uniform4f(uniforms.mirrorTouch,mask,age<6?age:-1,camera.swipeX??-2,camera.swipeY??-2);
+  }
+  function prepareCondensation(){
+    if(!printed){
       const print=artboard(256,320);
       drawCondensationPrint(print.getContext('2d'));
       gl.activeTexture(gl.TEXTURE0+2);gl.bindTexture(gl.TEXTURE_2D,inkTexture);
       gl.texSubImage2D(gl.TEXTURE_2D,0,0,160,gl.RGBA,gl.UNSIGNED_BYTE,print);
       printed=true;
     }
-    gl.uniform4f(uniforms.mirrorTouch,mask,age<6?age:-1,camera.swipeX??-2,camera.swipeY??-2);
   }
   const roomPower=new Float32Array(powerSlots*4);
   let lastBuffer=null,lightsUploaded=false;
@@ -4191,13 +4320,15 @@ function createSchoolRenderer(canvas) {
     const viewWashroom=(floor===1||nearStairs)&&inView(washBounds);
     const roll=game?.mystery?.roll,clock=gameNow??game?.tickAt??0;
     if(floor===2 && roll && !game.practice && x<15){
-      const remaining=roll.retryAt-clock;
-      const age=roll.released?Math.max(0,clock-(roll.releasedAt||0)):0;
-      const lift=Math.min(1,age/680),fade=Math.max(0,Math.min(1,(2450-age)/1100));
-      const approach=remaining>0?Math.min(1,(3800-remaining)/470,remaining/660):0;
-      const distance=roll.letters.every(Boolean)?3.45:6.5;
-      gl.uniform3f(uniforms.attendance,distance+(Math.max(1.05,x+.24)-distance)*approach,fade,lift);
-    }else gl.uniform3f(uniforms.attendance,0,0,0);
+      const a=rollReflection(roll,game.players?.[game.book],camera.rollInk?.order.length,clock);
+      if(a.ink || a.fright)prepareCondensation();
+      if(a.ink)updateRollInk(camera.rollInk);
+      gl.uniform3f(uniforms.attendance,a.distance,a.fade,a.hand);
+      gl.uniform3f(uniforms.rollInk,a.ink,a.fright,a.palm);
+    }else{
+      gl.uniform3f(uniforms.attendance,0,0,0);
+      gl.uniform3f(uniforms.rollInk,0,0,0);
+    }
     const now=performance.now()*.001;
     if(viewWashroom){updateWashroom(game,now,gameNow);prepareMirror(game,camera,clock);}
     if(floor===2 || nearStairs){

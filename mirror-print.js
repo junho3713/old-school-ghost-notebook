@@ -136,3 +136,48 @@ function drawCondensationPrint(ctx){
   }
   ctx.putImageData(image,0,0);
 }
+// Two 240 x 72 strips for the upstairs glass. The colour channels are masks
+// for chalk, rust-red fingertips and hairline scratches. Only redrawn on input.
+function drawRollInk(c,letters,order){
+  c.fillStyle='#000';c.fillRect(0,0,240,144);
+  c.textAlign='center';c.textBaseline='middle';c.lineCap='round';c.lineJoin='round';
+  let seed=13;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  function mark(x,y,letter,size,colour,tilt){
+    c.save();c.translate(x,y);c.rotate(tilt);c.transform(1,0,-.075,1,0,0);
+    c.fillStyle=colour;c.font='bold '+size+'px Gungsuh, Batang, serif';
+    c.fillText(letter,0,2,size+3);
+    c.globalAlpha=.22;c.fillText(letter,-1,3,size+3);
+    c.restore();
+  }
+  for(let i=0;i<3;i++){
+    const x=40+80*i,tilt=[-.063,.028,-.038][i];
+    // Entered strokes leave a wet trail over the empty writing lines.
+    if(i<order.length){
+      mark(x,31,letters[order[i]],44,'#00ff00',tilt);
+      for(let n=0;n<4;n++){
+        const u=x+rand()*26-13;
+        c.fillStyle='#005100';c.fillRect(u,47,rand()*1.3+.35,5+rand()*15);
+      }
+    }
+    c.strokeStyle=i===order.length?'#879700':'#0000b3';
+    c.lineWidth=i===order.length?2:1.3;c.beginPath();c.moveTo(x-22,56);
+    c.lineTo(x+3,55);c.lineTo(x+21,55+tilt*19);c.stroke();
+    const used=order.includes(i);
+    mark(x,107,letters[i],41,used?'#450000':'#ff0000',tilt);
+    // Slightly broken finger circles, with a thinner returning stroke.
+    for(let j=0;j<2;j++){
+      c.strokeStyle=used?'#000053':j?'#00007a':'#0000e8';
+      c.lineWidth=j?.92:1.68;c.beginPath();
+      for(let k=0;k<90;k++){
+        const a=(k/89*6.1)+i*2.1+j*.58;
+        const r=(j?29.5:31)+Math.sin(3*a+i)*.72+rand()*.47;
+        const u=x+r*Math.cos(a),v=108+r*Math.sin(a);
+        if(!k || (j && rand()<.08))c.moveTo(u,v);else c.lineTo(u,v);
+      }
+      c.stroke();
+    }
+  }
+  c.fillStyle='#00000088';
+  for(let i=0;i<1790;i++)c.fillRect(240*rand(),144*rand(),.2+rand()*1.45,.4+rand());
+}

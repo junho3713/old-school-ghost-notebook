@@ -121,12 +121,42 @@ body:has(#overlay:not([hidden]) .evidence) :is(header,#hud,.vignette){visibility
 @media(max-width:680px) and (max-height:700px){
   #dialog.deck{height:56%}
 }
-#dialog.rollDialog{max-width:31rem;background:linear-gradient(154deg,#18201f,#101614);border-top:2px solid #94594a}
-.rollDialog .rollPaper{padding:.6rem .9rem;background:#c5bc9e;color:#292b23;font:600 1.1rem var(--serif)}
-.rollDialog #spoken{display:block;text-align:center;font:600 1.65rem var(--serif);color:#f2a890}
-.rollKeys{display:flex;justify-content:center;gap:.8rem;margin:1rem 0 1.5rem}
-.rollKeys button{font:600 1.5rem var(--serif);width:3.5rem;height:3.5rem;border:1px solid #a5b3aa70}
-.rollDialog button:disabled{opacity:.35}
+body:has(#overlay:not([hidden]) .rollDialog) :is(header,#hud>:not(#bellCue),.vignette){visibility:hidden}
+#overlay:has(.rollDialog){padding:0;backdrop-filter:none;background:linear-gradient(#020807ec,transparent 23%,transparent 76%,#020605f0),radial-gradient(ellipse at 50% 48%,transparent 30%,#03060793 85%)}
+#dialog.rollDialog{padding:0;border:0;width:100%;height:100%;max-height:none;background:transparent;box-shadow:none;outline:none;color:#e1dfc7;overflow:hidden;font-family:var(--serif)}
+.rollDialog .dialogHead{justify-content:center;margin:0;position:absolute;top:7vh;left:0;right:0}
+.rollDialog .dialogHead h2{font-size:clamp(1.22rem,4.4vh,2.8rem);font-weight:500;letter-spacing:.22em;text-indent:.22em;text-shadow:0 1px 8px #000}
+.rollDialog .rollNo{position:absolute;top:3vh;left:0;right:0;text-align:center;font:600 clamp(.7rem,1.8vh,1.08rem) var(--serif);letter-spacing:.28em;color:#cc9880}
+.rollDialog .close{position:fixed;top:3.5vh;right:3.5vw;border:0;font-size:1.6rem}
+.rollDialog #spoken{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.rollKeys button{position:absolute;transform:translate(-50%,-50%);border:0;border-radius:50%;background:none;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.rollKeys button:is(:focus-visible,:enabled:hover){outline:1px solid #b4d2c159;box-shadow:inset 0 0 1.6rem #9edac338}
+.rollKeys span{position:absolute;top:100%;left:0;right:0;text-align:center;font:500 clamp(12px,2.1vh,19px) Georgia,serif;color:#bfd3c2}
+.rollDialog .rollFoot{text-align:center;position:absolute;bottom:3.5vh;left:3%;right:3%}
+.rollDialog #rollLine{font-size:clamp(.86rem,2.17vh,1.2rem);line-height:1.48;color:#d6dbc9;text-shadow:0 2px 4px #000;word-break:keep-all;margin:0}
+.rollDialog .rollActions{display:flex;align-items:center;gap:.65rem;justify-content:center;margin-top:1.9vh}
+.rollActions button{font:600 clamp(.86rem,2vh,1.1rem) var(--serif);padding:0 1.28em;height:clamp(38px,6.4vh,54px);background:#111a18be;border-color:#95a59389;color:#eee5cd}
+.rollActions #callName:enabled,.rollActions button:enabled:hover{background:#dddbba;border-color:#dfdcc8;color:#191e18}
+.rollDialog button:disabled{cursor:default}
+.rollDialog.answering .rollKeys{visibility:hidden}
+.rollDialog.answering .rollFoot{bottom:11vh}
+.rollDialog.answering #rollLine{font-size:clamp(1rem,3vh,1.72rem);color:#f1e7c7;letter-spacing:.05em}
+.rollDialog.rejected #rollLine{color:#ffb099}
+@media(max-height:599px),(pointer:coarse){
+  .rollKeys span{display:none}
+}
+@media(max-height:540px){
+  .rollDialog .rollFoot{bottom:1.7vh}
+  .rollDialog .rollActions{margin-top:1vh}
+  .rollActions button{height:34px}
+  .rollDialog #rollLine{font-size:.8rem}
+}
+@media(max-height:345px){
+  .rollDialog .rollFoot{display:flex;align-items:center;justify-content:center;gap:1rem}
+  .rollActions button{padding:0 .65em;white-space:nowrap}
+  .rollDialog .rollNo{display:none}
+  .rollDialog .dialogHead{top:3vh}
+}
 #continueSolo{display:flex;align-items:center;justify-content:space-between;gap:1.1em;background:#dce5b9;color:#182015;
   border:1px solid #ecf1d1;border-left:4px solid #924135;margin-bottom:.72rem;padding:.8rem 1.3rem;font-weight:700}
 #continueSolo:hover{background:#faf6df}

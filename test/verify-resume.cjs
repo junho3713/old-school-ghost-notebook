@@ -25,10 +25,11 @@ function tab(localStorage){
     createSchoolRenderer:()=>({draw:noop}),requestAnimationFrame:noop,setTimeout:noop,clearTimeout:noop});
   const harness='globalThis.peek=()=>({game,soloClock,panel});globalThis.coop=()=>{game=RULES.create("coop");session={};};globalThis.studyView=closeUp;globalThis.captiveView=lockupCamera;globalThis.turn=look;';
   const glass='globalThis.glassView=glassCamera;globalThis.finishSweep=()=>advanceSweep(performance.now()+1500);';
-  const team='globalThis.drawPeers=peers;';
+  const team='globalThis.drawPeers=peers;globalThis.frame=drawFrame;globalThis.playPose=pose;';
   vm.runInContext(client.replace("  window.addEventListener('resize',sceneSize);",harness+glass+team+"  window.addEventListener('resize',sceneSize);"),sandbox);
   return {el,click:id=>el(id).onclick(),hide:()=>listeners.get('pagehide')(),peek:sandbox.peek,coop:sandbox.coop,
     view:sandbox.studyView,captiveView:sandbox.captiveView,turn:sandbox.turn,peers:sandbox.drawPeers,
+    frame:sandbox.frame,pose:sandbox.playPose,
     key:code=>listeners.get('doc-keydown')({code,key:code,target:{tagName:'BODY',dataset:{}},preventDefault:noop}),
     glass:sandbox.glassView,finishSweep:sandbox.finishSweep,
     drag:(dx,x=30,y=31)=>{
@@ -87,6 +88,69 @@ test('fast swipes and the keyboard sleeve finish the same mirror without moving 
     assert.equal(a.peek().game.players.p1.z,z);
     a.click('use');assert.equal(a.peek().panel,'');assert.match(a.el('toast').textContent,/라/);
   }
+});
+function atWestMirror(){
+  const s=RULES.createMusicPractice(5000),t=WORLD.spots.rollMirror,p=s.players.p1;
+  s.practice=false;s.music.sealed=true;
+  s.mystery.roll.letters=[...s.mystery.roll.pupil];
+  // Enter a little off-centre so a fixed inspection camera cannot silently
+  // substitute its own coordinates for the player's position in the save.
+  Object.assign(p,{x:t.x+.085,z:t.z-.115,lamp:false});
+  const dx=t.targetX-p.x,dz=t.targetZ-p.z;
+  p.yaw=Math.atan2(dx,dz);p.pitch=Math.atan2(t.targetY-1.59,Math.hypot(dx,dz));
+  assert.equal(RULES.context(s,p.id).kind,'roll');
+  return s;
+}
+test('the west mirror accepts three distinct notebook positions and keeps the real pose after release',()=>{
+  const s=atWestMirror(),[first,middle,last]=s.mystery.roll.letters;
+  const disk=storage(s),b=tab(disk);
+  b.click('continueSolo');
+  const standing={...b.pose()};
+  b.click('use');assert.equal(b.peek().panel,'roll');
+  const read=()=>b.el('spoken').textContent.replace(/[^가-힣]/g,'');
+  b.key('Digit1');b.key('Digit1');assert.equal(read(),first);
+  b.key('Backspace');assert.equal(read(),'');
+  b.key('Digit3');b.key('Digit2');assert.equal(read(),last+middle);
+  b.key('Enter');assert.equal(b.peek().panel,'roll');
+  assert(!b.peek().game.mystery.roll.retryAt);assert(!b.peek().game.mystery.roll.released);
+  b.key('Digit1');assert.equal(read(),last+middle+first);
+  b.key('Enter');assert.equal(b.peek().panel,'roll');
+  const r=b.peek().game.mystery.roll;
+  assert(r.released);assert.equal(r.releasedAt,b.peek().soloClock);
+  const after=b.el('spoken').textContent;
+  b.key('Backspace');b.key('Digit1');b.key('Enter');
+  assert.equal(b.el('spoken').textContent,after);
+  assert.deepEqual({...b.pose()},standing);
+  b.key('Escape');assert(!b.peek().panel);b.hide();
+  const saved=disk.read();
+  assert.equal(saved.mystery.roll.releasedAt,r.releasedAt);
+  assert.equal(saved.tickAt,b.peek().soloClock);
+  for(const k of ['x','z','floor','yaw','pitch','lamp'])assert.equal(saved.players.p1[k],standing[k]);
+  const resumed=tab(disk);resumed.click('continueSolo');resumed.click('use');
+  assert(resumed.peek().game.mystery.roll.released);assert(!resumed.peek().panel);
+});
+test('a wrong mirror call keeps its response on screen and resumes the remaining wait after a reload',()=>{
+  const disk=storage(atWestMirror()),b=tab(disk);
+  b.click('continueSolo');b.click('use');
+  for(const code of ['Digit1','Digit2','Digit3','Enter'])b.key(code);
+  const r=b.peek().game.mystery.roll,deadline=r.retryAt,after=b.el('spoken').textContent;
+  assert(!r.released);assert(deadline>b.peek().soloClock);assert.equal(b.peek().panel,'roll');
+  for(const code of ['Backspace','Digit2','Enter'])b.key(code);
+  assert.equal(b.el('spoken').textContent,after);
+  assert.equal(r.retryAt,deadline);
+  // Reading a notebook freezes solo time. The approaching reflection must
+  // continue advancing while the player watches the glass.
+  const clock=b.peek().soloClock;
+  b.frame(100);b.frame(300);
+  assert(b.peek().soloClock>clock);assert.equal(b.peek().panel,'roll');
+  b.key('Escape');assert(!b.peek().panel);b.hide();
+  const resumed=tab(disk);resumed.click('continueSolo');
+  assert.equal(resumed.peek().soloClock,b.peek().soloClock);
+  assert.equal(resumed.peek().game.mystery.roll.retryAt,deadline);
+  resumed.click('use');assert(!resumed.peek().panel);
+  resumed.frame(100);resumed.frame(100+deadline-resumed.peek().soloClock+1);
+  resumed.click('use');assert.equal(resumed.peek().panel,'roll');
+  assert(!resumed.peek().game.mystery.roll.released);
 });
 test('an old 2-A save opens on the front, accepts mouse or space and reloads the settled back',()=>{
   for(const key of [true,false]){

@@ -15,6 +15,7 @@
   let modelCell='', nextDrip=0, washroomTrack;
   let wiping=null;
   let instrument=null;
+  let calling=null;
   let heardWash=false, lastKnock=0, lastScare=0, lastAnswer=0, waitingFor=0, replyBeat=0;
   const switchClips=new Map();
   const noteHz = {도:261.63,레:293.66,미:329.63,파:349.23,솔:392,라:440,시:493.88};
@@ -323,6 +324,7 @@
       tagStudy=null;
     }
     if(name!=='piano')instrument=null;
+    if(name!=='roll')calling=null;
     if(wiping && name!=='glass'){
       pending=pending.filter(a=>!a.startsWith('wipe:'));
       wiping=null;
@@ -520,6 +522,7 @@
     if(!session||syncing)return;
     const epoch=generation;syncing=true;
     const packet=retryPacket||{...session,pose:pose(),action:pending.shift()||'',seq:++seq};
+    if(!retryPacket && calling && !calling.outcome)packet.pose.rollMarks=calling.spoken.length;
     retryPacket=packet;
     try{
       const result=await post('sync',packet);if(epoch!==generation)return;
@@ -538,6 +541,7 @@
       if(previous.phase==='waiting' && game.phase==='active'){setPanel('');showDay();toast('동료가 도착했습니다. 화면을 클릭해 탐사를 시작하세요.');}
       if(wasTrapped!==own().trapped){setPanel('');toast(own().trapped?captureHint():releaseHint());}
       else if(wiping)refreshGlass(packet.action);
+      else if(calling)refreshCall(packet.action,teleported);
       else if(result.examined && !panel)inspect(result);
       else if((deck||tagStudy) && teleported)closePanel(false);
       else if(deck && packet.action.startsWith('tape:'))refreshTape(result.notice);
@@ -590,6 +594,7 @@
     if(before!==own().trapped && own().trapped){setPanel('');toast([result.notice,captureHint()].filter(Boolean).join(' '));}
     else if(before && !own().trapped)toast(releaseHint());
     else if(wiping)refreshGlass(action);
+    else if(calling)refreshCall(action,result.teleport);
     else if(study?.fitting && action.startsWith('fit:'))updateFit(result);
     else if(deck && action.startsWith('tape:'))refreshTape(result.notice);
     else if(tagStudy && action.startsWith('tag:'))refreshTag();
@@ -983,24 +988,76 @@
     return {floor:spot.floor,x:spot.targetX+reach*Math.sin(angle),z:spot.targetZ+reach*Math.cos(angle),
       eyeHeight:spot.targetY+d*Math.sin(tilt),yaw:angle+Math.PI,pitch:-tilt,lamp:camera.lamp,cropX,cropY};
   }
-  let spoken=[];
   function rollDialog(){
-    spoken=[];
     const letters=game.mystery.roll.letters;
-    const choices=[1,2,0].map(i=>'<button data-syllable="'+i+'">'+escapeHtml(letters[i])+'</button>').join('');
-    modal('roll','마지막 출석','<p>교실에서는 성부터 불렀다. 거울 속 아이는 끝에서부터 입을 움직인다.</p>'+
-      '<p class="rollPaper">수첩　13번　'+escapeHtml(letters.join(' '))+'</p><output id="spoken" aria-live="polite">□　□　□</output>'+
-      '<div class="rollKeys">'+choices+'</div><div class="row"><button data-do="undoName">한 글자 지우기</button>'+
-      '<button class="primary" id="callName" data-do="callName" disabled>이름 부르기</button></div>','rollDialog');
+    const choices=letters.map((letter,i)=>'<button data-syllable="'+i+'" aria-label="'+(i+1)+'번　'+
+      escapeHtml(letter)+'"><span>'+(i+1)+'</span></button>').join('');
+    clearTimeout(toastTimer);$('toast').textContent='';
+    modal('roll','마지막 출석','<div class="rollNo">제 13 번</div>'+
+      '<output id="spoken" aria-live="polite"></output><div class="rollKeys">'+choices+'</div>'+
+      '<div class="rollFoot"><p id="rollLine" aria-live="polite"></p><div class="rollActions" id="rollActions">'+
+      '<button id="undoName" data-do="undoName">지우기</button>'+
+      '<button id="callName" data-do="callName">이름 부르기</button></div></div>','rollDialog');
+    calling={spoken:[],pending:false,outcome:'',view:null};
+    fitRoll();paintCall();
+  }
+  function fitRoll(){
+    const {camera:glass,buttons}=WORLD.rollView(innerWidth,innerHeight);
+    calling.view=glass;
+    dlg.querySelectorAll('[data-syllable]').forEach((b,i)=>{
+      const {x,y,size}=buttons[i];
+      Object.assign(b.style,{left:x+'px',top:y+'px',width:size+'px',height:size+'px'});
+    });
+  }
+  function paintCall(){
+    const {spoken,pending:sent,outcome}=calling,r=game.mystery.roll;
+    const answer=spoken.map(i=>r.letters[i]).join('');
+    setText($('spoken'),answer.padEnd(3,'□').split('').join('　'));
+    setText($('rollLine'),outcome==='released'?'「네.」　13번 '+r.letters.join('')+', 출석.':
+      outcome==='retry'?'「거울 속에서는 끝부터 읽어.」':sent?'대답을 기다린다…':
+      spoken.length===3?'세 글자가 거울에 번졌다. 이대로 부를까?':'명찰의 화살표를 떠올리며 거울 위 글자를 짚으세요.');
+    dlg.classList.toggle('answering',Boolean(outcome));
+    dlg.classList.toggle('rejected',outcome==='retry');
+    $('rollActions').hidden=Boolean(outcome);
+    for(const b of dlg.querySelectorAll('[data-syllable]'))b.disabled=sent||Boolean(outcome)||spoken.includes(+b.dataset.syllable);
+    $('undoName').disabled=sent||!spoken.length;
+    $('callName').disabled=sent||spoken.length!==3;
+    calling.view.rollInk={letters:r.letters,order:spoken};
   }
   function typeName(index){
-    if(panel!=='roll')return;
+    if(!calling||calling.pending||calling.outcome)return;
+    const {spoken}=calling;
     if(index===-1)spoken.pop();
-    else if(!spoken.includes(index) && index>=0 && index<3)spoken.push(index);
-    const letters=game.mystery.roll.letters;
-    setText($('spoken'),[0,1,2].map(i=>letters[spoken[i]]||'□').join('　'));
-    for(const b of dlg.querySelectorAll('[data-syllable]'))b.disabled=spoken.includes(+b.dataset.syllable);
-    $('callName').disabled=spoken.length!==3;
+    else if(!spoken.includes(index) && Number.isInteger(index) && index>=0 && index<3)spoken.push(index);
+    paintCall();
+  }
+  function callName(){
+    if(!calling||calling.pending||calling.outcome||calling.spoken.length!==3||pending.length>=10)return;
+    calling.pending=true;paintCall();
+    command('call:'+calling.spoken.map(i=>game.mystery.roll.letters[i]).join(''));
+  }
+  // The clock keeps running while the mirror answers. Derive the result
+  // from shared state so a lost response cannot skip the hand or the scare.
+  function refreshCall(action,teleported){
+    const r=game.mystery.roll;
+    if(teleported || game.book!==seat || !RULES.canInspect(game,own(),'rollMirror')){
+      closePanel(false);return;
+    }
+    if(calling.outcome){
+      if(game.tickAt>=calling.until){
+        const done=calling.outcome==='released';
+        closePanel(false);
+        if(done)toast('현관에서 실내화 한 켤레가 사라졌다.');
+      }
+      return;
+    }
+    if(r.released||r.retryAt>game.tickAt){
+      calling.outcome=r.released?'released':'retry';
+      calling.until=r.released?r.releasedAt+2850:r.retryAt;
+      paintCall();
+    }else if(action.startsWith('call:') || !MYSTERY.rollReady(game,own())){
+      closePanel(false);toast('거울이 흐려졌다. 불빛을 끄고 유리를 바라보자.');
+    }
   }
   function timeLeft(until){
     const seconds=Math.max(0,Math.ceil((until-(session?game.tickAt:soloClock))/1000));
@@ -1300,12 +1357,7 @@
         }else startSolo();
         break;
       case 'undoName':typeName(-1);break;
-      case 'callName':
-        if(panel==='roll'&&spoken.length===3){
-          const answer=spoken.map(i=>game.mystery.roll.letters[i]).join('');
-          closePanel();command('call:'+answer);
-        }
-        break;
+      case 'callName':callName();break;
       case 'musicPractice':startSolo(true);break;
       case 'copy':navigator.clipboard?.writeText(session.code).then(()=>toast('방 코드를 복사했습니다.')).catch(()=>toast('친구에게 화면의 방 코드를 알려주세요.'));break;
       case 'score':$('foundNotes').hidden=!$('foundNotes').hidden;pianoStatus();break;
@@ -1387,6 +1439,16 @@
     if(panel==='piano' && e.code==='KeyN' && !e.repeat && !$('fold').hidden){$('consult').click();return;}
     if(!game||game.phase!=='active')return;
     if(panel){
+      if(calling && (/^(Digit|Numpad)[123]$/.test(e.code)||['Backspace','Enter','NumpadEnter'].includes(e.code))){
+        // Let native activation work when a button has keyboard focus.
+        if(e.code==='Enter' && e.target.tagName==='BUTTON' && e.target.matches?.(':focus-visible'))return;
+        e.preventDefault();
+        if(!e.repeat){
+          if(e.code.endsWith('Enter'))callName();
+          else typeName(e.code==='Backspace'?-1:Number(e.code.slice(-1))-1);
+        }
+        return;
+      }
       if(tagStudy && e.code==='Space'){
         e.preventDefault();if(!e.repeat)turnTag();return;
       }
@@ -1449,6 +1511,7 @@
     canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));frameAt=0;
     if(panel==='piano')fitKeyboard();
     if(deck)fitTape();
+    if(calling){fitRoll();paintCall();}
   }
   let lastPeers={};
   function peers(dt){
@@ -1476,11 +1539,11 @@
     advanceSweep(t);
     if(game && t>stepAt){stepAt=t+(game.phase==='waiting'?650:session?125:100);if(session && ['active','waiting'].includes(game.phase))sync();else if(!session && game.phase==='active'&&panel!=='pause'&&!readingSolo())command('');hud();}
     ambient(t);
-    const frameRate=wiping||instrument||deck?30:game&&!panel?(quality==='low'?30:60):(game?20:12);
+    const frameRate=wiping||instrument||deck||calling?30:game&&!panel?(quality==='low'?30:60):(game?20:12);
     if(t<frameAt)return;frameAt=t+1000/frameRate-1;
     if(!game){camera.yaw=WORLD.title.yaw+Math.sin(t*.00014)*.028;camera.pitch=WORLD.title.pitch+Math.sin(t*.0002)*.004;}
-    const view=instrument?instrument.camera:wiping?glassCamera():panel==='inspect'?closeUp():own()?.trapped?lockupCamera():camera;
-    renderer.draw(view,game,instrument||wiping||panel==='inspect'?[]:peers(1/frameRate),quality,game?gameTime(t):undefined);
+    const view=calling?calling.view:instrument?instrument.camera:wiping?glassCamera():panel==='inspect'?closeUp():own()?.trapped?lockupCamera():camera;
+    renderer.draw(view,game,instrument||wiping||calling||panel==='inspect'?[]:peers(1/frameRate),quality,game?gameTime(t):undefined);
   }
   function graphicError(message){$('hardError').hidden=false;$('hardError').textContent=message;$('solo').disabled=true;$('party').disabled=true;}
   async function resumeRoom(){

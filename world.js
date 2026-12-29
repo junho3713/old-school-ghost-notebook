@@ -396,6 +396,20 @@ const WORLD = (() => {
   spot('rollTape','방송반 녹음기',1,49,4.27,{x:49.01,z:5.22,targetY:.90});
   spot('rollTag','실내화 주머니',2,42.525,3.325,{x:41.97,z:2.77,targetY:.88});
   spot('rollMirror','서쪽 전신거울',2,1.35,9.075,{x:.279,z:9.075,targetY:1.49});
+  // The 2F glass faces east. A viewer looking west sees decreasing Z on
+  // the right. Keep the wet writing, the pointer and the camera in metres.
+  const rollGlass={span:.72,cell:.24,row:.202,choices:1.108,answer:1.71,eye:1.38};
+  function rollView(width,height){
+    const t=spots.rollMirror,{cell,choices,eye}=rollGlass;
+    const scale=Math.min(width/1.04,height/1.30);
+    const camera={floor:2,x:t.targetX+.74*height/scale,z:t.targetZ,eyeHeight:eye,
+      yaw:-HALF_PI,pitch:0,lamp:false};
+    const buttons=[0,1,2].map(i=>({
+      x:width*.5+scale*cell*(i-1),y:height*.5+(eye-choices)*scale,
+      size:Math.max(44,scale*.196)
+    }));
+    return {camera,buttons};
+  }
   for(let i=0;i<2;i++){
     const x=washroom.centres[i];
     spot('ragStall'+(i+1),'천 조각',1,x+.14,1.74,{x:x+.64,z:1.04,targetY:.066});
@@ -498,7 +512,7 @@ const WORLD = (() => {
   };
   const spawn={floor:1,x:6.08,z:14.1,yaw:-2.43,pitch:-.17,lamp:true};
   const title={floor:2,x:4.36,z:8.78,yaw:1.46,pitch:.015,lamp:true};
-  return {width,depth,floorHeight,stairs,routes,floors,spots,lightSwitches,spawn,title,washroom,washEntry,stallPose,stallSweep,propBounds,blocksLamp,basinVolume,canStand,move,roomAt,stairAt,relativeHeight,lockup,keybed,keyView,nameTag};
+  return {width,depth,floorHeight,stairs,routes,floors,spots,lightSwitches,spawn,title,washroom,washEntry,stallPose,stallSweep,propBounds,blocksLamp,basinVolume,canStand,move,roomAt,stairAt,relativeHeight,lockup,keybed,keyView,nameTag,rollGlass,rollView};
 })();
 if(typeof globalThis!=='undefined') globalThis.WORLD=WORLD;
 if(typeof module!=='undefined' && module.exports) module.exports=WORLD;
