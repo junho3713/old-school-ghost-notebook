@@ -199,6 +199,10 @@ const WORLD = (() => {
     const scale=len>washroom.doorW?washroom.doorW/len:1;
     return Math.hypot(dx-side*scale,dz-depth*scale)<radius+.044;
   }
+  // Full-height obstructions are shared by server line-of-sight checks and
+  // the remote flashlight. Desks and other low furniture let light pass.
+  const eyeHeightProps=new Set(['cabinet','locker','hallCabinet','specimenCase','medical','janitor','rescue','stallSide','stallJamb','stallDoor','gate']);
+  const blocksLamp=q=>q.solid && eyeHeightProps.has(q.type);
   function propBounds(p,state){
     if(p.type!=='stallDoor' || p.shut || state?.stalls?.[p.number-1]!==false)return p;
     return {...p,x:washroom.centres[p.number-1],z:washroom.frontZ,yaw:0,hw:p.w/2,hd:p.d/2};
@@ -454,7 +458,7 @@ const WORLD = (() => {
   };
   const spawn={floor:1,x:6.08,z:14.1,yaw:-2.43,pitch:-.17,lamp:true};
   const title={floor:2,x:4.36,z:8.78,yaw:1.46,pitch:.015,lamp:true};
-  return {width,depth,floorHeight,stairs,routes,floors,spots,lightSwitches,spawn,title,washroom,washEntry,stallPose,stallSweep,propBounds,basinVolume,canStand,move,roomAt,stairAt,relativeHeight,lockup};
+  return {width,depth,floorHeight,stairs,routes,floors,spots,lightSwitches,spawn,title,washroom,washEntry,stallPose,stallSweep,propBounds,blocksLamp,basinVolume,canStand,move,roomAt,stairAt,relativeHeight,lockup};
 })();
 if(typeof globalThis!=='undefined') globalThis.WORLD=WORLD;
 if(typeof module!=='undefined' && module.exports) module.exports=WORLD;

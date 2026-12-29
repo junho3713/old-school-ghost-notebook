@@ -857,7 +857,9 @@
     const m=game.music;
     const c=game.mystery;
     const support=c.chalkNotes.length<2?'처음 두 칸에 분필 가루만 남았다.':!c.mirrorNote?'마지막 한 칸이 물에 번졌다.':
-      RULES.supportsPianist(m,seat)?'건반의 떨림이 잦아들었다.':game.practice?'메트로놈의 추를 먼저 고정하세요.':'창가의 추가 흔들릴 때마다 건반이 떨린다.';
+      RULES.supportsPianist(m,seat)?'건반의 떨림이 잦아들었다.':game.practice?'메트로놈의 추를 먼저 고정하세요.':
+      game.mode==='coop'?(peerAway?'동료의 기척이 끊겼다. 건반이 다시 떨린다.':
+        '짝이 창가의 추를 잡거나 '+(m.door==='musicRearDoor'?'뒷문':'앞문')+'의 얼굴을 비춰야 한다.'):'창가의 추가 흔들릴 때마다 건반이 떨린다.';
     const missing=MYSTERY.missingSeal(game);
     const status=m.progress===3?'시계는 아직 간다. '+(missing||'두 조각의 먹선이 이어졌다.'):support;
     const score=RULES.scoreLine(game,seat);
@@ -1251,17 +1253,18 @@
   }
   let lastPeers={};
   function peers(dt){
-    if(!game||!session){lastPeers={};return [];}
+    if(!game||!session||peerAway){lastPeers={};return [];}
     const arr=[];
     for(const [id,p] of Object.entries(game.players)){
       if(id===seat)continue;
       if(p.trapped || p.away){delete lastPeers[id];continue;}
       let v=lastPeers[id];
-      if(!v||v.warp!==p.warp)v=lastPeers[id]={...p};
-      v.floor=p.floor;v.lamp=p.lamp;
+      if(!v||v.warp!==p.warp||v.floor!==p.floor || v.lamp!==p.lamp || v.fitting!==p.fitting)
+        v=lastPeers[id]={...p};
       const k=1-Math.exp(-dt*13);
       v.x+=(p.x-v.x)*k;v.z+=(p.z-v.z)*k;
       v.yaw+=Math.atan2(Math.sin(p.yaw-v.yaw),Math.cos(p.yaw-v.yaw))*k;
+      v.pitch+=(p.pitch-v.pitch)*k;
       arr.push(v);
     }return arr;
   }

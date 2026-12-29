@@ -202,21 +202,27 @@
     }
     return best;
   }
-  const eyeHeightProps=new Set(['cabinet','locker','hallCabinet','specimenCase','medical','janitor','rescue','stallSide','stallJamb','stallDoor','gate']);
   function shinesOn(p,target,floor,range,cosine) {
-    if(p.trapped || !p.lamp || p.floor!==floor) return false;
+    if(p.away || p.trapped || p.fitting || !p.lamp || p.floor!==floor) return false;
     const dx=target.x-p.x, dz=target.z-p.z;
-    const distance=Math.max(.01,Math.hypot(dx,dz));
-    const forward=(Math.sin(p.yaw)*dx+Math.cos(p.yaw)*dz)/distance;
-    if(distance>range || forward<=cosine || Math.abs(p.pitch)>=.83) return false;
-    const plan=world().floors[p.floor];
+    const d2=dx*dx+dz*dz;
+    if(d2>range*range || d2<.000001) return false;
+    const along=(Math.sin(p.yaw)*dx+Math.cos(p.yaw)*dz)*Math.cos(p.pitch);
+    if(along<=0) return false;
+    const school=world(),lampY=1.368+school.relativeHeight(floor,p.x,p.z);
+    // Maximize the beam's normalized dot product along the chest-to-face segment.
+    const up=Math.sin(p.pitch);
+    const dy=Math.max(1.23-lampY,Math.min(1.55-lampY,d2*up/along));
+    const dot=along+up*dy;
+    if(dot<=0 || dot*dot<=cosine*cosine*(d2+dy*dy)) return false;
+    const plan=school.floors[floor];
     for(const w of plan.walls) {
       if(cutsSight(p,target,w.x1-.075,w.z1-.075,w.x2+.075,w.z2+.075)) return false;
     }
-    return !plan.props.some(q=>q.solid && eyeHeightProps.has(q.type)
+    return !plan.props.some(q=>school.blocksLamp(q)
       && cutsSight(p,target,q.x-q.hw,q.z-q.hd,q.x+q.hw,q.z+q.hd));
   }
-  const looking=(s,p)=>!p.away && !p.fitting && shinesOn(p,s.science,S('mannequin').floor,14,.63);
+  const looking=(s,p)=>shinesOn(p,s.science,S('mannequin').floor,14,.88);
   // The lacquer on the outer ring stays put, even after reloading an older solo game.
   function pinMark(s){
     const n=s.science.notch;
@@ -269,6 +275,7 @@
     p.trapped=true; p.knocks=0; p.caughtByBell=byBell;p.fitting=false;
     s.lockup={id:p.id,caughtAt:now,knockAt:null,freedAt:null};
     if(s.music.steadyBy===p.id) s.music.steadyBy=null;
+    if(s.music.guardBy===p.id){s.music.guardBy=null;s.music.guardSince=0;}
     warpTo(p,S('rescue'),now);
     addLog(s,byBell?'발소리를 들켰다. 2-B 폐교실의 사물함이 닫혔다.':'2-B 폐교실에서 철제 사물함이 닫히는 소리가 났다.');
     if(s.mode==='coop' && actors(s).every(a=>a.trapped)) {
@@ -354,7 +361,9 @@
       const nearest=inScience.reduce((a,b)=>dist(a,model)<dist(b,model)?a:b);
       const dx=nearest.x-anchor.targetX, dz=nearest.z-anchor.targetZ;
       const len=Math.max(.01,Math.hypot(dx,dz));
-      const travel=Math.min(1.15,len);
+      // Leave a face-to-face gap when the target stands close to the stand.
+      // At zero separation there is no direction to aim the beam along.
+      const travel=Math.min(1.15,Math.max(0,len-.6));
       const goal={x:anchor.targetX+dx/len*travel,z:anchor.targetZ+dz/len*travel};
       const d=dist(goal,model);
       const rate=Math.min(1,dt*.6/Math.max(.01,d));
@@ -372,7 +381,7 @@
       const holder=s.players[music.steadyBy];
       const t=S('metronome');
       // The stand point is on the opposite side of the table for some players.
-      if(!holder || holder.trapped || room(holder)!==t.room ||
+      if(!holder || holder.away || holder.trapped || room(holder)!==t.room ||
         Math.hypot(holder.x-t.targetX,holder.z-t.targetZ)>interactionRange) music.steadyBy=null;
     }
     while(music.due && now>=music.due) {
@@ -516,7 +525,7 @@
     }
     if(s.items.heart || c.broadcastRead || s.science.stand || c.chestPin)entries.push('','모형 그림 옆의 경고',
       '「해골 옆의 빈 가슴. 손전등을 비추며 눈을 맞추자 발소리가 멎었다.」',
-      s.mode==='solo'?'「두 손이 필요해서 모형 앞에 예비 손전등을 고정했다.」':'「내가 손전등으로 얼굴을 비추는 동안 짝이 가슴을 열었다.」',
+      s.mode==='solo'?'「두 손이 필요해서 모형 앞에 예비 손전등을 고정했다.」':'「발밑을 비추자 놈이 한 걸음 다가왔다. 내가 얼굴을 비추는 동안 짝이 가슴을 열었다.」',
       '「심장을 돌려줘도 흰 천을 덮기 전까진 계속 눈을 깜박였다.」');
     return entries.join('\n');
   }
@@ -525,6 +534,7 @@
     const {chalkNotes:chalk,mirrorNote:last}=s.mystery;
     return '찢긴 악보　'+[chalk[0]||'□',chalk[1]||'□',last||'□'].join('　·　');
   }
+  const hauntedDoor=m=>m.door==='musicRearDoor'?'뒷문':'앞문';
   function secondNight(s,c,id,filed){
     const m=s.music, chalk=c.chalkNotes,last=c.mirrorNote;
     const entries=['둘째 밤',scoreLine(s,id)];
@@ -534,7 +544,10 @@
       entries.push('네 번째 연주가 끝나기 전에 봉인을 마쳐야 한다.');
       if(supportsPianist(m,id))entries.push('건반의 떨림이 잦아들었다.');
       else if(m.steadyBy===id)entries.push('추를 잡고 있는 동안은 동료 쪽 건반이 흔들리지 않는다.');
-      else entries.push(s.mode==='solo'?'피아노 옆 창가에서 추가 흔들릴 때마다 건반이 손끝을 밀어낸다.':'한 사람이 창가의 추를 잡거나 문틈의 그림자에 빛을 비춰야 다른 한 사람이 건반을 칠 수 있다.');
+      else if(s.mode==='coop' && m.guardBy===id)entries.push(hauntedDoor(m)+' 너머의 얼굴이 불빛 안에서 멈췄다. 지금 짝이 건반을 칠 수 있다.');
+      else if(s.mode==='solo')entries.push('피아노 옆 창가에서 추가 흔들릴 때마다 건반이 손끝을 밀어낸다.');
+      else entries.push('「'+hauntedDoor(m)+' 손잡이를 놓고 불빛을 조금 올렸어. 문틈에 얼굴이 떠올랐고, 그때 네 건반이 처음으로 눌렸어.」',
+        '「팔이 떨리면 창가의 추를 잡아 줘. 같은 박자로 흔들리니까.」');
     }
     if(s.practice)entries.push('','연습용 덧글','문고리를 잡고 메트로놈의 추를 고정한다. 세 음을 순서대로 누른 뒤 뚜껑에 부적을 붙인다. 숫자 1~7로도 칠 수 있다.');
     else{
@@ -645,7 +658,9 @@
     if(m.progress===3)return '악보는 끝났는데 시계가 멎지 않는다. 두 조각을 맞댄 자국은 어디에 포개질까?';
     if(!m.startedAt)return '악보와 도장이 모두 이어졌다. 경고 옆에 그려진 건 어떤 문 손잡이였을까?';
     if(m.steadyBy===id)return '내 손이 추를 잡고 있다면 건반을 누를 수 있는 사람은 누구일까?';
-    if(!supportsPianist(m,id))return s.mode==='solo'?'창가의 작은 추가 멎으면 건반도 가라앉지 않을까?':'동료가 추를 잡거나 문틈의 그림자에 빛을 비추는 동안에도 건반이 떨릴까?';
+    if(s.mode==='coop' && m.guardBy===id)return '손전등은 그대로. 짝에게 건반을 눌러 보라고 할까?';
+    if(!supportsPianist(m,id))return s.mode==='solo'?'창가의 작은 추가 멎으면 건반도 가라앉지 않을까?':
+      '창가의 추를 붙잡거나, '+hauntedDoor(m)+' 손잡이 위로 불빛을 올려 그림자의 얼굴을 비춰 볼까?';
     return '칠판에 남은 두 음 뒤에 거울에서 읽은 음을 이으면 어떤 순서일까?';
   }
   function interact(s,id,key,action,now) {

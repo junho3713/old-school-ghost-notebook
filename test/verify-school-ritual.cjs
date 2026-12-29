@@ -126,7 +126,8 @@ for(const mode of ['solo','coop']){
     // P2 guards the doorway from the gallery, away from the instrument.
     go(s,'p2','musicDoor');
     const guard=s.players.p2, shade=s.music.shadow;
-    r.step(s,'p2',{...guard,yaw:Math.atan2(shade.x-guard.x,shade.z-guard.z)},'',now+=1000);
+    // Look up from the handle to the figure in the doorway.
+    r.step(s,'p2',{...guard,pitch:0,yaw:Math.atan2(shade.x-guard.x,shade.z-guard.z)},'',now+=1000);
     assert.equal(s.music.guardBy,'p2');
     const heldAt=s.music.guardSince;
     assert.ok(heldAt>0&&heldAt<=now);

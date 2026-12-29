@@ -25,9 +25,10 @@ function tab(localStorage){
     createSchoolRenderer:()=>({draw:noop}),requestAnimationFrame:noop,setTimeout:noop,clearTimeout:noop});
   const harness='globalThis.peek=()=>({game,soloClock,panel});globalThis.coop=()=>{game=RULES.create("coop");session={};};globalThis.studyView=closeUp;globalThis.captiveView=lockupCamera;globalThis.turn=look;';
   const glass='globalThis.glassView=glassCamera;globalThis.finishSweep=()=>advanceSweep(performance.now()+1500);';
-  vm.runInContext(client.replace("  window.addEventListener('resize',sceneSize);",harness+glass+"  window.addEventListener('resize',sceneSize);"),sandbox);
+  const team='globalThis.drawPeers=peers;';
+  vm.runInContext(client.replace("  window.addEventListener('resize',sceneSize);",harness+glass+team+"  window.addEventListener('resize',sceneSize);"),sandbox);
   return {el,click:id=>el(id).onclick(),hide:()=>listeners.get('pagehide')(),peek:sandbox.peek,coop:sandbox.coop,
-    view:sandbox.studyView,captiveView:sandbox.captiveView,turn:sandbox.turn,
+    view:sandbox.studyView,captiveView:sandbox.captiveView,turn:sandbox.turn,peers:sandbox.drawPeers,
     key:code=>listeners.get('doc-keydown')({code,key:code,target:{tagName:'BODY',dataset:{}},preventDefault:noop}),
     glass:sandbox.glassView,finishSweep:sandbox.finishSweep,
     drag:(dx,x=30,y=31)=>{
@@ -37,6 +38,28 @@ function tab(localStorage){
     examine:item=>listeners.get('dialog-click')({target:{closest:()=>({dataset:{item}})}}),
     choose:action=>listeners.get('dialog-click')({target:{closest:()=>({dataset:{do:action}})}})};
 }
+test('a partner can angle the torch, put it away and return without trailing their old pose',()=>{
+  const b=tab(storage());b.coop();
+  const s=b.peek().game;RULES.addPlayer(s,300);
+  const p=s.players.p2;
+  p.pitch=.12;p.yaw=Math.PI-.03;
+  assert.equal(b.peers(.016)[0].pitch,.12);
+  p.pitch=-1.16;p.yaw=-Math.PI+.03;
+  const v=b.peers(.02)[0];
+  assert(v.pitch<.12 && v.pitch> -1.16);
+  assert(Math.abs(v.yaw-Math.PI)<.03);
+  for(let i=0;i<35;i++)b.peers(.02);
+  assert(Math.abs(v.pitch-p.pitch)<.001);
+  p.fitting=true;assert(b.peers(.016)[0].fitting);
+  p.fitting=false;p.lamp=false;assert(!b.peers(.016)[0].lamp);
+  p.lamp=true;p.pitch=.5;assert.equal(b.peers(.016)[0].pitch,.5);
+  for(const flag of ['away','trapped']){
+    p[flag]=true;assert.equal(b.peers(.016).length,0);
+    p[flag]=false;p.x+=1;assert.equal(b.peers(.016)[0].x,p.x);
+  }
+  p.floor=2;p.x=18;assert.equal(b.peers(.016)[0].x,18);
+  p.warp++;p.z=.6;assert.equal(b.peers(.016)[0].z,.6);
+});
 test('fast swipes and the keyboard sleeve finish the same mirror without moving the player',()=>{
   for(const input of ['key','drag','button']){
     const s=RULES.create('solo',1000);

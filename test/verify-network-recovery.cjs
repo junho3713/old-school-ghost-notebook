@@ -67,6 +67,8 @@ test('the last flashlight pose cannot guard the cast after a disconnect',async()
   const [a,b]=await join();
   await walk(a,'p1','mannequin');
   const state=(await api('sync',a)).state;
+  assert(Math.hypot(state.players.p1.x-state.science.x,state.players.p1.z-state.science.z)>.59,
+    'the pursuing torso must stop short of the player, leaving a direction to aim at');
   const gaze=face(state.players.p1,{targetX:state.science.x,targetZ:state.science.z,targetY:1.59});
   const pose={...state.players.p1,...gaze,lamp:true};
   assert((await api('sync',{...a,pose})).state.science.watched);

@@ -72,9 +72,17 @@ function frameDigest(wide){
     }else vertices.set(src.subarray(start*13,(start+count)*13));
     hash.update(vertices);
   };
-  let power;
+  let power,position,aim,wrist,depthUploads=0;
   const gl=new Proxy({
     getUniformLocation:(_,key)=>key,
+    uniform4f(key,...v){if(key==='partnerPos')position=v;},
+    uniform3f(key,...v){if(key==='partnerAim')aim=v;},
+    uniform2f(key,...v){if(key==='wristTilt')wrist=v;},
+    texSubImage2D(target,level,x,y,w,h,format,type,data){
+      if(x!==256 || y!==160)return;
+      assert.equal(w,256);assert.equal(h,1);assert.equal(data.byteLength,1024);
+      depthUploads++;
+    },
     uniform4fv(key,values){if(key==='power[0]')power=Array.from(values);},
     ARRAY_BUFFER:'array',ELEMENT_ARRAY_BUFFER:'elements',UNSIGNED_INT:4,UNSIGNED_SHORT:2,
     getExtension:name=>wide&&name==='OES_element_index_uint',
@@ -136,6 +144,26 @@ function frameDigest(wide){
     renderer.draw({x:0,z:.21,floor:1,yaw:Math.PI,pitch:-.62,eyeHeight:.17,study:id,turn:.3},game);
     assert.deepEqual(counts,[2,triangles],id+' must reuse only the desk and original model');
   }
+  assert.equal(depthUploads,0,'solo rendering does not construct a remote depth map');
+  const camera={floor:2,x:20.7,z:5.3,yaw:-2.65,pitch:-.14,lamp:false};
+  const peer={floor:2,x:18.44,z:4.2,yaw:2.61,pitch:.16,lamp:true};
+  const team=require('../rules.js').create('coop',1000);
+  const frame=()=>renderer.draw(camera,team,[peer],'normal',1500);
+  frame();
+  assert.equal(depthUploads,1);
+  assert.deepEqual(position,[peer.x,require('../world.js').floorHeight+1.368,peer.z,require('../world.js').floorHeight]);
+  assert.equal(aim[1],Math.sin(peer.pitch));
+  const loaded=bytes;
+  peer.pitch=-.92;frame();
+  assert.equal(wrist[1],Math.sin(peer.pitch));assert.equal(aim[1],wrist[1]);
+  assert.equal(bytes,loaded,'pitch is a joint rotation, not a rebuilt mesh');
+  assert.equal(depthUploads,1);
+  peer.x+=.1;frame();
+  assert.equal(depthUploads,2);
+  peer.fitting=true;frame();assert.equal(position[3],-1);
+  peer.fitting=false;frame();assert.ok(position[3]>0);
+  renderer.draw(camera,team,[],'normal',1700);
+  assert.equal(position[3],-1,'no leftover lamp on disconnect or close-up');
   assert.equal(wideCalls>0,wide);
   return hash.digest('hex');
 }

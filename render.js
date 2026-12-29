@@ -138,6 +138,53 @@ function throughCorridor(camera,b,portal){
   for(const gap of gaps)if(x1<=gap[1] && x2>=gap[0])return true;
   return false;
 }
+// The partner can turn without a second scene pass. A circle of 256 horizontal
+// rays covers the whole floor around the player, even when aiming straight down.
+// The first and last texels meet behind them. R stores distance in 6 cm steps.
+function makeTorchDepth(){
+  const pixels=new Uint8Array(256*4),ix=new Float32Array(256),iz=new Float32Array(256);
+  for(let i=0;i<256;i++){
+    const t=4*i/255-2,x=t<-1?-2-t:t>1?2-t:t,z=1-Math.abs(t);
+    const d=Math.hypot(x,z);
+    ix[i]=d/(x||1e-8);iz[i]=d/z;
+  }
+  const blockers={};
+  let floor=0,x=0,z=0,entry=-1,stalls=-1;
+  function clip(x1,z1,x2,z2){
+    x1-=x;x2-=x;z1-=z;z2-=z;
+    if(x1>15 || x2< -15 || z1>15 || z2< -15)return;
+    for(let i=0;i<256;i++){
+      const a=x1*ix[i],b=x2*ix[i],c=z1*iz[i],d=z2*iz[i];
+      const near=Math.max(Math.min(a,b),Math.min(c,d));
+      if(near>=0 && near<=Math.min(Math.max(a,b),Math.max(c,d)) && near<pixels[4*i]*.06)
+        pixels[4*i]=Math.round(near/.06);
+    }
+  }
+  function update(p,wash,clock){
+    const door=WORLD.washEntry,first=p.floor===1;
+    const slide=first?door.openness(wash,clock):0;
+    const leaves=first?Number(wash?.stalls?.[0]===false)+2*Number(wash?.stalls?.[1]===false):0;
+    if(floor===p.floor && entry===slide && stalls===leaves && Math.abs(x-p.x)<.015 && Math.abs(z-p.z)<.015)return false;
+    floor=p.floor;x=p.x;z=p.z;entry=slide;stalls=leaves;
+    pixels.fill(255);
+    const plan=WORLD.floors[floor];
+    for(const wall of plan.walls)clip(wall.x1-.075,wall.z1-.075,wall.x2+.075,wall.z2+.075);
+    for(const prop of blockers[floor]??=plan.props.filter(WORLD.blocksLamp)){
+      const q=WORLD.propBounds(prop,wash);
+      clip(q.x-q.hw,q.z-q.hd,q.x+q.hw,q.z+q.hd);
+    }
+    if(first)for(const [i,panel] of door.panels.entries()){
+      const cx=door.panelX(i,entry);
+      clip(cx-door.width/2,panel.z-.03,cx+door.width/2,panel.z+.03);
+    }
+    return true;
+  }
+  return {pixels,update};
+}
+function teamTorch(camera,peers){
+  if(camera.locked || camera.study || !peers?.length)return;
+  return peers.find(p=>p?.lamp && !p.trapped && !p.away && !p.fitting && p.floor===camera.floor);
+}
 function createSchoolRenderer(canvas) {
   const gl = canvas.getContext('webgl', {alpha:false, antialias:true, powerPreference:'low-power'});
   if (!gl) throw new Error('WebGL을 시작할 수 없습니다. 브라우저의 그래픽 가속 설정을 확인해 주세요.');
@@ -198,6 +245,7 @@ function createSchoolRenderer(canvas) {
     uniform vec2 scale;
     uniform vec4 spin;
     uniform vec2 pendulumTurn;
+    uniform vec2 wristTilt;
     uniform mediump vec4 basinShape, washMotion;
     uniform vec4 pianistPose;
     uniform vec3 pianistLook, eyeCentres[2];
@@ -228,7 +276,14 @@ function createSchoolRenderer(canvas) {
         material.x=23.;
       }
       // This mesh uses the otherwise unused emission slot for its Blender joint tags.
-      if(surface.y < -4.5){
+      if(surface.y < -10.5){
+        // Glove, barrel and glass pivot together on the rescuer's right wrist.
+        mat2 tilt=mat2(wristTilt.x,-wristTilt.y,wristTilt.y,wristTilt.x);
+        vec2 joint=vec2(1.327,.249);
+        localPos.yz=joint+tilt*(pos.yz-joint);
+        localNormal.yz=tilt*norm.yz;
+        material.y=surface.y< -11.5?3.:0.;
+      }else if(surface.y < -4.5){
         float joint=-surface.y-4.;
         material.y=0.;
         if(joint>5.5){
@@ -308,6 +363,9 @@ function createSchoolRenderer(canvas) {
     uniform mediump vec3 study; // cosine, sine, object type (0 during play)
     uniform mediump vec2 traceTime;
     uniform mediump vec4 lockerLight; // inside, captive beam, knock, outside beam
+    uniform vec4 partnerPos; // optical axis at grip height, storey base (-1 when off)
+    uniform vec3 partnerAim;
+    uniform vec2 castCentre;
     uniform lowp float spareTorch;
     uniform float lamp;
     uniform vec4 power[${powerSlots}];
@@ -324,6 +382,46 @@ function createSchoolRenderer(canvas) {
       vec3 ray=world-eye;
       float d2=max(.01,dot(ray,ray));
       return lamp*smoothstep(.90,.992,dot(ray*inversesqrt(d2),direction))/(1.+d2*.06);
+    }
+    // Project the moving torso onto the lab behind it. This small profile
+    // follows the real cast and stands still only while somebody watches it.
+    float castVisibility(vec3 source){
+      if(castCentre.x<0. || world.y<3.38 || world.x<17.4 || world.x>28.5 || world.z>7.25)return 1.;
+      vec3 v=world-source;
+      float d2=max(.001,dot(v.xz,v.xz));
+      float k=dot(castCentre-source.xz,v.xz)/d2;
+      if(k<=0. || k>=1.)return 1.;
+      vec3 p=source+k*v;
+      float width=distance(p.xz,castCentre);
+      if(width>.44)return 1.;
+      float h=p.y-${WORLD.floorHeight.toFixed(3)};
+      float behind=(1.-k)*sqrt(d2);
+      float soft=.02+min(.15,.031*behind);
+      float head=length(vec2(width,(h-1.57)*.74))-.123;
+      float chest=length(vec2(width,(h-1.073)*.48))-.194;
+      float shoulders=length(vec2(width,(h-1.304)*1.87))-.243;
+      float spindle=max(width-.03,h-1.5);
+      float contour=min(min(head,chest),min(shoulders,spindle));
+      return 1.-.89*smoothstep(.19,.36,behind)*(1.-smoothstep(-soft,soft,contour));
+    }
+    vec3 partnerLight(vec3 n){
+      if(partnerPos.w<0. || world.y<partnerPos.w-.01 || world.y>partnerPos.w+3.32)return vec3(0.);
+      vec3 v=world-partnerPos.xyz;
+      float d2=dot(v,v);
+      if(d2<.135 || d2>210.)return vec3(0.);
+      vec3 ray=v*inversesqrt(d2);
+      float aim=dot(ray,partnerAim);
+      if(aim<.838)return vec3(0.);
+      // Unfold a diamond instead of evaluating atan on every fragment. This
+      // spare strip borders neither a mirror print nor the pharmacy card.
+      float a=v.x/max(.001,abs(v.x)+abs(v.z));
+      if(v.z<0.)a=a<0.?-2.-a:2.-a;
+      float reach=texture2D(mirrorInk,vec2((384.+63.75*a)/1024.,160.5/512.)).r*15.3;
+      float pass=1.-smoothstep(.047,.138,length(v.xz)-reach);
+      pass*=castVisibility(partnerPos.xyz);
+      float cone=.18*smoothstep(.838,.937,aim)+.38*smoothstep(.932,.986,aim)+.44*smoothstep(.974,.996,aim);
+      float side=.32+.68*max(0.,dot(n,-ray));
+      return vec3(.78,.93,1.)*cone*pass*side*2.52/(1.+.065*d2);
     }
     ${FIGURE_SURFACE_GLSL}
     vec3 toneAndFog(vec3 color){
@@ -444,6 +542,7 @@ function createSchoolRenderer(canvas) {
           }
         }
         vec3 paint=shadeFigure(m,dye,figurePoint.xyz,normalize(normal),view,fixture,world,lamp*cone,d2,figurePoint.w);
+        paint+=partnerLight(normalize(normal))*(dye*(.31+.69*figurePoint.w)+.018);
         if(spareTorch>.5){
           // The clamp and the cast travel together. Light in model space is
           // independent of the camera and never switches the classroom on.
@@ -805,6 +904,8 @@ function createSchoolRenderer(canvas) {
       vec3 toSurface=ray*inversesqrt(dist2);
       float angle=dot(toSurface,direction);
       float cone=smoothstep(.88,.972,angle)*(.32+.68*smoothstep(.955,.994,angle));
+      if(lamp*cone>0. && castCentre.x>0.)
+        cone*=castVisibility(eye+vec3(-direction.z*.172,-.218,direction.x*.172));
       // The switches control every powered source. Only exterior skylight
       // and a hand-held beam remain when the school is without power.
       bool hall=world.z>7.2 && world.z<10.96;
@@ -845,6 +946,7 @@ function createSchoolRenderer(canvas) {
         }
       }
       illumination+=vec3(1.,.925,.776)*lamp*cone*(.39+.61*max(0.,dot(n,-toSurface)))*2.18/(1.+dist2*.075);
+      illumination+=partnerLight(n);
       float emission=(m>9.5 && m<10.5 && style.y>2.5)?1.75:abs(style.y)*fixture.w;
       vec3 color=base*(illumination+vec3(emission));
       if(storey>.5 && abs(world.x-46.7)<.31 && world.z<1.20 && h<1.84){
@@ -973,6 +1075,7 @@ function createSchoolRenderer(canvas) {
   gl.useProgram(program);
   const uniforms={};
   uniforms.pendulumTurn=gl.getUniformLocation(program,'pendulumTurn');
+  for(const name of ['wristTilt','partnerPos','partnerAim','castCentre'])uniforms[name]=gl.getUniformLocation(program,name);
   uniforms.study=gl.getUniformLocation(program,'study');
   uniforms.traceTime=gl.getUniformLocation(program,'traceTime');
   uniforms.lockerLight=gl.getUniformLocation(program,'lockerLight');
@@ -1518,7 +1621,9 @@ function createSchoolRenderer(canvas) {
         // bearing, winding key and brass case trim must stay on the table.
         const arm=name==='pendulum' && (hex==='#b7bcaf' ||
           mat===STEEL && p[0]>-.044 && p[0]<.01 && p[1]-offset[1]>.215 && p[1]-offset[1]<.262 && p[2]>.05);
-        corner(p,normal,tint,mat,arm?-10:pilot?.78:0,null,.17+.83*ao);
+        const grip=name==='rescuer' && p[0]>.09 && p[1]>1.282 && p[1]<1.43 && p[2]>.125 &&
+          (hex==='#39756b'||hex==='#1e2325'||hex==='#b5c2c0'||hex==='#272929');
+        corner(p,normal,tint,mat,grip?-11:arm?-10:pilot?.78:0,null,.17+.83*ao);
       }
       // Split the atlas seam per triangle and share the longitude at each pole.
       // The engraved brass ring and stand keep their ordinary Blender materials.
@@ -3242,7 +3347,7 @@ function createSchoolRenderer(canvas) {
       return m.finish();
     }
     if(kind==='lens'){
-      m.round(.158,1.368,.376,.033,.033,.003,'#ffedbd',PLAIN,3);
+      m.round(.158,1.368,.376,.033,.033,.003,'#c7eaff',PLAIN,-12);
     }else{
       m.asset('rescuer',[1,1,1],[0,0,0],{'#c7b78d':'#d2a78b','#916744':'#ae795b'});
     }
@@ -3289,14 +3394,14 @@ function createSchoolRenderer(canvas) {
     let beam=0;
     if(camera.locked && game.players){
       for(const id of ['p1','p2']){
-        const a=game.players[id];if(!a || a.trapped || !a.lamp || a.floor!==cell.floor)continue;
+        const a=game.players[id];if(!a || a.away || a.trapped || !a.lamp || a.floor!==cell.floor)continue;
         const dx=cell.x-a.x,dz=cell.z-a.z,d=Math.hypot(dx,dz);
         if(d>6.3 || dz>=0 || WORLD.roomAt(a.floor,a.x,a.z)?.id!=='empty2')continue;
         const dot=(Math.sin(a.yaw)*dx+Math.cos(a.yaw)*dz)*Math.cos(a.pitch)/Math.max(.1,d);
         beam=Math.max(0,Math.min(1,(dot-.65)*3.5))/(1+d*d*.085);
       }
     }
-    gl.uniform4f(uniforms.lockerLight,camera.locked?1:0,captive?.lamp?1:0,hit,beam);
+    gl.uniform4f(uniforms.lockerLight,camera.locked?1:0,captive?.lamp&&!captive.away?1:0,hit,beam);
     if(camera.floor!==cell.floor || Math.abs(camera.x-cell.x)>16 || !inView(cellBounds,rise))return;
     let yaw=hit ? -.078*hit*Math.sin(dt*.046) : 0;
     if(event?.freedAt!=null){
@@ -3494,6 +3599,24 @@ function createSchoolRenderer(canvas) {
   }
   const inkTexture=upload(inkSheet,2,false);
   gl.uniform1i(uniforms.mirrorInk,2);
+  let torchDepth,beamOn=false;
+  function projectTorch(peer,wash,clock){
+    if(!peer){
+      if(beamOn)gl.uniform4f(uniforms.partnerPos,0,0,0,-1);
+      beamOn=false;
+      return;
+    }
+    beamOn=true;
+    torchDepth??=makeTorchDepth();
+    if(torchDepth.update(peer,wash,clock)){
+      gl.activeTexture(gl.TEXTURE0+2);gl.bindTexture(gl.TEXTURE_2D,inkTexture);
+      gl.texSubImage2D(gl.TEXTURE_2D,0,256,160,256,1,gl.RGBA,gl.UNSIGNED_BYTE,torchDepth.pixels);
+    }
+    const {floor,x,z,yaw,pitch=0}=peer,base=(floor-1)*rise,cp=Math.cos(pitch);
+    gl.uniform4f(uniforms.partnerPos,x,base+WORLD.relativeHeight(floor,x,z)+1.368,z,base);
+    gl.uniform3f(uniforms.partnerAim,Math.sin(yaw)*cp,Math.sin(pitch),Math.cos(yaw)*cp);
+  }
+  gl.uniform4f(uniforms.partnerPos,0,0,0,-1);
   let lastInscription='',printed=false;
   function prepareMirror(game,camera,clock){
     const taps=game?.washroom?.taps;
@@ -3658,6 +3781,9 @@ function createSchoolRenderer(canvas) {
     gl.uniform3f(uniforms.eye,x,y,z);gl.uniform4f(uniforms.basis,sy,cy,cp,sp);
     gl.uniform3f(uniforms.direction,sy*cp,sp,cy*cp);
     gl.uniform1f(uniforms.lamp,camera.lamp?(camera.locked?.26:1):0);
+    projectTorch(teamTorch(camera,peers),game?.washroom,gameNow??game?.tickAt);
+    const cast=floor===2&&!game?.science?.sealed?game?.science:null;
+    gl.uniform2f(uniforms.castCentre,cast?.x??-1,cast?.z??0);
     if(camera.study){
       const kind=({stallKey:1,chestPin:2,stubDriver:3,sealPair:5,loanCard:5,rollShoes:6,heart:7,fitting:7})[camera.study]||4;
       gl.uniform3f(uniforms.study,Math.cos(camera.turn),Math.sin(camera.turn),kind);
@@ -3765,12 +3891,14 @@ function createSchoolRenderer(canvas) {
           if(floor===WORLD.spots.book.floor)bind(p.mesh,p.x,floorBase+p.y,p.z,p.yaw);
         }else if(drop.floor===floor)bind(p.mesh,drop.x,floorBase+.03+WORLD.relativeHeight(floor,drop.x,drop.z),drop.z,p.yaw);
     }
-    for(const peer of peers||[])if(peer&&!peer.trapped&&(peer.floor===floor||nearStairs)){
+    for(const peer of peers||[])if(peer&&!peer.away&&!peer.trapped&&(peer.floor===floor||nearStairs)){
       const ground=(peer.floor-1)*rise+WORLD.relativeHeight(peer.floor,peer.x,peer.z);
+      const tilt=peer.fitting?-.72:(peer.pitch||0);
+      gl.uniform2f(uniforms.wristTilt,Math.cos(tilt),Math.sin(tilt));
       // Solo games never have to upload a second investigator.
       actors.peer??=actor('peer');
       bind(actors.peer,peer.x,ground,peer.z,peer.yaw||0);
-      if(peer.lamp){
+      if(peer.lamp&&!peer.fitting){
         actors.lens??=actor('lens');
         bind(actors.lens,peer.x,ground,peer.z,peer.yaw||0);
       }
