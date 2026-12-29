@@ -62,12 +62,15 @@ for(const floor of [1,2]){
     ['stubDriver',.288,.075,.44,.836],['chestPin',.232,.079,-.50,.916],
     ['sealLeft',.152,.357,-.30,.834],['sealRight',.152,.357,.24,.834]
   ];
+  // The removable notebook should clear the bag and rest on the new slats.
+  const book=plan.props.find(p=>p.type==='notebook');
+  if(book)footprints.push(['book',book.w,book.d,book.yaw,book.y]);
   for(const [id,width,depth,yaw,base] of footprints){
     const s=W.spots[id];
     if(s.floor!==floor)continue;
     const x=s.targetX,z=s.targetZ;
     const nearby=opaque.filter(t=>t.max[0]>x-.45 && t.min[0]<x+.45 && t.max[2]>z-.45 && t.min[2]<z+.45);
-    assert.equal(cast(opaque,[s.x,1.59,s.z],[x,s.targetY,z]).length,0,id+' is hidden from its approach');
+    assert.equal(cast(opaque,[s.x,1.59,s.z],[x,s.targetY??base,z]).length,0,id+' is hidden from its approach');
     for(const u of [-.49,0,.49])for(const v of [-.49,0,.49]){
       const a=x+u*width*Math.cos(yaw)+v*depth*Math.sin(yaw);
       const b=z+v*depth*Math.cos(yaw)-u*width*Math.sin(yaw);

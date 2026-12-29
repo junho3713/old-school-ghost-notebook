@@ -218,10 +218,11 @@ function makeFoyerPrints(c){
     c.font='bold '+h+'px "Malgun Gothic",sans-serif';c.fillText(s,x,y,width);
   }
   function tile(id,x,y,w,h,base,draw){
-    uv.set(id,[(x+2)/1024,(y+2)/1024,(x+w-2)/1024,(y+h-2)/1024]);
+    uv.set(id,[(x+2)/2048,(y+2)/1024,(x+w-2)/2048,(y+h-2)/1024]);
     c.save();c.translate(x,y);c.beginPath();c.rect(0,0,w,h);c.clip();
-    rect(0,0,w,h,base);draw();
-    for(let i=0;i<w*h*.045;i++)rect(rnd()*w,rnd()*h,1+rnd()*2,2,rnd()<.5?'#0c110e32':'#fff7cd23');
+    if(base)rect(0,0,w,h,base);
+    draw();
+    if(base)for(let i=0;i<w*h*.045;i++)rect(rnd()*w,rnd()*h,1+rnd()*2,2,rnd()<.5?'#0c110e32':'#fff7cd23');
     c.restore();
   }
   const ink='#302d25',red='#9e2e22',paper='#dfcfaa';
@@ -301,6 +302,78 @@ function makeFoyerPrints(c){
   for(let i=0;i<12;i++)tile('key'+i,672+i%4*88,734+68*Math.floor(i/4),88,68,'#cbccb3',
     ()=>word('123456789*0#'[i],44,35,50,ink,70));
   tile('lost',672,938,352,86,paper,()=>word('분 실 실 내 화',176,43,36,ink,325));
+  // Vary the grain along each individual board. The satchel is fixed to the
+  // second seat position, so its underside can shade the slats permanently.
+  for(let row=0;row<5;row++){
+    tile('ash'+row,1024,64*row,1024,64,row%2?'#9e6237':'#b67c46',()=>{
+      const knot=152+rnd()*700;
+      for(let k=0;k<90;k++){
+        const y=rnd()*68,amp=(y-32)*.44;
+        c.beginPath();c.moveTo(0,y);
+        for(let x=0;x<=1024;x+=8){
+          const curl=amp*Math.exp(-(((x-knot)/62)**2));
+          c.lineTo(x,y+curl+2*Math.sin(x*.012+row)+rnd()*.6);
+        }
+        c.strokeStyle=k%3?'#4d230f1e':'#ffdcac32';
+        c.lineWidth=.4+rnd()*1.4;c.stroke();
+      }
+      for(let j=0;j<4;j++){
+        c.beginPath();c.ellipse(knot,32,7+j*9,1+j*1.8,.012,0,Math.PI*2);
+        c.strokeStyle='#4c27155c';c.stroke();
+      }
+      for(let i=0;i<100;i++){
+        const x=1024*rnd(),y=i%2?rnd()**3*29:64-rnd()**3*31;
+        line(x,y,x+28*rnd(),y+3*rnd()-1.5,i%3?'#f4d59863':'#4f2c1e75',rnd()*1.6+.4);
+      }
+      if(row>=1&&row<=3){
+        for(let i=0;i<9;i++){
+          const spread=3*i;
+          rect(78-spread,32+(2-row)*77-54-spread,270+2*spread,108+2*spread,'#1c140c1d');
+        }
+      }
+    });
+  }
+  tile('regulator',1024,320,512,512,'#e3d6b4',()=>{
+    c.save();c.translate(256,256);
+    for(let i=0;i<60;i++){
+      const major=i%5===0;
+      rect(major?-3:-1.2,-238,major?6:2.4,major?23:11,ink);
+      c.rotate(Math.PI/30);
+    }
+    for(let i=1;i<=12;i++){
+      const a=i*Math.PI/6;
+      c.font='bold 62px Georgia,serif';c.textAlign='center';c.textBaseline='middle';
+      c.fillStyle=ink;c.fillText(String(i),174*Math.sin(a),-174*Math.cos(a)+3);
+    }
+    for(const r of [211,242,247]){
+      c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.strokeStyle='#6d4c31';c.lineWidth=2;c.stroke();
+    }
+    word('서 령',0,-91,23,'#624327',88);
+    for(const side of [-1,1]){
+      c.beginPath();c.arc(side*72,66,9,0,Math.PI*2);c.fillStyle='#573c24';c.fill();
+      rect(side*72-4,62,8,8,'#b99358');
+    }
+    for(let i=0;i<28;i++){
+      c.beginPath();c.arc(0,0,255-i,0,Math.PI*2);
+      c.strokeStyle='#29170716';c.lineWidth=2;c.stroke();
+    }
+    c.restore();
+  });
+  // Small cutouts for the outer leaves only. Leave gaps between sprays so
+  // the night sky stays visible through the edges of each crown.
+  for(let k=0;k<4;k++)tile('leaves'+k,1536+k%2*256,320+Math.floor(k/2)*256,256,256,null,()=>{
+    for(let i=0;i<16;i++){
+      const a=i*2.4,d=(.38+.62*rnd())*(i%3?84:54);
+      const x=128+Math.sin(a)*d,y=128+Math.cos(a)*d;
+      line(128,132,x,y,'#263531',5);
+      for(let j=0;j<28;j++){
+        const theta=j*2.4,spread=28*rnd(),r=4+rnd()*9;
+        const u=x+Math.cos(theta)*spread,v=y+Math.sin(theta)*spread;
+        c.beginPath();c.ellipse(u,v,r,r*.61,theta,0,Math.PI*2);
+        c.fillStyle=j%3?'#4e6966':'#334942';c.fill();
+      }
+    }
+  });
   return uv;
 }
 

@@ -21,8 +21,10 @@ from make_curved_props import KIT, forms, finish
 from make_foyer import FOYER, foyer
 from make_rooms import ROOMS, rooms
 from make_wing import WING, wing
+from make_entrance import ENTRANCE, entrance
 ASSETS = ("grand", "mannequin", "heart", "shroud", "notebook", "washbasin", "toilet", "stallDoor", "tapHandle", "basinPlug", "pianist")
 ASSETS += ("pendulum", "firstAid", "paConsole", "microscope", "plasterStudy") + KIT + FOYER + ROOMS + WING
+ASSETS += ENTRANCE
 MATERIALS = {
     "Ebonised pearwood": ("302d2c", 2), "Polished lid": ("423c37", 2),
     "Walnut edge": ("705443", 2), "Burr walnut": ("866148", 2),
@@ -644,6 +646,7 @@ if "--export-only" not in sys.argv:
     foyer(globals())
     rooms(globals())
     wing(globals())
+    entrance(globals())
     finish(name for name in ASSETS if name not in ("pianist", "mannequin"))
     for area in bpy.context.screen.areas:
         if area.type=='VIEW_3D':

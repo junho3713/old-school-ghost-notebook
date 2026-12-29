@@ -10,7 +10,8 @@ test('Blender prop exports keep smooth shading, occlusion and deliberate hard ed
   const pack=vm.runInNewContext(props+';SCHOOL_PROPS');
   const curved=new Set(['pupilDesk','dutyPC','dutyChair','phoneLamp','beamScale','janitor','linkLock','medChest',
     'chair','stockBottle','apothecary','flask','microscope','firstAid','pianoSeat',
-    'testRack','bedRail','enamelTray','drawerPull','lockerPull','rolledDoor','paConsole','journal','gauze']);
+    'testRack','bedRail','enamelTray','drawerPull','lockerPull','rolledDoor','paConsole','journal','gauze',
+    'entryBench','hallClock','lockerCoat']);
   for(const [name,blocks] of Object.entries(pack.models)){
     if(name in pack.figureAttributes)continue;
     const [points,faces]=blocks.map(s=>Buffer.from(s,'base64'));

@@ -598,6 +598,12 @@ function createSchoolRenderer(canvas) {
       if(world.z>10.90 && world.x<10.4 && world.y<3.28){
         vec3 gate=vec3(7.85,1.87,16.79)-world;
         vec3 phone=vec3(9.74,1.89,12.09)-world;
+        // Sky spill from the wide pane above the shoe rack. Keep the
+        // locker edges readable without introducing another powered lamp.
+        vec3 pane=vec3(2.10,2.16,17.25)-world;
+        float range2=dot(pane,pane);
+        float wrap=.55+.45*dot(n,pane*inversesqrt(max(range2,.01)));
+        illumination+=vec3(.145,.245,.36)*wrap/(1.+range2*.066);
         illumination+=vec3(.097,.184,.222)*(.67+.33*n.z)/(1.+dot(gate,gate)*.64);
         illumination+=fixture.w*vec3(.98,.68,.31)*(.68+.30*n.y-.23*n.x)/(1.+dot(phone,phone)*4.);
       }
@@ -634,7 +640,7 @@ function createSchoolRenderer(canvas) {
       }
       // Differentiate polished timber, painted metal and glass under a moving torch.
       bool metal=abs(m-3.)<.25||abs(m+3.)<.25;
-      bool wood=abs(m-2.)<.25||abs(m+2.)<.25;
+      bool wood=abs(m-2.)<.25||abs(m+2.)<.25||abs(m+5.)<.25;
       bool glass=abs(m-6.)<.25;
       if((metal||wood||glass)&&dist2<72.){
         vec3 reflected=reflect(toSurface,n);
@@ -868,13 +874,13 @@ function createSchoolRenderer(canvas) {
     // window shadow. The three passes composite once at scene construction.
     function project(plan,room){
       const lights=plan.lights.filter(l=>l.room===room.id);
-      if(!lights.length || room.z1!==0)return;
-      k.save();k.beginPath();k.rect(room.x1,0,room.x2-room.x1,room.z2);k.clip();
+      if(!lights.length || (room.z1!==0 && room.id!=='entrance'))return;
+      k.save();k.beginPath();k.rect(room.x1,room.z1,room.x2-room.x1,room.z2-room.z1);k.clip();
       for(const p of plan.props){
         if(!p.solid||p.room!==room.id||p.y||p.type==='stallDoor'||p.type==='mannequin')continue;
-        const chair=p.type==='chair',low=chair||p.type==='medStool';
+        const chair=p.type==='chair',bench=p.type==='bench',low=chair||bench||p.type==='medStool';
         const table=p.type==='desk'||p.type==='labtable'||p.type==='broadcast'||p.type==='dutyDesk'||p.type==='stack';
-        const height=low?.462:table?.82:p.type==='bed'?.68:p.type==='fallen'?.33:1.32;
+        const height=bench?.53:low?.462:table?.82:p.type==='bed'?.68:p.type==='fallen'?.33:1.32;
         const bulb=lights.reduce((a,b)=>Math.abs(b.x-p.x)<Math.abs(a.x-p.x)?b:a);
         const w=p.w*.5,d=p.d*.5,cs=Math.cos(p.yaw),sn=Math.sin(p.yaw);
         function quad(points){
@@ -898,7 +904,7 @@ function createSchoolRenderer(canvas) {
             if(table||low){
               k.strokeStyle=k.fillStyle;k.lineWidth=.035;
               for(const s of [-1,1])for(const r of [-1,1]){
-                const u=s*w*(chair?.75:.84),v=r*d*(chair?.79:.838);
+                const u=s*w*(bench?.76:chair?.75:.84),v=r*d*(bench?.81:chair?.79:.838);
                 k.beginPath();k.moveTo(...point(u,v,0));k.lineTo(...point(u,v,height));k.stroke();
               }
             }else{
@@ -931,11 +937,11 @@ function createSchoolRenderer(canvas) {
         if(!p.solid || p.y || ['mannequin','stallDoor','toilet','washbasin','washDrain'].includes(p.type))continue;
         const {w,d}=p;
         k.save();k.translate(p.x,p.z);k.rotate(-p.yaw);
-        const raised=['desk','dutyDesk','medStool','stack','fallen','skeleton','labtable','chair','bed','broadcast','pianoBench','piano','easel'].includes(p.type);
-        shade(0,0,w*.86,d*.84,raised?.41:.25,raised?.049:.169);
+        const raised=['desk','dutyDesk','medStool','stack','fallen','skeleton','labtable','chair','bed','broadcast','pianoBench','piano','easel','bench'].includes(p.type);
+        shade(0,0,w*.86,d*.84,raised?.41:.25,p.type==='bench'?.075:raised?.049:.169);
         if(raised && p.type!=='easel' && p.type!=='piano'){
-          const [a,b]=p.type==='bed'?[.468,.488]:p.type==='chair'?[.378,.4]:p.pupil?[.42,.42]:[.42,.39];
-          for(const i of [-1,1])for(const j of [-1,1])shade(i*w*a,j*d*b,.064,.062,.104,.208);
+          const [a,b]=p.type==='bed'?[.468,.488]:p.type==='chair'?[.378,.4]:p.type==='bench'?[.38,.405]:p.pupil?[.42,.42]:[.42,.39];
+          for(const i of [-1,1])for(const j of [-1,1])shade(i*w*a,j*d*b,.064,.062,p.type==='bench'?.075:.104,.208);
         }
         k.restore();
       }
@@ -1110,13 +1116,13 @@ function createSchoolRenderer(canvas) {
     return {buffer,elements,count:indices.length};
   }
   const printUV=makeSchoolPrints(lc,assetBuffersFor('plasterStudy'));
-  const foyerSheet=artboard(1024,1024),foyerMarks=makeFoyerPrints(foyerSheet.getContext('2d'));
+  const foyerSheet=artboard(2048,1024),foyerMarks=makeFoyerPrints(foyerSheet.getContext('2d'));
   upload(foyerSheet,7,true);
   gl.uniform1i(gl.getUniformLocation(program,'foyerInk'),7);
   // Static scenery can exceed the 16-bit index range. Old WebGL 1 devices
   // still get the same triangles in a flat vertex stream.
   const wideIndices=!!gl.getExtension('OES_element_index_uint');
-  function meshBuilder(sectioned=false){
+  function meshBuilder(sectioned=false,cellScale=1){
     const cells=new Map(),data=[],vertices=[];
     let originX=0,originZ=0,co=1,si=0;
     function set(x=0,z=0,yaw=0){originX=x;originZ=z;co=Math.cos(yaw);si=Math.sin(yaw);}
@@ -1134,8 +1140,8 @@ function createSchoolRenderer(canvas) {
     function submit(a,b,c,d){
       let out=data;
       if(sectioned){
-        const id=Math.floor((vertices[13*a]+vertices[13*c])/12)*8+
-                 Math.floor((vertices[13*a+2]+vertices[13*c+2])/7.2);
+        const id=Math.floor((vertices[13*a]+vertices[13*c])/(12*cellScale))*32+
+                 Math.floor((vertices[13*a+2]+vertices[13*c+2])/(7.2*cellScale));
         out=cells.get(id);
         if(!out){out=[];cells.set(id,out);}
       }
@@ -1244,7 +1250,7 @@ function createSchoolRenderer(canvas) {
     // Points start at the upper left and follow the ink around the surface.
     function print(name,points,normal,tone='#ffffff',emit=0,material=-1){
       const [l,t,r,b]=foyerMarks.get(name)||printUV(name);
-      if(foyerMarks.has(name))material=-4;
+      if(foyerMarks.has(name))material=material===-2?-5:-4;
       face(points,normal,tone,material,emit,[[l,t],[r,t],[r,b],[l,b]]);
     }
     function front(name,x,y,z,w,h,tone,emit,material){
@@ -1357,16 +1363,20 @@ function createSchoolRenderer(canvas) {
       }
     }
   }
+  function clockDial(m,name,y,z,radius){
+    const point=a=>[radius*Math.sin(a),y+radius*Math.cos(a),z];
+    const [l,t,r,b]=foyerMarks.get(name)||printUV(name);
+    const uv=a=>[(l+r+(r-l)*Math.sin(a))/2,(t+b-(b-t)*Math.cos(a))/2];
+    const material=foyerMarks.has(name)?-4:-1;
+    for(let i=0;i<48;i++){
+      const a=i*Math.PI/24,q=(i+1)*Math.PI/24;
+      m.face([[0,y,z],point(a),point(q)],[0,0,1],'#ece7d9',material,0,[[(l+r)/2,(t+b)/2],uv(a),uv(q)]);
+    }
+  }
   function facultyClock(m,z){
     const y=2.64;
     turned(m,0,y,z,[[0,.206],[.072,.226],[.087,.216],[.087,.188]],'#484037',WOOD,true,24);
-    const [l,t,r,b]=printUV('clock');
-    for(let i=0;i<32;i++){
-      const point=a=>[.19*Math.sin(a),y+.19*Math.cos(a),z+.081];
-      const uv=a=>[(l+r+(r-l)*Math.sin(a))/2,(t+b-(b-t)*Math.cos(a))/2];
-      const a=i*Math.PI/16,q=a+Math.PI/16;
-      m.face([[0,y,z+.081],point(a),point(q)],[0,0,1],'#ece7d9',-1,0,[[(l+r)/2,(t+b)/2],uv(a),uv(q)]);
-    }
+    clockDial(m,'clock',y,z+.081,.19);
     for(const [v,l] of [[44/60,.155],[(4+44/60)/12,.097]]){
       m.beam([0,y,z+.096],[l*Math.sin(v*2*Math.PI),y+l*Math.cos(v*2*Math.PI),z+.096],.008,dark);
     }
@@ -1519,10 +1529,42 @@ function createSchoolRenderer(canvas) {
         }
       }
     };
+    function coatBay(x,step,front){
+      // A missing door reveals the depth of a single bay. The half-shelves
+      // and hanger stay behind the front lip, clear of the walking route.
+      const inside=step-.04;
+      B(x,.922,-d/2+.02,inside,1.77,.036,'#253834',STEEL);
+      for(const s of [-1,1]){
+        B(x+s*(step/2-.01),.92,0,.02,1.808,d,'#3f5c52',STEEL);
+        B(x+s*(step/2-.016),.921,front-.015,.03,1.73,.032,'#73847b',STEEL);
+        B(x+s*(step/2-.026),1.591,.254,.016,.069,.059,'#9b8c74',STEEL);
+      }
+      const pin=x-step/2+.022;
+      for(const y of [.304,1.52])tube([pin,y,front+.009],[pin,y+.041,front+.009],.009,iron);
+      for(const y of [.098,.409,1.768]){
+        B(x,y,0,inside,.022,d,'#64796d',STEEL);
+        B(x,y-.006,front-.018,inside,.042,.033,'#849184',STEEL);
+      }
+      tube([x-inside/2,1.591,.254],[x+inside/2,1.591,.254],.014,'#c1b49f');
+      m.asset('lockerCoat',[1,1,1],[x,1.617,.254]);
+      m.asset('indoorShoes',[1.24,1.2,1.23],[x-.028,.109,.235],{'#34485d':'#883a35'});
+      for(let i=0;i<3;i++){
+        const dx=x+.043-.012*i;
+        m.asset('journal',[1,1,1],[dx,.42+i*.042,.296-.01*i],
+          {'#6d433b':['#704331','#49544f','#8d6f45'][i]});
+      }
+      m.top('exercise',x+.019,.547,.276,.277,.22);
+    }
     const cabinet=(height,c,lockers=false)=>{
       const count=Math.max(1,Math.round(w/(lockers?.50:.69))),step=w/count;
       const f=d/2+.029,panelH=lockers?height-.112:.902;
-      if(lockers)B(0,height*.5,0,w,height,d,c,STEEL);
+      const openBay=p.type==='locker' && p.room==='entrance'?3:-1;
+      if(openBay>=0){
+        const left=openBay*step,right=w-left-step;
+        B(-half+left/2,height/2,0,left,height,d,c,STEEL);
+        B(half-right/2,height/2,0,right,height,d,c,STEEL);
+        coatBay(-half+left+step/2,step,f);
+      }else if(lockers)B(0,height*.5,0,w,height,d,c,STEEL);
       else{
         B(0,.52,0,w,1.04,d,c,STEEL);
         B(0,1.318,-.135,w,.602,d-.27,'#374a42',STEEL);
@@ -1530,11 +1572,19 @@ function createSchoolRenderer(canvas) {
       }
       B(0,height-.014,0,w+.023,.043,d+.051,'#41534b',STEEL);
       for(let i=0;i<count;i++){
+        if(i===openBay)continue;
         const x=-half+step*(i+.5);
         const variant=(i+Math.floor(p.x))%2,y=panelH/2+.075;
         m.asset('rolledDoor',[(step-.021)/.5,panelH,1],[x,.075,d/2]);
         m.front('enamel'+variant,x,y,f+.0007,step-.043,panelH*.979,
           lockers?(i%3?'#e3e8dd':'#cdd4c1'):'#eee5d6',0,-3);
+        if(lockers){
+          // Match the printed slot centres on the 264 by 512 enamel atlas.
+          for(const row of [80,438]){
+            const mid=y+(.5-(row-2)/508)*panelH*.979;
+            m.asset('lockerVents',[(step-.043)/.49,1,1],[x,mid,f+.0008]);
+          }
+        }
         const hx=x+step*.31,hy=y-.028;
         B(hx,hy,f+.011,.075,.19,.021,'#293833',STEEL);
         m.asset('lockerPull',[1,.74,.74],[hx,hy-.041,f+.02]);
@@ -1861,23 +1911,12 @@ function createSchoolRenderer(canvas) {
           if(w>2)for(let j=0;j<5;j++)R(.71+.125*Math.cos(j),.842,.112+.113*Math.sin(j),.053,.019,.04,['#833928','#417267','#c69442','#505d6c',cream][j]);
         }break;
       case 'bench':
+        m.asset('entryBench');
+        for(let i=0;i<5;i++)m.top('ash'+i,0,.5303,(i-2)*.116,1.664,.089,'#fff6e8',0,-2);
         m.asset('schoolBag',[1,1,1],[-.488,.531,-.007]);
         m.front('id',-.488,.77,.106,.119,.038,'#eee0bd');
-        for(let i=-2;i<=2;i++)slab(0,.530,i*d*.196,w,d*.182,.064,'#947048',WOOD);
-        for(const x of [-w*.36,w*.36]){
-          for(const z of [-d*.373,d*.373]){
-            B(x,.228,z,.062,.454,.062,iron,STEEL);
-            B(x,.532,z,.019,.005,.019,'#ad9977',STEEL);
-          }
-          B(x,.432,0,.079,.068,d*.912,iron,STEEL);
-        }
-        for(let i=-1;i<=1;i++)B(0,.141,i*.114,w*.761,.031,.067,iron,STEEL);
-        for(const x of [-w*.36,w*.36])B(x,.112,0,.054,.032,d*.782,iron,STEEL);
-        for(const x of [-.49,-.332]){
-          R(x,.205,.058,.071,.044,.134,'#b3af9b',FABRIC);
-          R(x,.206,.137,.075,.033,.099,'#2d4643',FABRIC);
-          R(x,.234,.004,.057,.021,.072,'#43372f',FABRIC);
-        }break;
+        m.asset('indoorShoes',[1.18,1.16,1.2],[-.385,.173,.025],{'#34485d':'#344f48'});
+        break;
       case 'pianoBench':{
         m.asset('pianoSeat',[w/1.15,1,d/.43],[0,.437,0]);
         slab(0,.445,0,w+.008,d+.01,.038,'#755a43',WOOD);
@@ -2340,6 +2379,9 @@ function createSchoolRenderer(canvas) {
     }
     if(floor===1){
       S(2.28,10.95);noticeCase(m,'학 교 소 식');
+      S(4.12,11.021);
+      m.asset('hallClock',[1,1,1],[0,2.055,0]);
+      clockDial(m,'regulator',2.055,.226,.219);
       S(1.918,7.2);noticeCase(m,'당 번 표');
       S(17.45,5.51,Math.PI/2);noticeCase(m,'보 건 소 식');
       // A tumbling-E chart just past the medicine cupboard.
@@ -2618,7 +2660,9 @@ function createSchoolRenderer(canvas) {
     return m.finish();
   }
   function buildYard(){
-    const m=meshBuilder(),{box:B,face:F,beam}=m;
+    // Cull distant buildings and trees in broad groups, keeping the wide
+    // corridor views batched while looking away skips most of the yard.
+    const m=meshBuilder(true,6),{box:B,face:F,beam}=m;
     const yardWindows=WORLD.floors[2].windows.filter(w=>w.kind==='yard');
     const edge=yardWindows[0]?.z??10.95;
     const yardZ=edge+26, mid=WORLD.width*.53, length=46, width=24, ground=-.43;
@@ -2655,34 +2699,103 @@ function createSchoolRenderer(canvas) {
       for(let x=mid-58;x<mid+61;x+=3.5)B(x,ground+.88,fenceZ,.06,1.78,.06,ironwork,STEEL);
       for(const y of [.55,1.1,1.74])B(mid,ground+y,fenceZ,120,.034,.044,ironwork,STEEL);
     }
-    function canopy(x,y,z,rx,h,rz){
-      const layers=[[0,.58],[.25,1],[.66,.86],[1,.15]],slices=8;
-      for(let l=1;l<layers.length;l++)for(let k=0;k<slices;k++){
-        const angle=k*2*Math.PI/slices;
-        function p(layer,side){
-          const [dy,r]=layers[layer],a=angle+(side*2*Math.PI/slices)+.14*layer;
-          const f=1+.19*Math.cos(3*a+z)+.12*Math.sin(5*a+x);
-          return[x+rx*r*f*Math.cos(a),y+(dy+.073*Math.sin(2*a+z))*h,z+rz*r*f*Math.sin(a)];
+    // The other wing faces the playing field at an angle. Its four-storey
+    // clock bay stands clear of the tree line in the upstairs gallery.
+    m.set(mid+27,yardZ+29,-2.50);
+    const concrete='#9baaaa',coping='#59686a';
+    B(0,ground+5,-4,45,10,8,concrete,PLASTER);
+    B(0,ground+10,-4,45.8,.42,8.9,coping,STEEL);
+    for(const side of [-1,1]){
+      for(let bay=1;bay<=5;bay++){
+        const x=side*(.8+bay*3.9);
+        B(x+side*1.78,4.8,.12,.25,9.8,.34,coping,PLASTER);
+        for(let storey=0;storey<3;storey++){
+          const y=1.38+3.26*storey;
+          // Opaque pass of the glass material gives a dim sky reflection.
+          const lit=(side===1&&bay===2&&storey===2)||(side===-1&&bay===4&&storey===1);
+          B(x,y,.046,3.06,1.81,.12,lit?'#817155':'#192a37',12);
+          B(x,y,.14,.12,1.88,.13,trim,STEEL);
+          B(x,y+.47,.14,3.1,.10,.13,trim,STEEL);
         }
-        F([p(l-1,0),p(l-1,1),p(l,1),p(l,0)],[Math.cos(angle),l===1?-.32:.48,Math.sin(angle)],l===3?'#475d59':'#384e49',PLAIN,.15);
+      }
+      for(let j=0;j<3;j++)B(side*12.55,.38+3.26*j,.16,19.9,.22,.52,coping,PLASTER);
+    }
+    B(0,6.66,-1.77,5.4,14.18,6.71,concrete,PLASTER);
+    B(0,13.76,-1.77,6.06,.46,7.45,coping,STEEL);
+    B(0,14.24,-1.77,4.83,.58,6.24,coping,STEEL);
+    B(0,10.08,1.71,5.86,.32,.79,coping,PLASTER);
+    for(const s of [-1,1])B(s*2.35,6.61,1.68,.23,13.79,.35,coping,PLASTER);
+    B(0,15.98,-1.77,.09,3.01,.09,iron,STEEL);
+    for(const y of [16.38,17.08])B(0,y,-1.77,1.34,.075,.075,iron,STEEL);
+    const dialY=11.93;
+    turned(m,0,dialY,1.58,[[0,1.53],[.21,1.51],[.29,1.33]],trim,STEEL,true,24);
+    turned(m,0,dialY,1.77,[[0,1.35],[.02,0]],'#a5aa8b',12,true,24);
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6,dx=Math.sin(a),dy=Math.cos(a);
+      const p=(r,w)=>[r*dx+w*dy,dialY+r*dy-w*dx,1.84];
+      const inner=i%3?1.12:1.01,w=i%3?.039:.057;
+      F([p(inner,-w),p(1.26,-w),p(1.26,w),p(inner,w)],[0,0,1],dark);
+    }
+    // Match the stopped classroom clocks at 4:44.
+    for(const [turn,radius] of [[44/60,1.13],[(4+44/60)/12,.81]]){
+      const a=turn*Math.PI*2;
+      beam([0,dialY,1.91],[radius*Math.sin(a),dialY+radius*Math.cos(a),1.91],.098,dark);
+    }
+    m.set();
+    for(let i=0;i<4;i++){
+      const x=mid-50+i*17,z=yardZ+width/2+27+i%3*6,h=4+i%4*1.1;
+      B(x,ground+h/2,z,10+i%3*2,h,5,'#53666a',PLASTER);
+    }
+    // Each branch tip has a solid core, surrounded by three angled sprays.
+    // The cutouts share the existing print atlas and the opaque depth pass.
+    function foliage([x,y,z],radius){
+      const points=[],top=[x+.14*radius,y+.41*radius,z],bottom=[x,y-.37*radius,z];
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4,r=radius*(.34+.22*rnd());
+        points.push([x+r*Math.cos(a),y+radius*(rnd()-.5)*.3,z+r*Math.sin(a)]);
+      }
+      for(let i=0;i<8;i++){
+        const edge=[points[i],points[(i+1)%8]],a=(i+.5)*Math.PI/4;
+        F([...edge,top],[Math.cos(a),1,Math.sin(a)],'#4e6966');
+        F([...edge,bottom],[Math.cos(a),-1,Math.sin(a)],'#2e403d');
+      }
+      for(let i=0;i<3;i++){
+        const a=x+z+i*Math.PI/3,dx=Math.cos(a),dz=Math.sin(a),lean=(i-1)*.37;
+        const p=(u,v)=>[x+radius*(dx*u+dz*v*lean),y+radius*.91*v,z+radius*(dx*v*lean-dz*u)];
+        m.print('leaves'+((Math.floor(7*y)+i)&3),[p(-1,1),p(1,1),p(1,-1),p(-1,-1)],[dz,-lean,dx]);
       }
     }
-    for(let i=0;i<16;i++){
-      const x=mid-57+i*7.55+rnd()*2.9,z=yardZ+width/2+9+rnd()*4,h=4.3+rnd()*2.6;
-      B(x,ground+1.38,z,.38,2.76,.36,'#544d44',WOOD);
-      canopy(x,ground+2.04,z,2.5+rnd()*1.2,h,2.4+rnd()*.7);
+    function tree(x,z,h,bare=false){
+      const bark='#544d44',lean=rnd()-.5;
+      const root=[x,ground,z],fork=[x+lean,ground+h*.32,z+.15],crotch=[x-.16,ground+h*.56,z-.24];
+      beam(root,fork,.22,bark,WOOD);
+      beam(fork,crotch,.151,bark,WOOD);
+      const phase=rnd()*Math.PI*2;
+      for(let i=0;i<7;i++){
+        const start=i<3?fork:crotch;
+        const angle=phase+i*2.4,dx=Math.cos(angle),dz=Math.sin(angle);
+        const reach=(.37-i*.045)*h;
+        const tip=[x+dx*reach,ground+h*(.52+i*.064+.12*rnd()),z+dz*reach];
+        const elbow=[start[0]+dx*reach*.63,tip[1]-h*.19,start[2]+dz*reach*.47];
+        beam(start,elbow,.101,bark,WOOD);
+        beam(elbow,tip,.063,bark,WOOD);
+        if(!bare){
+          foliage(tip,h*(.16+.099*rnd()));
+          continue;
+        }
+        for(const side of [-1,1]){
+          const a=angle+side*.89;
+          const end=[tip[0]+Math.cos(a)*.83,tip[1]+.39+rnd()*.92,tip[2]+Math.sin(a)*.83];
+          beam(tip,end,.036,bark,WOOD);
+          beam(end,[end[0]+dx*.33,end[1]+.34+rnd()*.53,end[2]+dz*.53],.019,bark,WOOD);
+          beam(end,[end[0]-.44*dz,end[1]+.38,end[2]+.43*dx],.014,bark,WOOD);
+        }
+      }
     }
-    // Keep a second row in the oblique sightline down the gallery.
-    for(let i=0;i<7;i++){
-      const x=mid+length*.62+4+rnd()*3,z=edge-.5+i*5.6;
-      B(x,ground+1.24,z,.32,2.48,.33,'#4d4b42',WOOD);
-      canopy(x,ground+1.8,z,2.5,4.8+rnd()*1.4,2.2);
-    }
-    for(let i=0;i<7;i++){
-      const x=mid-50+i*17,z=yardZ+width/2+27+i%3*6,h=4+i%4*1.1;
-      B(x,ground+h/2,z,10+i%3*2,h,5,'#53666a',PLASTER,.16);
-      for(let j=0;j<4;j++)if((i+j)%3!==1)B(x-3.6+j*2.2,ground+h-1.1,z-2.52,.72,.48,.02,'#bcad83',PLAIN,.55);
-    }
+    for(let i=0;i<10;i++)tree(mid-57+i*7.55+rnd()*2.9,yardZ+width/2+8+rnd()*3,4.65+rnd()*3.95);
+    for(let i=0;i<7;i++)tree(mid+length*.62+4+rnd()*3,edge-.5+i*5.6,4.12+rnd()*3.36);
+    tree(mid-7.2,edge+6.22,7.34,true);
+    tree(mid+13.6,edge+7.64,6.12,true);
     return m.finish();
   }
   function actor(kind){

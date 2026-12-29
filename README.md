@@ -71,6 +71,7 @@ Render 대시보드에서 **New → Blueprint**를 선택하고 이 저장소를
 | 방송 장비, 구급함, 현미경, 메트로놈, 석고상 | `make_classroom_props.py`로 원본을 만들고 `school-props.blend`에서 편집합니다. |
 | 과학실 골격과 표본병, 대걸레와 양동이, 붓통, 물비누통 | `make_rooms.py`에서 모델을 만들고 `world.js`와 `render.js`에서 배치합니다. |
 | 현관의 자물쇠와 손잡이, 공중전화, 실내화, 가방, 방열기 | `make_foyer.py`에서 모델을 만들고 `mystery-art.js`에서 인쇄물을 그립니다. |
+| 현관의 나무 벤치, 괘종시계, 사물함 통풍구와 교복 | `make_entrance.py`와 `make_locker_coat.py`로 만들고 `school-props.blend`에서 편집합니다. 벤치 나뭇결과 시계 문자판은 `mystery-art.js`에서 그립니다. |
 | 합판 의자, 침대 난간, 실험 기구, 약병, 피아노 방석, 철제 문과 손잡이, 책과 거즈 | `make_curved_props.py`가 곡면과 모서리를 만들고 `school-props.blend`에 저장합니다. |
 | 상판, 눈금, 악보, 라벨, 석고 소묘 | `mystery-art.js`의 `makeSchoolPrints`가 시작할 때 한 번 그립니다. 소묘 세 장은 내보낸 석고상 메시를 사용합니다. |
 | 서령고 방탈출 화장실에서 가져온 세면대·변기·칸 문과 원본을 불러오는 코드 | `washroom-fittings.blend`, `make_washroom.py` |
