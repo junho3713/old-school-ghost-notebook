@@ -391,6 +391,7 @@
     pianoTrack.update(game.music,session ? game.tickAt : soloClock,t,inside,distance,.68*direction,transmission);
   }
   function setPanel(name) {
+    invalidateScene();
     if(panel==='pause' || name==='pause' || readingSolo() || (!session && (name==='journal'||name==='inspect')))lastTime=0;
     keys.clear();padPointers.clear();drag=null; panel=name;
     if(name!=='inspect')study=null;
@@ -1581,7 +1582,7 @@
   });
   window.addEventListener('blur',()=>{keys.clear();padPointers.clear();drag=null;if(game?.mode==='solo' && isPlaying())pause();});
   document.addEventListener('visibilitychange',()=>{
-    lastTime=0;
+    lastTime=0;invalidateScene();
     if(document.hidden){
       keys.clear();padPointers.clear();drag=null;silenceOutput();heardWash=false;
       if(game?.mode==='solo' && isPlaying())pause();
@@ -1670,10 +1671,12 @@
     }
     Object.assign(camera,next);
   }
+  // A zero deadline forces the first frame after a view or surface change.
+  function invalidateScene(){frameAt=0;}
   function sceneSize(){
     const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight);
     const scale=Math.min(devicePixelRatio||1,quality==='normal'?1.25:.75,(quality==='normal'?1450:820)/Math.max(w,h));
-    canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));frameAt=0;
+    canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));invalidateScene();
     if(panel==='piano')fitKeyboard();
     if(panel==='sealing')fitLid(instrument.camera.back);
     if(deck)fitTape();
@@ -1699,6 +1702,9 @@
   function drawFrame(t) {
     requestAnimationFrame(drawFrame);if(document.hidden){lastTime=t;return;}
     const elapsed=Math.max(0,t-(lastTime||t));lastTime=t;
+    // Keep the last composited scene behind these two stationary overlays.
+    // Inspections can still rotate and animate while the solo clock is stopped.
+    if(frameAt && !session && game?.mode==='solo' && (panel==='pause'||panel==='journal'))return;
     const dt=Math.min(.06,elapsed/1000);
     if(!session && game?.phase==='active' && panel!=='pause' && !readingSolo())soloClock+=elapsed;
     walk(dt,t);
@@ -1706,7 +1712,12 @@
     if(game && t>stepAt){stepAt=t+(game.phase==='waiting'?650:session?125:100);if(session && ['active','waiting'].includes(game.phase))sync();else if(!session && game.phase==='active'&&panel!=='pause'&&!readingSolo())command('');hud();}
     ambient(t);
     const frameRate=wiping||instrument||deck||calling?30:game&&!panel?(quality==='low'?30:60):(game?20:12);
-    if(t<frameAt)return;frameAt=t+1000/frameRate-1;
+    if(t+.5<frameAt)return;
+    // Carry the fraction of a refresh forward on e.g. 75 and 144 Hz panels.
+    // After a stall, start a new interval instead of submitting catch-up frames.
+    const interval=1000/frameRate;
+    if(!frameAt || t-frameAt>=interval)frameAt=t;
+    frameAt+=interval;
     if(!game){camera.yaw=WORLD.title.yaw+Math.sin(t*.00014)*.028;camera.pitch=WORLD.title.pitch+Math.sin(t*.0002)*.004;}
     const view=calling?calling.view:instrument?instrument.camera:wiping?glassCamera():panel==='inspect'?closeUp():own()?.trapped?lockupCamera():camera;
     renderer.draw(view,game,instrument||wiping||calling||panel==='inspect'?[]:peers(1/frameRate),quality,game?gameTime(t):undefined);
@@ -1726,6 +1737,8 @@
     }catch{}
   }
   window.addEventListener('resize',sceneSize);
+  window.addEventListener('focus',invalidateScene);
+  window.addEventListener('pageshow',invalidateScene);
   window.addEventListener('pagehide',flushSolo);
   window.addEventListener('storage',e=>{if(!game&&e.key===slot)showSlot();});
   showSlot();

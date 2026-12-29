@@ -147,6 +147,43 @@ function throughCorridor(camera,b,portal,eyeY){
   }
   return false;
 }
+// At the opaque slab between floors, project the entire target box onto
+// the slab. If that rectangle misses both stairwells no sight line survives.
+// Test the eye height, not the player's floor: they disagree on the return run.
+function throughStairwell(eye,height,b,base,rise,holes){
+  if(height==null || b.y1==null || b.y2==null)return true;
+  const up=height<rise-.23;
+  const plane=up?rise-.2:rise;
+  if(!up && height<=rise+.03)return true;
+  const first=base+(up?b.y1:b.y2),last=base+(up?b.y2:b.y1);
+  if(up?first<plane:first>plane)return true;
+  const near=(plane-height)/(first-height),far=(plane-height)/(last-height);
+  const x1=eye.x+(b.x1-eye.x)*(b.x1<eye.x?near:far);
+  const x2=eye.x+(b.x2-eye.x)*(b.x2>eye.x?near:far);
+  const z1=eye.z+(b.z1-eye.z)*(b.z1<eye.z?near:far);
+  const z2=eye.z+(b.z2-eye.z)*(b.z2>eye.z?near:far);
+  for(const hole of holes){
+    if(z1<=hole.z2+.09 && z2>=hole.z1-.09 && x1<=hole.x2+.09 && x2>=hole.x1-.09)return true;
+  }
+  return false;
+}
+// The foyer is on the opposite side of the hall from the classrooms.
+// A ray going either way must cross its single opening. Keep any box
+// touching the threshold or the outside edge of the wing.
+function throughFoyer(eye,b,room,door){
+  const front=door.z;
+  if(eye.z<front-.08){
+    if(b.z1<=front+.08 || b.x1<room.x1-.01 || b.x2>room.x2+.01)return true;
+  }else if(eye.z>front+.08){
+    if(b.z2>=front-.08 || eye.x<room.x1 || eye.x>room.x2)return true;
+  }else return true;
+  const side=eye.z<front;
+  const near=(front-eye.z)/((side?b.z1:b.z2)-eye.z);
+  const far=(front-eye.z)/((side?b.z2:b.z1)-eye.z);
+  const left=eye.x+(b.x1-eye.x)*(b.x1<eye.x?near:far);
+  const right=eye.x+(b.x2-eye.x)*(b.x2>eye.x?near:far);
+  return left<=door.x+door.width/2+.10 && right>=door.x-door.width/2-.10;
+}
 // The partner can turn without a second scene pass. A circle of 256 horizontal
 // rays covers the whole floor around the player, even when aiming straight down.
 // The first and last texels meet behind them. R stores distance in 6 cm steps.
@@ -2065,7 +2102,7 @@ function createSchoolRenderer(canvas) {
       previous.z1=Math.min(previous.z1,mz-rz);previous.z2=Math.max(previous.z2,mz+rz);
       previous.count++;return;
     }
-    group.boxes.push({x1:mx-rx,x2:mx+rx,y1:y+b.y1,y2:y+b.y2,z1:mz-rz,z2:mz+rz,portal,count:1});
+    group.boxes.push({x1:mx-rx,x2:mx+rx,y1:y+b.y1,y2:y+b.y2,z1:mz-rz,z2:mz+rz,portal,count:1,indoor:true});
   }
   function uploadPlacements(groups){
     if(!groups)return null;
@@ -2108,10 +2145,13 @@ function createSchoolRenderer(canvas) {
       let out=data;
       if(sectioned){
         const x=vertices[13*a]+vertices[13*c],z=vertices[13*a+2]+vertices[13*c+2];
-        // Group furniture separately so a wall spanning the room does not
-        // inflate the bounds of all the desks beside it.
-        const id=portal?4096+portal.index*512+Math.floor(x/6)*16+Math.floor(z/2.5):
-          Math.floor(x/(12*cellScale))*32+Math.floor(z/(7.2*cellScale));
+        // Keep the entire door frame in draw order. The cabinets behind it
+        // get a separate bound so the wall cannot keep them on screen.
+        const inside=sectioned==='floor' && z>foyerCut*2 && x<foyer.x2*2 &&
+          vertices[13*a+2]>foyerCut && vertices[13*b+2]>foyerCut &&
+          vertices[13*c+2]>foyerCut && (d===undefined||vertices[13*d+2]>foyerCut);
+        const id=portal&&!portal.stair?4096+portal.index*512+Math.floor(x/6)*16+Math.floor(z/2.5):
+          Math.floor(x/(12*cellScale))*32+Math.floor(z/(7.2*cellScale))+(inside?.5:0);
         out=cells.get(id);
         if(!out){out=[];out.portal=portal;cells.set(id,out);}
       }
@@ -2290,7 +2330,7 @@ function createSchoolRenderer(canvas) {
           if(y<y1)y1=y;if(y>y2)y2=y;
           if(z<z1)z1=z;if(z>z2)z2=z;
         }
-        if(sectioned||template)sections.push({start,count:block.length,x1,x2,y1,y2,z1,z2,portal:block.portal});
+        if(sectioned||template)sections.push({start,count:block.length,x1,x2,y1,y2,z1,z2,portal:block.portal,indoor:sectioned==='floor'});
         start+=block.length;
       }
       const mesh=!wideIndices && used>65535?shortGeometry(vertices,used,indices,sections):
@@ -3323,11 +3363,14 @@ function createSchoolRenderer(canvas) {
     }
   }
   const portals=[null,corridorOpenings(WORLD.floors[1]),corridorOpenings(WORLD.floors[2])];
+  const foyer=WORLD.floors[1].rooms.find(r=>r.id==='entrance');
+  const foyerCut=foyer.z1+.29;
+  const foyerDoor=WORLD.floors[1].doors.find(d=>d.room===foyer.id);
   function buildFloor(plan,floor){
     // Smaller floor cells let the existing frustum tests skip the furniture
     // behind a wall without splitting every prop into its own draw call.
     const groups=batches?new Map():null;
-    const m=meshBuilder(true,.5,groups),g=meshBuilder(),{box:B,set:S,label:L,face:F}=m;
+    const m=meshBuilder('floor',.5,groups),g=meshBuilder(),{box:B,set:S,label:L,face:F}=m;
     const washroom=plan.rooms.find(r=>r.id==='restroom');
     function glazing(x,y,z,w,h,color){
       g.face([[x-w/2,y-h/2,z],[x+w/2,y-h/2,z],[x+w/2,y+h/2,z],[x-w/2,y+h/2,z]],[0,0,1],color,12);
@@ -3639,6 +3682,11 @@ function createSchoolRenderer(canvas) {
     }
     for(const stair of WORLD.stairs){
       const {x1,x2,z1,z2,landing,flights}=stair,[lower,upper]=flights;
+      // Both sets of rails share one mesh. Their doors are on opposite
+      // sides of the landing, so retain the union of the two openings.
+      const id=stair.id==='central'?'stairs':'east';
+      const a=portals[1].get(id+'1'),b=portals[2].get(id+'2');
+      m.interior({...a,stair:true,gaps:[...a.gaps,...b.gaps]});
       const centerX=(x1+x2)/2,midY=landing.y,slab=.16;
       B(centerX,midY-slab/2,(landing.z1+landing.z2)/2,x2-x1,slab,landing.z2-landing.z1,'#a8a79a',TILE);
       for(const run of flights){
@@ -4004,8 +4052,9 @@ function createSchoolRenderer(canvas) {
   foldedPaper(.35,0,.22,.25,'#d7bf7e',edgeZ);
   for(const [dx,y,w,h] of [[0,-.012,.017,.205],[0,-.047,.115,.016],[-.043,-.075,.017,.064],[.033,-.132,.075,.018],[0,-.2,.105,.016]])
     foldedPaper(.35+dx,y,w,h,'#96372e',edgeZ+.003);
-  const sealMesh=seal.finish(),barrier=meshBuilder(),secondary=WORLD.stairs.find(s=>s.id==='east');
+  const sealMesh=seal.finish(),barrier=meshBuilder(true),secondary=WORLD.stairs.find(s=>s.id==='east');
   for(const [index,flight] of secondary.flights.entries()){
+    barrier.interior(portals[index+1].get('east'+(index+1)));
     const level=index===0?0:rise,z=index===0?flight.bottomZ:flight.topZ,center=(flight.x1+flight.x2)/2;
     // Suspend the latch between the existing end posts, clear of the treads.
     const edge=(flight.x2-flight.x1)/2-.048;
@@ -4029,7 +4078,7 @@ function createSchoolRenderer(canvas) {
   }));
   const washBounds={x1:.01,x2:7.5,y1:0,y2:2.48,z1:.85,z2:5.4,portal:portals[1].get('restroom')};
   const leafBounds={x1:2.5,x2:5.9,y1:0,y2:2.35,z1:7.08,z2:7.62};
-  const exitBounds={x1:gate.x-1.6,x2:gate.x+1.6,y1:0,y2:2.62,z1:gate.z-.7,z2:gate.z+.34};
+  const exitBounds={x1:gate.x-1.6,x2:gate.x+1.6,y1:0,y2:2.62,z1:gate.z-.7,z2:gate.z+.34,indoor:true};
   for(const plan of Object.values(WORLD.floors))for(const p of plan.props){
     if(!['notebook','heart','cloth'].includes(p.type))continue;
     const m=meshBuilder();furniture(m,{...p,y:0});pickups[p.type]={mesh:m.finish(),...p};
@@ -4150,7 +4199,7 @@ function createSchoolRenderer(canvas) {
       bind(fluidMesh,WORLD.washroom.westFace+.341,0,WORLD.washroom.basinZ[i],Math.PI/2);
     }
   }
-  const investigation=makeInvestigationProps(WORLD,meshBuilder,signTexture,{paper:PAPER,metal:STEEL,paint:PAINT,wood:WOOD,glass:GLASS,chalk:CHALK});
+  const investigation=makeInvestigationProps(WORLD,meshBuilder,signTexture,{paper:PAPER,metal:STEEL,paint:PAINT,wood:WOOD,glass:GLASS,chalk:CHALK},portals);
   const tracks=meshBuilder();
   for(let step=0;step<13;step++){
     const side=step%2?-1:1;
@@ -4337,9 +4386,14 @@ function createSchoolRenderer(canvas) {
   function behindPartition(x1,x2,z2){
     return viewRoom && z2>0 && z2<viewRoom.z2-.06 && (x2<viewRoom.x1-.06||x1>viewRoom.x2+.06);
   }
-  function inView(b,floorY=0){
+  function inView(b,floorY=0,indoor=b.indoor){
     if(behindPartition(b.x1,b.x2,b.z2))return false;
     if(b.portal && !throughCorridor(viewEye,b,b.portal,viewHeight-floorY))return false;
+    if(indoor){
+      if(!throughFoyer(viewEye,b,foyer,foyerDoor))return false;
+      if((floorY===0?viewHeight>rise:viewHeight<rise) &&
+        !throughStairwell(viewEye,viewHeight,b,floorY,rise,WORLD.stairs))return false;
+    }
     for(const [i,j,k,d] of viewPlanes){
       if(i*(i>0?b.x2:b.x1)+j*(floorY+(j>0?b.y2:b.y1))+k*(k>0?b.z2:b.z1)<d-.04)return false;
     }
@@ -4536,16 +4590,19 @@ function createSchoolRenderer(canvas) {
       // Test all four view planes, including the pitched camera on the stair landing.
       const halfX=width/(1.48*height),halfY=1/1.48,radius=1.15;
       const marginX=radius*Math.hypot(1,halfX),marginY=radius*Math.hypot(1,halfY);
-      const figureVisible=(px,pz)=>{
+      const figureVisible=(px,pz,room)=>{
         if(behindPartition(px-radius,px+radius,pz+radius))return false;
         const dx=px-x,dz=pz-z,dy=rise+1-y;
         const forward=dx*sy+dz*cy,depth=forward*cp+dy*sp;
-        return depth>-radius && Math.abs(dz*sy-dx*cy)<=depth*halfX+marginX
-          && Math.abs(dy*cp-forward*sp)<=depth*halfY+marginY;
+        if(depth<=-radius || Math.abs(dz*sy-dx*cy)>depth*halfX+marginX ||
+          Math.abs(dy*cp-forward*sp)>depth*halfY+marginY)return false;
+        const b={x1:px-radius,x2:px+radius,z1:pz-radius,z2:pz+radius,y1:1-radius,y2:1+radius};
+        return throughCorridor(camera,b,portals[2].get(room),y-rise) &&
+          throughStairwell(camera,y,b,rise,rise,WORLD.stairs);
       };
       const model=WORLD.spots.mannequin;
       const modelX=game?.science?.x??model.targetX, modelZ=game?.science?.z??model.targetZ;
-      if(figureVisible(modelX,modelZ)){
+      if(figureVisible(modelX,modelZ,'science')){
         const unit=game?.science,fixed=unit?.stand && !unit.sealed;
         const yaw=unit?.yaw||0;
         gl.uniform4f(uniforms.castPose,unit?.neck||0,unit?.bow||0,unit?.gaze||0,.4*(unit?.bow||0));
@@ -4567,7 +4624,7 @@ function createSchoolRenderer(canvas) {
         }
       }
       const ghost=game?.music?.shadow;
-      if(ghost)drawAccompanist(game,camera,gameNow??game.tickAt,figureVisible(ghost.x,ghost.z));
+      if(ghost)drawAccompanist(game,camera,gameNow??game.tickAt,figureVisible(ghost.x,ghost.z,'music'));
       if(game?.music?.sealed)bind(sealMesh,piano.x,rise,piano.z,piano.yaw);
       else if(game?.music?.progress===3 && game.mystery?.sealLeft && game.mystery?.sealRight && x<9)
         investigation.lidPuzzle(game.music,bind,clock,false);
@@ -4577,11 +4634,17 @@ function createSchoolRenderer(canvas) {
         const p=pickups.notebook;
         const drop=game?.bookDrop;
         if(!drop||drop.id==='book'){
-          if(floor===WORLD.spots.book.floor)bind(p.mesh,p.x,floorBase+p.y,p.z,p.yaw);
+          if(floor===WORLD.spots.book.floor && inView({x1:p.x-.31,x2:p.x+.31,z1:p.z-.31,z2:p.z+.31,
+            y1:p.y-.06,y2:p.y+.13},floorBase,true))bind(p.mesh,p.x,floorBase+p.y,p.z,p.yaw);
         }else if(drop.floor===floor)bind(p.mesh,drop.x,floorBase+.03+WORLD.relativeHeight(floor,drop.x,drop.z),drop.z,p.yaw);
     }
     for(const peer of peers||[])if(peer&&!peer.away&&!peer.trapped&&(peer.floor===floor||nearStairs)){
       const ground=(peer.floor-1)*rise+WORLD.relativeHeight(peer.floor,peer.x,peer.z);
+      // Their projected beam is independent of whether the body is on screen.
+      // A partner can still illuminate an object from behind the camera.
+      const roomId=WORLD.roomAt(peer.floor,peer.x,peer.z)?.id;
+      if(!inView({x1:peer.x-.96,x2:peer.x+.96,z1:peer.z-.96,z2:peer.z+.96,
+        y1:-.14,y2:2.08,portal:portals[peer.floor].get(roomId)},ground,true))continue;
       const tilt=peer.fitting?-.72:(peer.pitch||0);
       gl.uniform2f(uniforms.wristTilt,Math.cos(tilt),Math.sin(tilt));
       // Solo games never have to upload a second investigator.

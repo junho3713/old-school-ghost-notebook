@@ -19,7 +19,7 @@ function tapePose(tape,now,elapsed){
     press,button:play?1:direction===-1?0:direction===1?2:-1,
     lamp:play&&active&&Math.sin(age*.045)+Math.sin(age*.021)>-.88};
 }
-function makeInvestigationProps(world,meshBuilder,signTexture,mat){
+function makeInvestigationProps(world,meshBuilder,signTexture,mat,portals){
   const {paper,metal,wood,paint}=mat;
   function build(model){const m=meshBuilder();model(m);return m.finish();}
   const memo=build(m=>{
@@ -261,6 +261,21 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
   }
   for(const find of finds)find.bounds=findBounds(S[find.id],find.y);
   const keyBounds=findBounds(S.stallKey,.002,.43);
+  function interior(bounds,spot){
+    bounds.indoor=true;
+    bounds.portal=portals?.[spot.floor]?.get(spot.room);
+    return bounds;
+  }
+  for(const item of [...documentModels,...finds])interior(item.bounds,S[item.id]);
+  interior(boardBounds,S.chalkCode);
+  interior(cabinetBounds,S.heartCabinet);
+  interior(keyBounds,S.stallKey);
+  interior(shoeBounds,S.rollShoes);
+  const clothBounds={};
+  for(const id of ['ragRack','ragStall1','ragStall2']){
+    const s=S[id];
+    clothBounds[id]=interior({x1:s.targetX-.4,x2:s.targetX+.4,z1:s.targetZ-.4,z2:s.targetZ+.4,y1:0,y2:.28},s);
+  }
   const joined=finds.filter(f=>f.day===2);
   function draw(camera,game,bind,now,heart,cloth,inView){
     const floor=camera.floor;
@@ -289,7 +304,7 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
       }
       if(mystery&&!game.items.cloth && game.day===1){
         const spot=S[mystery.ragSpot];
-        if(spot)bind(cloth,spot.targetX,.010,spot.targetZ,-.24);
+        if(spot&&(!inView||inView(clothBounds[mystery.ragSpot])))bind(cloth,spot.targetX,.010,spot.targetZ,-.24);
       }
     }else if(camera.x<10 && (!inView||inView(boardBounds,rise))){
       musicBoard(game,camera,now,bind,rise);

@@ -64,6 +64,7 @@ function sample(wide){
   // The previous 32-bit baked path uploaded 54,229,412 bytes on this map.
   assert.ok(bytes<45*1024*1024,'static geometry bytes '+bytes);
   const game=RULES.create('solo',1000);
+  game.mystery.ragSpot='ragRack';
   function view(floor,x,z,yaw,pitch=-.11){
     draws=triangles=visible.length=0;
     renderer.draw({floor,x,z,yaw,pitch,lamp:true},game,[],'normal',1500);
@@ -92,6 +93,28 @@ function sample(wide){
     inspected++;
   }
   assert.ok(inspected>80&&largest>=13);
+  // Keep both staircases and both sides of the foyer in the performance
+  // sample. Count what the game submits, independent of GPU speed.
+  const sweep=[];
+  for(const f of [1,2]){
+    let total=0,peak=0,n=0;
+    for(const x of [2,5,9,13,16,19,23,27,32,37,42,46,50,54]){
+      for(const a of [.5,-.5,1,.72,-.72])for(const z of [8.05,9.95]){
+        view(f,x,z,Math.PI*a);
+        total+=triangles;peak=Math.max(peak,triangles);n++;
+        assert(draws<60 && triangles>0,'empty or fragmented corridor at '+[f,x,z,a]);
+      }
+    }
+    const mean=Math.round(total/n);
+    // Before occlusion at the floor slabs, means were 97,664 and 92,480.
+    assert(mean<80000 && peak<185000,'corridor load '+[f,mean,peak]);
+    sweep.push([mean,peak]);
+  }
+  if(wide)console.log('Corridor triangles [mean, peak], 140 views per floor',sweep);
+  draws=triangles=visible.length=0;
+  renderer.draw(WORLD.title,null,[],'normal',1500);
+  assert(triangles>30000 && triangles<80000,'title scene triangles '+triangles);
+  if(wide)console.log('Title triangles',triangles);
   return {bytes,frames};
 }
 

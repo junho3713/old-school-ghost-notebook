@@ -110,6 +110,7 @@ function frameDigest(wide){
     {WORLD:require('../world.js'),atob,gl,performance:{now:()=>1500},
      document:{createElement:()=>({getContext:()=>ctx})}});
   const game=require('../rules.js').create('solo',1000);
+  game.mystery.ragSpot='ragRack';
   // Previously the fallback expanded every triangle to three vertices
   // and uploaded 136.7 MB. Allow headroom for future school props.
   assert.ok(bytes<72*1024*1024,'initial geometry uploads: '+bytes+' bytes');
@@ -149,7 +150,15 @@ function frameDigest(wide){
   const peer={floor:2,x:18.44,z:4.2,yaw:2.61,pitch:.16,lamp:true};
   const team=require('../rules.js').create('coop',1000);
   const frame=()=>renderer.draw(camera,team,[peer],'normal',1500);
+  const originalYaw=camera.yaw;
+  camera.yaw+=Math.PI;
+  const unseen=bytes;
   frame();
+  assert.equal(bytes,unseen,'an unseen companion should not upload a character mesh');
+  assert.ok(position[3]>0,'an off-screen flashlight must still reach the scene');
+  camera.yaw=originalYaw;
+  frame();
+  assert.ok(bytes>unseen,'turning towards the investigator should reveal the model');
   assert.equal(depthUploads,1);
   assert.deepEqual(position,[peer.x,require('../world.js').floorHeight+1.368,peer.z,require('../world.js').floorHeight]);
   assert.equal(aim[1],Math.sin(peer.pitch));
