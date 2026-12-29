@@ -10,6 +10,7 @@
   const recordings=[$('schoolPiano'),$('schoolTheme')],oneShots=new Set();
   let quality = 'normal', sound = !previewMuted && readSound(), audioCtx, masterGain, suspendRequested=false;
   let pianoTrack, themeTrack, toastTimer, dayTimer, mapFloor = 2, selectedRoom = 'music';
+  let lastPage='';
   let showSounds = true, routes=false, drag = null, pendingLookup = false;
   let modelCell='', nextDrip=0, washroomTrack;
   let heardWash=false, lastKnock=0, lastScare=0, lastAnswer=0, waitingFor=0, replyBeat=0;
@@ -18,11 +19,12 @@
   const setText = (node,value) => {if (node.textContent !== value) node.textContent = value;};
   const escapeHtml = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const own = () => game?.players[seat];
+  const readingSolo=()=>!session && panel==='journal';
   const isPlaying = () => game?.phase === 'active' && !panel;
   function toast(message) {
     if (!message) return;
     $('toast').textContent = message;
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').textContent = '', 3400);
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').textContent = '', Math.max(3200,Math.min(7100,message.length*108)));
   }
   function readSound(){
     // A file URL or a private window may allow only a tab-local setting.
@@ -156,11 +158,11 @@
       if(scare!==lastScare && fresh(scare)){
         tone(81,level*1.8,.25,0,'sawtooth');tone(399,level*.60,.16,.025,'triangle');
         // A failed knock already returned a clue. Keep it on screen over the impact sound.
-        if(scare!==knock || !$('toast').textContent)toast('문짝이 세게 흔들렸다. 대답이 끝날 때까지 불을 끄고 멈춰 있어야 한다.');
+        if(scare!==knock || !$('toast').textContent)toast('문짝이 세게 흔들렸다. 안쪽의 대답이 뚝 끊겼다.');
       }
       if(answer!==lastAnswer && fresh(answer)){
         tone(1140,level*.50,.11);tone(735,level*.35,.14,.07);
-        toast('대답이 끝났다. 03번 칸 문 아래에서 쇠붙이가 타일을 긁는다.');
+        toast('두 번째 대답 뒤, 문 아래로 쇠붙이가 미끄러져 나왔다.');
       }
     }
     if(due!==waitingFor){waitingFor=due;replyBeat=0;}
@@ -177,8 +179,8 @@
   }
   function ambient(t) {
     if (!game || game.phase!=='active') {themeTrack?.silence();pianoTrack?.leave();return;}
-    if(panel!=='pause' && !document.hidden)washroomSound(t);
-    if (!sound || panel==='pause' || document.hidden) {themeTrack?.silence();pianoTrack?.silence();return;}
+    if(panel!=='pause' && !readingSolo() && !document.hidden)washroomSound(t);
+    if (!sound || panel==='pause' || readingSolo() || document.hidden) {themeTrack?.silence();pianoTrack?.silence();return;}
     const height=(camera.floor-1)*WORLD.floorHeight+WORLD.relativeHeight(camera.floor,camera.x,camera.z);
     const transmission=Math.min(1,Math.max(0,height/WORLD.floorHeight));
     const dx=WORLD.spots.piano.targetX-camera.x,dz=WORLD.spots.piano.targetZ-camera.z;
@@ -195,17 +197,18 @@
     pianoTrack.update(game.music,session ? game.tickAt : soloClock,t,inside,distance,.68*direction,transmission);
   }
   function setPanel(name) {
-    if(panel==='pause' || name==='pause')lastTime=0;
+    if(panel==='pause' || name==='pause' || readingSolo() || (!session && name==='journal'))lastTime=0;
     keys.clear();padPointers.clear();drag=null; panel=name;
-    if(name==='pause'||name==='home'||name==='end'){pianoTrack?.silence();themeTrack?.silence();washroomTrack?.silence();heardWash=false;}
+    if(name==='pause'||name==='home'||name==='end'||readingSolo()){pianoTrack?.silence();themeTrack?.silence();washroomTrack?.silence();heardWash=false;}
     if(name && document.pointerLockElement === canvas) document.exitPointerLock();
     $('home').hidden = name!=='home'; $('hud').hidden = !game || name==='home';
     $('pause').hidden = !game; $('overlay').hidden = !name || name==='home';
+    $('hud').inert=!$('overlay').hidden;
     if(!$('overlay').hidden){dlg.className='';dlg.focus({preventScroll:true});}
   }
-  function modal(name,title,body,cls='') {
+  function modal(name,title,body,cls='',actions='') {
     setPanel(name);dlg.className=cls;
-    dlg.innerHTML='<div class="dialogHead"><h2 id="modalTitle">'+escapeHtml(title)+'</h2><button class="close" aria-label="닫기" data-do="close">×</button></div><div class="dialogBody">'+body+'</div>';
+    dlg.innerHTML='<div class="dialogHead"><h2 id="modalTitle">'+escapeHtml(title)+'</h2>'+actions+'<button class="close" aria-label="닫기" data-do="close">×</button></div><div class="dialogBody">'+body+'</div>';
     dlg.setAttribute('aria-labelledby','modalTitle');
   }
   function lockMouse() {
@@ -323,7 +326,7 @@
       if(result.notice)toast(result.notice);
       else if(game.lastEvent!==previous.lastEvent && game.log[0])toast(game.log[0]);
       else if(lightNotice)toast(lightNotice);
-      if(panel==='piano'&&game.music.sealed)closePanel(false);
+      if(panel==='piano' && (game.music.sealed || !game.music.startedAt))closePanel(false);
       if(panel==='piano')pianoStatus();
       if(panel==='journal')journalText();
       if(game.phase==='won'||game.phase==='lost')ending();hud(true);
@@ -331,7 +334,7 @@
       else if(epoch===generation && (!netFail++||packet.action))toast(e.message||'서버 응답을 기다리고 있습니다.');}
     finally{if(epoch===generation)syncing=false;}
   }
-  function pose(){return {x:camera.x,z:camera.z,floor:camera.floor,yaw:camera.yaw,pitch:camera.pitch,lamp:camera.lamp && panel!=='journal',warp:camera.warp||0};}
+  function pose(){return {x:camera.x,z:camera.z,floor:camera.floor,yaw:camera.yaw,pitch:camera.pitch,lamp:camera.lamp,warp:camera.warp||0};}
   function command(action='') {
     if(!game || game.phase!=='active')return;
     if(session){if(action && pending.length<10)pending.push(action);sync();return;}
@@ -352,19 +355,34 @@
     if(c.kind==='piano' && !game.music.sealed){command('use');piano();return;}
     command(own().trapped?'knock':'use');
   }
+  function timeLeft(until){
+    const seconds=Math.max(0,Math.ceil((until-(session?game.tickAt:soloClock))/1000));
+    return Math.floor(seconds/60)+'분 '+String(seconds%60).padStart(2,'0')+'초';
+  }
   function piano(){
     const keyboard=Object.keys(noteHz).map((n,i)=>'<button data-note="'+n+'" aria-label="'+n+', 숫자 '+(i+1)+'"><span>'+n+'</span><small>'+(i+1)+'</small></button>').join('');
-    modal('piano','음악실 피아노','<p id="pianoInfo"></p><div class="pianoKeys">'+keyboard+'</div><div class="row"><button class="primary" id="affix" data-do="affix">뚜껑에 부적 붙이기</button><button data-do="close">건반에서 손 떼기</button></div>','keyboardDialog');
+    const score='<div id="fold" hidden><button id="consult" data-do="score" aria-controls="foundNotes" aria-expanded="false">악보 펼치기</button><span id="foundNotes" hidden></span></div>';
+    modal('piano','음악실 피아노','<p id="pianoInfo"></p>'+score+'<div class="pianoKeys">'+keyboard+'</div><div class="row"><button class="primary" id="affix" data-do="affix">뚜껑에 부적 붙이기</button><button data-do="close">건반에서 손 떼기</button></div>','keyboardDialog');
     pianoStatus();
   }
   function pianoStatus(){
     if(panel!=='piano'||!$('pianoInfo'))return;
     const m=game.music;
-    const support=m.steadyBy?'박자가 일정하다':m.guardBy?'문틈의 그림자가 멎었다':'건반이 작게 떨린다';
+    const c=game.mystery;
+    const support=c.chalkNotes.length<2?'처음 두 칸에 분필 가루만 남았다.':!c.mirrorNote?'마지막 한 칸이 물에 번졌다.':
+      RULES.supportsPianist(m,seat)?'건반의 떨림이 잦아들었다.':game.practice?'메트로놈의 추를 먼저 고정하세요.':'창가의 추가 흔들릴 때마다 건반이 떨린다.';
     const missing=MYSTERY.missingSeal(game);
-    const status=m.progress===3?(missing||'두 조각의 먹선이 이어졌다.'):support;
-    setText($('pianoInfo'),'연주 '+m.round+' / 4　·　건반 '+m.progress+' / 3　·　'+status);
-    $('affix').disabled=m.progress!==3 || Boolean(missing);
+    const status=m.progress===3?'시계는 아직 간다. '+(missing||'두 조각의 먹선이 이어졌다.'):support;
+    const score=RULES.scoreLine(game,seat);
+    $('fold').hidden=!score || m.progress===3;
+    if($('fold').hidden)$('foundNotes').hidden=true;
+    const open=!$('foundNotes').hidden;
+    setText($('foundNotes'),open?score:'');
+    setText($('consult'),open?'악보 접기':'악보 펼치기');
+    $('consult').setAttribute('aria-expanded',String(open));
+    const limit=m.due?'　·　네 번째 곡 끝까지 '+timeLeft(RULES.finalDeadline(m)):'';
+    setText($('pianoInfo'),'연주 '+m.round+' / 4　·　건반 '+m.progress+' / 3'+limit+'\n'+status);
+    $('affix').hidden=$('affix').disabled=m.progress!==3 || Boolean(missing);
     for(const b of dlg.querySelectorAll('[data-note]'))b.disabled=m.progress===3;
   }
   function keyNote(n){
@@ -374,8 +392,25 @@
     key?.animate?.([{background:'#b0be91'},{background:'#e2dfcb'}],{duration:240});
     command('note:'+n);pianoStatus();
   }
+  function showReflection(open){
+    const button=$('reflect'),question=$('question');
+    const text=open?RULES.reflection(game,seat):'';
+    question.hidden=!text;
+    setText(question,text);
+    button.setAttribute('aria-expanded',String(Boolean(text)));
+    setText(button,text?'생각 접기':'생각 정리');
+  }
   function journalText(){
-    setText($('journalText'),RULES.notes(game,seat));
+    const {current:notes,archive}=RULES.journalPages(game,seat);
+    const question=RULES.reflection(game,seat);
+    if(!$('question').hidden && ($('journalText').textContent!==notes || $('question').textContent!==question))showReflection(false);
+    lastPage=game.book===seat?RULES.notes(game,seat):'';
+    $('past').hidden=!archive;
+    if(!archive)$('past').open=false;
+    setText($('oldEntries'),archive);
+    $('bookBtn').classList.toggle('newPage',false);
+    $('reflect').hidden=!question;
+    setText($('journalText'),notes);
     const {sealLeft,sealRight}=game.mystery;
     const rubbing=$('sealRubbing');
     rubbing.hidden=game.day!==2 || game.book!==seat || !(sealLeft || sealRight);
@@ -386,11 +421,16 @@
     }
     $('giveBook').hidden=game.mode==='solo' || game.book!==seat;
   }
-  function journal(read=true) {
+  function journal(){
     if(!game)return;
-    if(read)command('read');
+    clearTimeout(toastTimer);$('toast').textContent='';
+    const reflect='<button id="reflect" data-do="reflect" aria-expanded="false" aria-controls="question" hidden>생각 정리</button>';
+    const question='<div id="question" role="status" hidden></div>';
+    const past='<details id="past" hidden><summary>접어 둔 기록</summary><div id="oldEntries" class="noteBody"></div></details>';
     const scraps='<div id="sealRubbing" class="sealRubbing" role="img" hidden><i id="leftScrap" aria-hidden="true"></i><i id="rightScrap" aria-hidden="true"></i></div>';
-    modal('journal','괴담 수첩',scraps+'<div class="noteBody" id="journalText" aria-live="polite"></div><div class="row"><button id="giveBook" data-do="give">곁의 동료에게 건네기</button></div>','notebook');
+    modal('journal','괴담 수첩',question+scraps+'<div class="noteBody" id="journalText" aria-live="polite"></div>'+past+'<div class="row"><button id="giveBook" data-do="give">곁의 동료에게 건네기</button></div>','notebook',reflect);
+    dlg.scrollTop=0;
+    showReflection(false);
     journalText();
   }
   function pause(){
@@ -401,16 +441,17 @@
     if(!game||!own())return;
     const t=performance.now();if(!force && t<hudAt)return;hudAt=t+140;
     setText($('chapter'),game.practice?'음악실 봉인 연습':game.day+'일차');
+    if(game.book!==seat)lastPage='';
+    $('bookBtn').classList.toggle('newPage',game.book===seat && lastPage!==RULES.notes(game,seat));
     const a=game.science.sealed,b=game.music.sealed;
     $('seal1').classList.toggle('on',a);$('seal2').classList.toggle('on',b);
     setText($('sealed'),'봉인 '+(+a + +b)+' / 2');setText($('objective'),RULES.objective(game,seat));
     const clock=session?game.tickAt:soloClock,m=game.music;
     $('musicCue').hidden=!m.due || m.sealed || game.phase!=='active';
     if (!$('musicCue').hidden) {
-      const remaining=Math.max(0,Math.ceil((m.due-clock)/1000));
-      const cue=clock<m.hushUntil?'문고리 너머의 정적':m.progress===3?'마지막 음이 멎었다':m.steadyBy?'메트로놈 고정':m.guardBy?'문틈 주시 중':'피아노 연주';
-      const timeLeft=Math.floor(remaining/60)+'분 '+String(remaining%60).padStart(2,'0')+'초';
-      setText($('musicCue'),cue+'　'+m.round+' / 4 · '+timeLeft);
+      const cue=clock<m.hushUntil?'문고리 너머의 정적':m.steadyBy?'메트로놈 고정':m.guardBy?'문틈 주시 중':'피아노 연주';
+      setText($('musicCue'),m.progress===3?'봉인까지 남은 시간　'+timeLeft(RULES.finalDeadline(m)):
+        cue+'　'+m.round+' / 4 · 이번 곡 '+timeLeft(m.due));
     }
     pianoStatus();
     const other=Object.entries(game.players).find(([key])=>key!==seat)?.[1];
@@ -491,7 +532,9 @@
       case 'close':closePanel();break;case 'home':home();break;case 'create':enterRoom(false);break;case 'solo':startSolo();break;
       case 'musicPractice':startSolo(true);break;
       case 'copy':navigator.clipboard?.writeText(session.code).then(()=>toast('방 코드를 복사했습니다.')).catch(()=>toast('친구에게 화면의 방 코드를 알려주세요.'));break;
-      case 'give':command('give');if(!session)journal(false);break;
+      case 'score':$('foundNotes').hidden=!$('foundNotes').hidden;pianoStatus();break;
+      case 'reflect':showReflection($('question').hidden);break;
+      case 'give':command('give');break;
       case 'affix':command('use');if(panel==='piano' && game.music.sealed)closePanel();break;
       case 'rings':showSounds=!showSounds;openMap(false);break;
       case 'routes':routes=!routes;openMap(false);break;
@@ -531,7 +574,7 @@
   });
   document.addEventListener('keydown',e=>{
     if(panel && e.key==='Tab' && panel!=='home'){
-      const items=[...dlg.querySelectorAll('button:not(:disabled),input,[tabindex="0"]')];
+      const items=[...dlg.querySelectorAll('button:not(:disabled),input,summary,[tabindex="0"]')].filter(el=>el.getClientRects().length);
       if(items.length && ((e.shiftKey&&[items[0],dlg].includes(document.activeElement))||(!e.shiftKey&&document.activeElement===items.at(-1)))){e.preventDefault();items[e.shiftKey?items.length-1:0].focus();}
       return;
     }
@@ -540,7 +583,7 @@
     if((e.key==='Enter'||e.key===' ') && e.target.dataset.room){e.preventDefault();selectedRoom=e.target.dataset.room;openMap(false);return;}
     if(panel==='piano' && /^[1-7]$/.test(e.key) && !e.repeat){keyNote(Object.keys(noteHz)[Number(e.key)-1]);return;}
     if(!game||game.phase!=='active')return;
-    if(panel){if((e.code==='KeyN'&&panel==='journal')||(e.code==='KeyM'&&panel==='map')){e.preventDefault();closePanel();}return;}
+    if(panel){if(!e.repeat && ((e.code==='KeyN'&&panel==='journal')||(e.code==='KeyM'&&panel==='map'))){e.preventDefault();closePanel();}return;}
     if(['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft','ShiftRight'].includes(e.code)){e.preventDefault();keys.add(e.code);return;}
     if(e.repeat)return;
     if(e.code==='KeyE')interact();if(e.code==='KeyF')lamp();if(e.code==='KeyM')openMap();if(e.code==='KeyN')journal();if(e.code==='KeyP')pause();
@@ -590,9 +633,9 @@
     requestAnimationFrame(drawFrame);if(document.hidden){lastTime=t;return;}
     const elapsed=Math.max(0,t-(lastTime||t));lastTime=t;
     const dt=Math.min(.06,elapsed/1000);
-    if(!session && game?.phase==='active' && panel!=='pause')soloClock+=elapsed;
+    if(!session && game?.phase==='active' && panel!=='pause' && !readingSolo())soloClock+=elapsed;
     walk(dt,t);
-    if(game && t>stepAt){stepAt=t+(game.phase==='waiting'?650:session?125:100);if(session && ['active','waiting'].includes(game.phase))sync();else if(!session && game.phase==='active'&&panel!=='pause')command('');hud();}
+    if(game && t>stepAt){stepAt=t+(game.phase==='waiting'?650:session?125:100);if(session && ['active','waiting'].includes(game.phase))sync();else if(!session && game.phase==='active'&&panel!=='pause'&&!readingSolo())command('');hud();}
     ambient(t);
     const frameRate=game&&!panel?(quality==='low'?30:60):(game?20:12);
     if(t<frameAt)return;frameAt=t+1000/frameRate-1;

@@ -3,13 +3,18 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
   const {paper,metal,wood,paint,glass}=mat;
   function build(model){const m=meshBuilder();model(m);return m.finish();}
   function printOnPage(m,text,y,w,d){
-    m.top(text,0,y,0,w,d,'#fff1d8',.04);
+    m.top(text,0,y,0,w,d,'#f8f3e5');
   }
   const memo=build(m=>{
-    m.box(0,.004,0,.25,.008,.18,'#a79a7c',paper);
-    printOnPage(m,'memo',.009,.246,.176);
-    m.box(.067,.010,-.079,.049,.0025,.013,'#847e6c',metal);
-    m.face([[-.124,.009,-.088],[-.061,.009,-.088],[-.122,.031,-.037]],[0,.92,.3],'#c9bca2',paper);
+    // A folded school note with a slightly raised corner and a bent wire clip.
+    m.box(0,.004,0,.322,.008,.232,'#9a8466',paper);
+    printOnPage(m,'memo',.009,.319,.229);
+    const wire=[[-.116,-.092],[-.116,-.127],[-.094,-.127],[-.094,-.065],[-.110,-.065],[-.110,-.102]];
+    for(let i=1;i<wire.length;i++){
+      const [x,z]=wire[i-1],[u,v]=wire[i];
+      m.beam([x,.011,z],[u,.011,v],.0018,'#914034',metal,6);
+    }
+    m.face([[-.161,.009,-.116],[-.095,.009,-.116],[-.159,.039,-.059]],[0,.89,.46],'#ac9a76',paper);
   });
   const log=build(m=>{
     m.box(0,.006,0,.32,.022,.24,'#4a5950',wood);
@@ -34,7 +39,7 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
     m.box(.087,.014,.012,.012,.014,.026,bronze,metal);
     m.beam([-.07,.013,0],[-.096,.013,-.034],.004,'#797464',metal);
     m.box(-.111,.012,-.055,.077,.012,.045,'#985446',paint);
-    m.top('number2',-.111,.0186,-.055,.056,.031);
+    m.top('infirmaryTag',-.111,.0186,-.055,.071,.042);
     m.box(.034,.021,0,.105,.003,.004,'#dbc797',metal);
   });
   // Smooth elliptical sections with a separate normal on each shoulder.
@@ -75,6 +80,9 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
       [-.114,.039,.041],[-.089,.040,.041],[-.060,.039,.040],[-.048,.037,.038],[-.028,.030,.032],
       [-.014,.027,.030],[-.009,.033,.034],[-.006,.034,.034],[0,.033,.033],[.005,.027,.028]],
       .0397,['#a84c34','#893e30'],paint);
+    // Dried cobalt on the handle matches the stain in the model's slot.
+    m.round(-.087,.078,.004,.018,.003,.014,'#26558a',paint);
+    m.round(-.063,.079,-.008,.008,.003,.007,'#294e75',paint);
     turned(m,[[.005,.022,.023],[.021,.020,.020],[.026,.009,.009],[.119,.009,.009],
       [.131,.005,.015],[.158,.002,.016]],.0397,['#bcbdb0'],metal);
   });
@@ -154,7 +162,7 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
     for(let i=0;i<16;i++)B(.092+i*.034,1.346,.045,.009,.336,.006,'#536a61',glass);
     B(.348,1.346,.048,.02,.36,.008,'#949782',metal);
     B(.347,1.07,.033,.412,.126,.024,'#544e38',metal);
-    m.label(.347,1.07,.047,.38,.096,'교구 보관','paper',.015);
+    m.front('caseTag',.347,1.07,.047,.38,.096,'#fff9e9',.015);
     B(.594,.899,.034,.102,.303,.023,'#30413c',metal);
     m.asset('lockerPull',[1.2,1.19,.83],[.594,.832,.045],{'#b7b096':'#d1bf92'});
     B(.594,.794,.053,.048,.063,.017,'#bc9964',metal);
@@ -175,8 +183,10 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
         bind(find.mesh,spot.targetX,rise+find.y,spot.targetZ,find.yaw);
     }
     if(floor===1){
-      bind(memo,S.deskMemo.targetX,.834,S.deskMemo.targetZ,-.17);
-      bind(log,S.broadcastLog.targetX,.832,S.broadcastLog.targetZ,.19);
+      if(game?.day!==2){
+        bind(memo,S.deskMemo.targetX,.834,S.deskMemo.targetZ,-.17);
+        bind(log,S.broadcastLog.targetX,.832,S.broadcastLog.targetZ,.19);
+      }
       bind(cab,cabinet.x,0,cabinet.z,cabinet.yaw);
       // Its hinge stays at the left edge of the centre compartment.
       bind(lockerDoor,cabinet.x-cabinet.d/2-.022,0,cabinet.z-.35,cabinet.yaw-(mystery?.cabinetOpen?1.62:0));
@@ -374,6 +384,107 @@ function makeFoyerPrints(c){
       }
     }
   });
+  tile('atlas',1024,832,384,192,'#6b9da0',()=>{
+    if(typeof Path2D==='undefined')return;
+    // Hand-drawn coastlines in degrees east, north. Leave the two-pixel
+    // sampling margin around the map and wrap across the Atlantic seam.
+    c.save();c.translate(192,96);c.scale(380/360,-188/180);c.translate(-122,0);
+    c.lineJoin=c.lineCap='round';
+    const sea=c.createLinearGradient(0,-90,0,90);
+    for(const [stop,col] of [[0,'#b7c9bb'],[.2,'#638e99'],[.5,'#77adab'],[.8,'#628e9b'],[1,'#b7c9bb']])sea.addColorStop(stop,col);
+    rect(-61,-93,366,186,sea);
+    function draw(d,fill,stroke='#375b57',width=.55,copies=[0,360]){
+      const path=new Path2D(d);
+      for(const wrap of copies){
+        c.save();c.translate(wrap,0);
+        if(fill){
+          c.strokeStyle='#d6e5c754';c.lineWidth=2;c.stroke(path);
+          c.fillStyle=fill;c.fill(path);
+        }
+        c.lineWidth=width;c.strokeStyle=stroke;c.stroke(path);c.restore();
+      }
+    }
+    const asia='#e2c47f',europe='#c6bc95',islands='#c4c781',ice='#e6e2c9';
+    draw(`M60 69 69 73 74 69 83 73 102 77 114 74 125 73 132 71 142 72 151 70 161 69 171 70 189 66
+      180 64 181 62 171 60 164 60 163 56 156 51 156 56 162 61 151 59 143 59 137 54 141 51 138 46
+      131 43 130 41 127 40 129.5 37 129 35 126 34.4 126.5 37 124.5 38 124 40 121 39 122 41
+      118 39 119 37 123 37 120 35 122 31 121 28 118 24 113 22 109 21 107 21 106 19 109 14
+      109 11 105 9 104 11 101 13 100 8 104 2 103 1 100 5 98 9 99 16 95 16 92 21 89 22
+      86 21 80 16 80 10 77 8 73 16 72 21 69 22 68 24 62 25 57 25 49 30 53 25 57 24
+      60 22 58 18 52 16 44 13 40 20 35 28 33 31 36 36 30 36 26 39 29 41 36 42 41 42 51 47 58 53Z
+      M49 71 57 75 68 77 61 74Z M97 79 106 81 105 78Z M137 75 145 76 143 74Z
+      M142 54 145 50 143 46 142 49Z M141 45.5 146 43 144 42 141 41Z
+      M141 41 142 38 140 35 136 34 134 34.5 131 34 133 35.5 137 37 140 39Z
+      M130 34 132 33 131 31 130 32Z M132 33 135 34 134 32.8Z M120 22 121 25 122 24 121 22Z
+      M109 20 111 19 109 18 108 19Z M80 10 82 7 80 6Z`,asia);
+    draw('M124 40 126 41 128 41.5 129 43 130.6 42.5 129.5 40.6 127.5 39.7 129.7 37 129 35 126.2 34.4 126.5 37.5 124.5 38Z M126 33.4h1','#d78357','#783e2b',.48);
+    draw(`M60 69 58 53 51 47 41 42 37 45 33 44 29 46 28 41 24 40 24 37 22 36 19 41 14 45 12 44
+      18 40 16 38 10 44 8 44 4 43 3 41 -1 37 -6 36 -9 37 -9 43 -2 44 -1 47 -5 49 2 51
+      9 54 9 57 11 57 12 54 20 55 24 57 29 60 22 60 24 65 20 65 18 60 14 56 11 59 6 58 5 62
+      13 67 19 69 28 71 40 68 41 66 33 66 39 64 45 67Z
+      M-6 50 1 51 1 53 -3 55 -2 58 -6 58 -5 55 -4 53Z M-10 52 -8 55 -6 54 -6 52Z
+      M-24 66 -15 66 -13 64 -21 63Z M9 43 10 39 8 40Z M13 38 16 38 15 37Z`,europe);
+    draw(`M-17 15 -16 22 -10 29 -6 35 2 36 10 37 12 33 20 31 24 32 31 31 35 23 40 16 43 12 51 12
+      49 7 42 0 39 -5 40 -11 35 -18 36 -23 32 -26 28 -33 19 -35 16 -30 12 -18 13 -10 9 -2
+      10 4 5 5 0 5 -8 4 -14 9Z M49 -12 50 -16 46 -25 44 -25 43 -21 45 -16Z`,'#e5ae72');
+    draw(`M-168 66 -161 71 -149 70 -139 69 -131 71 -120 68 -108 69 -98 68 -94 71 -86 68 -82 63
+      -91 63 -94 58 -82 55 -80 51 -77 55 -77 62 -70 60 -65 58 -61 55 -56 52 -66 49 -60 46
+      -67 45 -71 42 -75 40 -76 36 -81 31 -80 26 -82 25 -84 30 -91 29 -96 28 -97 22 -94 18
+      -90 19 -87 22 -86 17 -83 15 -83 10 -78 9 -78 7 -83 8 -89 14 -96 16 -103 18 -109 23
+      -114 31 -110 23 -114 25 -117 32 -122 37 -125 44 -123 48 -129 52 -135 58 -148 61 -156 57
+      -165 55 -161 60 -166 62 -160 64Z M-126 71 -115 73 -101 72 -111 69Z M-98 75 -88 75 -92 72Z
+      M-90 72 -79 74 -72 72 -62 67 -68 63 -79 66 -74 69Z M-94 82 -66 83 -64 78 -86 76Z
+      M-59 47 -56 52 -53 47Z M-85 22 -80 23 -74 20 -78 20Z M-74 19 -70 20 -68 18 -72 18Z`,'#bac181');
+    draw(`M-78 8 -74 11 -71 12 -63 10 -60 8 -52 4 -50 0 -44 -2 -35 -6 -38 -14 -41 -21 -48 -25
+      -53 -33 -58 -35 -62 -41 -66 -45 -69 -51 -65 -55 -73 -54 -76 -47 -73 -38 -71 -29 -70 -18
+      -76 -13 -81 -5 -80 1Z`,'#d49776');
+    draw(`M113 -22 116 -20 122 -17 126 -14 131 -12 137 -13 141 -17 143 -11 146 -17 153 -26
+      150 -36 146 -39 140 -36 137 -34 133 -32 124 -33 117 -35 114 -30Z M145 -41 149 -41 147 -44Z
+      M166 -46 173 -41 174 -42 170 -46Z M174 -41 175 -36 178 -38Z
+      M131 -1 136 -3 141 -2 148 -6 151 -10 143 -8 138 -5 134 -5Z`,'#dfb884');
+    draw(`M95 6 100 4 106 -4 105 -6 100 -2Z M106 -6 115 -8 113 -9 106 -8Z M116 -8 123 -8 119 -9Z
+      M109 1 112 3 117 7 119 5 117 1 116 -4 111 -3Z M120 -5 119 0 124 2 121 0 123 -3 121 -2Z
+      M120 18 122 18 123 13 121 14Z M123 12 125 11 124 9Z M123 8 127 9 126 6 124 6Z`,islands);
+    draw('M-74 77 -58 82 -36 84 -12 81 -21 75 -23 70 -39 64 -44 60 -50 63 -56 72Z M11 79 25 80 17 77Z',ice);
+    draw(`M-64 -71 -45 -79 -20 -72 14 -70 40 -67 67 -68 80 -66 96 -67 112 -66 135 -67 160 -70
+      168 -79 190 -78 203 -77 220 -75 255 -73 280 -74 297 -64 302 -64 296 -71 315 -79 315 -94 -64 -94Z`,ice,'#375b57',.55,[0]);
+    draw('M47 46 52 47 51 43 54 39 49 37 48 41Z M28 42 31 46 36 44 41 43 38 41 32 42Z M-92 48 -86 49 -80 46 -84 44 -86 42 -86 46Z M32 -1 34 -1 33 -3Z','#67979b');
+    for(const [x,y] of [[128,26],[148,45],[152,47],[156,49],[168,54],[176,52],[185,52],[191,53],
+      [201,22],[203,21],[205,19],[155,-6],[160,-9],[165,-21],[178,-18],[188,-14],[210,-17],[299,15],[-24,16]])
+      rect(x-.65,y-.6,1.3,1.2,'#e6d5a2');
+    // Mountain chains and rivers in the faded second ink of a classroom atlas.
+    draw('M67 34L74 37 80 31 90 28 98 29 101 25M76 36L88 32 96 34M-126 57L-114 45 -110 34 -103 24M-76 4L-78 -8 -67 -19 -71 -39M4 45L10 47 16 47',null,'#95634473',1.8);
+    draw('M92 33L101 28 104 29 108 31 115 30 121 31M96 35L104 37 106 41 111 41 111 35 119 37M31 30L33 23 31 15 32 1M-73 -5L-63 -4 -56 -2 -50 0M-94 46L-90 37 -91 30',null,'#427d86bc',.65);
+    for(let a=-60;a<=305;a+=15)line(a,-92,a,92,'#25484b77',a%30?.42:.72);
+    for(let b=-75;b<=75;b+=15)line(-61,b,305,b,b?'#25484b77':'#9c3c28cf',b%30?.42:b?.72:1.05);
+    c.setLineDash([2,1.6]);
+    for(const b of [-66.5,-23.5,23.5,66.5])line(-61,b,305,b,'#734733a8',.62);
+    c.restore();
+  });
+
+  tile('hose',1408,832,92,192,null,()=>{
+    for(const [i,letter] of ['소','화','전'].entries()){
+      c.save();c.translate(46,34+62*i);c.scale(1.52,1);
+      word(letter,0,0,49,'#a5291f',49);c.restore();
+    }
+  });
+  tile('inspection',1500,832,184,56,paper,()=>word('화 재 발 신 기',92,29,23,'#502d22',170));
+  tile('press',1500,888,132,64,null,()=>word('누 름',66,32,41,'#8b2e22',116));
+  function pharmacyMark(x,y){
+    c.save();c.translate(x,y);
+    rect(-13,-31,26,14,ink);rect(-21,-18,42,46,ink);
+    rect(-17,-14,34,38,paper);rect(-11,2,22,6,red);rect(-3,-6,6,22,red);
+    c.restore();
+  }
+  tile('infirmaryTag',1684,832,184,112,paper,()=>{
+    pharmacyMark(37,55);word('03',120,42,70,ink,95);word('숙직 일지 참조',121,90,17,red,109);
+  });
+  tile('caseTag',1684,944,312,80,paper,()=>{
+    pharmacyMark(37,41);word('교 구 보 관',161,41,38,ink,158);
+    rect(249,12,2,56,red);word('03',280,41,33,red,50);
+  });
+
+
   return uv;
 }
 
@@ -611,15 +722,23 @@ function makeSchoolPrints(c,cast){
   });
   for(let k=0;k<2;k++)tile(k?'log':'memo',592+k*384,1488,384,300,'#d7c9a6',()=>{
     frame(17,15,350,268,'#876640',2);
-    text(k?'숙 직 일 지':'당번에게',189,48,31,ink,219,'Batang,serif');
-    line(33,73,350,73,ink,2);
-    for(let y=106;y<274;y+=28){
-      line(35,y,350,y,'#8f7e5d',1.3);
-      if(k)line(95,75,95,y,'#8f7e5d',1.2);
-      const x=k?109:39;
-      for(let j=0;j<8;j++)line(x+j*26,y-13+rand()*6,x+(j+1)*26,y-7-rand()*6,'#55504a',2+rand());
+    text(k?'숙 직 일 지':'1-A  당번',190,49,42,'#221711',243);
+    line(33,77,350,77,ink,2);
+    for(let y=128;y<270;y+=48)line(34,y,350,y,'#8f7e5d',1.5);
+    if(k){
+      line(111,77,111,272,'#8f7e5d',1.5);
+      for(const [i,pair] of [['교구','심장 모형'],['인계','1-A  당번'],['기타','공구 대출']].entries()){
+        text(pair[0],72,104+i*48,24,ink);text(pair[1],231,104+i*48,30,'#3c4654');
+      }
+      frame(279,221,60,48,'#933e2b',3);text('확인',309,246,22,'#933e2b');
+    }else{
+      c.save();c.translate(190,105);c.rotate(-.042);
+      text('거울에 쓴 번호가',0,0,37,'#0e202e',296);
+      text('또 지워졌다.',-32,47,37,'#0e202e',238);
+      text('김서윤',74,133,43,'#391911');c.restore();
+      for(let j=0;j<12;j++)circle(73+rand()*83,214+rand()*21,4+rand()*25,'#63674511');
+      line(8,149,376,149,'#774e312f',4);line(8,153,376,153,'#f6eacb66',2);
     }
-    c.save();c.translate(312,240);c.rotate(.12);frame(-28,-28,56,56,brown,4);text('확인',0,0,20,brown);c.restore();
   });
   tile('file',1360,1488,304,232,'#c5b898',()=>{
     frame(8,8,288,216,'#664d3a',3);text('출   석   부',152,80,35,ink);

@@ -591,7 +591,7 @@ function createSchoolRenderer(canvas) {
       // The switches control every powered source. Only exterior skylight
       // and a hand-held beam remain when the school is without power.
       bool hall=world.z>7.2 && world.z<10.96;
-      float blue=hall?max(0.,world.z-7.24)*.27:max(0.,1.-world.z*.18);
+      float blue=hall?max(0.,world.z-7.24)*.27:clamp(1.-world.z*.18,0.,1.57);
       float rimLight=max(0.,dot(n,vec3(-.21,.45,hall?.86:-.86)));
       vec3 illumination=vec3(.078,.112,.15)*(.76+.14*n.y+.08*n.z);
       illumination+=vec3(.072,.117,.17)*blue*(.24+.76*rimLight);
@@ -712,7 +712,14 @@ function createSchoolRenderer(canvas) {
           }
         }
       }
-      gl_FragColor=vec4(toneAndFog(color),1.);
+      // A little cold light between the ridge, treeline and school wall.
+      // Fade to the same horizon on both storeys, independently of room power.
+      vec3 shaded=toneAndFog(color);
+      if(world.z<-.5){
+        float mist=smoothstep(.5,44.,-world.z);
+        shaded=mix(shaded,vec3(.094,.162,.227),.69*mist);
+      }
+      gl_FragColor=vec4(shaded,1.);
     }`;
   function shader(type,source) {
     const s=gl.createShader(type); gl.shaderSource(s,source); gl.compileShader(s);
@@ -1176,12 +1183,33 @@ function createSchoolRenderer(canvas) {
           p[1]=offset[1]+y*cp+z*sp;p[2]=offset[2]+z*cp-y*sp;
           normal[1]=(ay*cp+az*sp)/length;normal[2]=(az*cp-ay*sp)/length;
         }
-        const index=corner(p,normal,tint,mat,0,null,.17+.83*ao);
+        const pilot=name==='fireCabinet' && mat===6;
+        const index=corner(p,normal,tint,mat,pilot?.78:0,null,.17+.83*ao);
         cache.set(key,index);
         return index;
       }
+      // Split the atlas seam per triangle and share the longitude at each pole.
+      // The engraved brass ring and stand keep their ordinary Blender materials.
+      function globeFace(i){
+        const angle=23.5*Math.PI/180,cs=Math.cos(angle),sn=Math.sin(angle);
+        const [l,t,r,b]=foyerMarks.get('atlas');
+        const corners=[0,2,4].map(step=>{
+          const j=6*tri.getUint16(i+step,true);
+          const x=pos.getInt16(j,true)*.0001,y=pos.getInt16(j+2,true)*.0001-.264,z=pos.getInt16(j+4,true)*.0001;
+          const h=x*cs-y*sn,up=x*sn+y*cs,ring=Math.hypot(h,z);
+          return {p:[offset[0]+x,offset[1]+y+.264,offset[2]+z],n:[x/.145,y/.145,z/.145],
+            u:ring<.001?null:Math.round((.5+Math.atan2(h,z)/(2*Math.PI))*32)%32/32,
+            v:.5-Math.atan2(up,ring)/Math.PI};
+        });
+        if(corners.some(q=>q.u>.75))for(const q of corners)if(q.u===0)q.u=1;
+        const pole=corners.find(q=>q.u===null);
+        if(pole)pole.u=corners.reduce((u,q)=>u+q.u,0)/2;
+        face(corners.map(q=>q.p),corners.map(q=>q.n),'#ffffff',-4,0,
+          corners.map(q=>[l+(r-l)*q.u,t+(b-t)*q.v]));
+      }
       for(let i=0;i<tri.byteLength;i+=7){
         const swatch=tri.getUint8(i+6);
+        if(name==='deskGlobe' && SCHOOL_PROPS.palette[swatch][0]==='#729fa8'){globeFace(i);continue;}
         submit(vertex(tri.getUint16(i,true),swatch),vertex(tri.getUint16(i+2,true),swatch),vertex(tri.getUint16(i+4,true),swatch));
       }
     }
@@ -1899,8 +1927,11 @@ function createSchoolRenderer(canvas) {
         }else if(p.room.startsWith('class')&&w>1.25){
           journal(.393,-.034,'#60322a','file',.46,.334);
           pencil(.039,.07,-1.34,'#755139');
-          B(-.315,.836,-.03,.264,.012,.154,'#433c31',WOOD);
-          for(let j=0;j<5;j++)B(-.397+j*.038,.852,-.032,.023,.023,.126,j===2?'#b07066':cream,CHALK);
+          if(p.room==='class1a')m.asset('deskGlobe',[1,1,1],[-.354,.83,-.025]);
+          else{
+            B(-.315,.836,-.03,.264,.012,.154,'#433c31',WOOD);
+            for(let j=0;j<5;j++)B(-.397+j*.038,.852,-.032,.023,.023,.126,j===2?'#b07066':cream,CHALK);
+          }
         }else if(p.room==='art'){
           pot(-half+.212,.831,-.23,[[0,.091],[.208,.113],[.208,.102]],'#815740',PAINT);
           for(let j=-3;j<=3;j++){
@@ -2155,6 +2186,7 @@ function createSchoolRenderer(canvas) {
           if(classTitle[p.room]){
             L(-.11*w,1.922,.099,w*.359,.209,classTitle[p.room],'chalkMark',.015);
             L(x+w*.076,2.086,.10,.423,.086,'당 번','chalkMark',.015);
+            if(p.room==='class1a')L(x+w*.082,1.97,.107,.45,.099,'김 서 윤','chalkMark',.015);
             for(let i=0;i<3;i++)B(-.11*w,1.798-i*.008,.098,w*(.330-i*.053),.005,.003,'#889785',CHALK);
           }
         }
@@ -2304,7 +2336,9 @@ function createSchoolRenderer(canvas) {
     }
   }
   function buildFloor(plan,floor){
-    const m=meshBuilder(true),g=meshBuilder(),{box:B,set:S,label:L,face:F}=m;
+    // Smaller floor cells let the existing frustum tests skip the furniture
+    // behind a wall without splitting every prop into its own draw call.
+    const m=meshBuilder(true,.5),g=meshBuilder(),{box:B,set:S,label:L,face:F}=m;
     const washroom=plan.rooms.find(r=>r.id==='restroom');
     function glazing(x,y,z,w,h,color){
       g.face([[x-w/2,y-h/2,z],[x+w/2,y-h/2,z],[x+w/2,y+h/2,z],[x-w/2,y+h/2,z]],[0,0,1],color,12);
@@ -2337,6 +2371,11 @@ function createSchoolRenderer(canvas) {
         for(const z of [r.z1+.24,r.z1+.32])B(cx,3.15,z,w-.22,.043,.044,'#898d7c',STEEL);
         for(let x=r.x1+1;x<r.x2;x+=3.5)B(x,3.13,r.z1+.28,.082,.068,.18,'#727c74',STEEL);
       }
+    }
+    for(const r of plan.rooms){
+      if(!['class1a','class1b','class2a'].includes(r.id))continue;
+      S(r.x2-.071,5.95,-Math.PI/2);
+      m.asset('wallFan',[1,1,1],[0,2.55,0]);
     }
     // Subtract each actual window aperture from every overlapping wall band.
     // Terminate inside the slab. A first-floor wall cap at exactly 3.4 m
@@ -2421,21 +2460,10 @@ function createSchoolRenderer(canvas) {
     // two leaves meet between art and science, so use the end wall there.
     for(const [x,z,yaw] of [[17.14,7.2,0],floor===1?[31.58,7.2,0]:[WORLD.width,8.095,-Math.PI/2]]){
       S(x,z,yaw);
-      // Enamel fire cabinet, glass pilot and brass thumb latch.
-      B(0,1.18,.113,.754,1.542,.107,'#604339',STEEL);
-      B(0,.998,.183,.679,1.052,.048,'#8d3c31',PAINT);
-      B(0,1.747,.181,.679,.318,.041,'#83362b',PAINT);
-      m.front('oxide',0,.998,.208,.668,1.033,'#e74c3a');
-      m.front('oxide',0,1.747,.203,.668,.312,'#de493b');
-      B(.25,1.06,.211,.056,.161,.027,'#362f28',STEEL);
-      B(.25,1.06,.23,.029,.101,.022,'#bbaa81',STEEL);
-      for(const [i,mark] of ['소','화','전'].entries())L(0,1.298-i*.195,.211,.141,.146,mark,'red',.08);
-      for(let j=0;j<4;j++)B(0,.579+j*.043,.213,.412,.015,.012,'#512b24',STEEL);
-      turned(m,-.141,1.747,.201,[[0,.117],[.039,.113],[.054,.092],[.054,0]],'#442c24',STEEL,true,14);
-      turned(m,-.141,1.747,.256,[[0,.081],[.022,.079],[.034,0]],'#aa4833',STEEL,true,14);
-      turned(m,.147,1.747,.201,[[0,.078],[.026,.078],[.033,0]],'#a39678',STEEL,true,12);
-      m.round(.147,1.747,.246,.063,.063,.046,'#b13420',GLASS);
-      B(.147,1.747,.291,.033,.031,.009,'#ff6840',PLAIN,1.04);
+      m.asset('fireCabinet',[1,1,1],[0,.28,.096]);
+      m.front('hose',0,1.02,.138,.18,.69);
+      m.front('inspection',0,1.625,.143,.13,.038);
+      m.front('press',.202,1.721,.165,.056,.026);
       B(0,2.481,.13,.03,1.063,.029,'#727c71',STEEL);
       turned(m,0,2.52,.133,[[0,.126],[.052,.137],[.089,.125],[.108,.08],[.111,0]],'#8a4737',STEEL,true,16);
     }
@@ -2472,6 +2500,16 @@ function createSchoolRenderer(canvas) {
           const delta=.09*Math.cos(i*4);
           B(0,h,.221,w+.36,.19,.066,i%2?'#6d5138':'#906440',WOOD);
           for(const s of [-1,1])B(s*(w/2+.066),h+delta*.55,.262,.026,.026,.018,dark,STEEL);
+        }
+      }else if(win.kind==='outside' && ['class1a','class1b','class2a','music'].includes(win.room)){
+        const rail=w/2+.16,metal='#7c806e';
+        m.beam([-rail,2.77,.253],[rail,2.77,.253],.017,metal,STEEL,8);
+        for(const s of [-1,1]){
+          const x=s*(rail-.025);
+          B(x,2.77,.09,.059,.104,.038,metal,STEEL);
+          m.beam([x,2.77,.09],[x,2.77,.253],.015,metal,STEEL,6);
+          B(s*rail,2.77,.253,.024,.045,.045,'#918b6c',STEEL);
+          m.asset('schoolCurtain',[-s,1,1],[s*(w/2+.08),2.77,.253]);
         }
       }else if(!inside && !win.clerestory && !yard){
         B(0,head+.091,.225,w+.445,.038,.045,'#5e635a',STEEL);
@@ -2796,6 +2834,39 @@ function createSchoolRenderer(canvas) {
     for(let i=0;i<7;i++)tree(mid+length*.62+4+rnd()*3,edge-.5+i*5.6,4.12+rnd()*3.36);
     tree(mid-7.2,edge+6.22,7.34,true);
     tree(mid+13.6,edge+7.64,6.12,true);
+    // Beyond the classroom windows, the back lane is much narrower than the yard.
+    // Two distant ridgelines keep the ground/sky join below the treetops upstairs.
+    for(let j=0;j<2;j++){
+      const z=-36-j*24;
+      let previous;
+      for(let i=-48;i<=48;i++){
+        const x=mid+i*2.2, height=5+j*4.2+1.3*Math.sin(x*.15+j*4)+1.1*Math.cos(x*.29)+rnd()*.52;
+        const peak=[x,height,z+rnd()*.8];
+        if(previous)F([previous,peak,[x,ground,z],[previous[0],ground,z]],[0,0,1],j?'#73939c':'#334c53');
+        previous=peak;
+      }
+    }
+    const fenceZ=-10.6;
+    B(mid,.38,fenceZ,98,1.62,.22,'#676960',PLASTER);
+    B(mid,1.21,fenceZ,98,.094,.34,'#505954',STEEL);
+    for(let x=-16;x<77;x+=4){
+      B(x,.52,fenceZ,.31,1.89,.35,'#7e8175',PLASTER);
+      B(x,1.49,fenceZ,.42,.095,.44,'#5e6964',STEEL);
+    }
+    for(let i=0;i<14;i++)tree(-16+6.9*i+rnd()*2,-14-rnd()*6,4.5+4.8*rnd());
+    for(const x of [7.3,22.7,33.25,47.95])tree(x,-6.4-rnd()*2,5.85+rnd()*2.16,true);
+    const pole='#575e57',wire='#202f32',span=22;
+    for(let i=0;i<5;i++){
+      const x=-11+i*span,z=-12.2;
+      beam([x,ground,z],[x,7.65,z],.14,pole,PLASTER,8);
+      B(x,7.18,z,.124,.124,2.7,pole,STEEL);
+      for(const dz of [-1.18,-.47,1.18]){
+        B(x,7.34,z+dz,.12,.22,.12,'#b7b797',STEEL);
+        if(!i)continue;
+        const cable=t=>[x+(t-1)*span,7.42-(2.44+.18*dz)*t*(1-t),z+dz];
+        for(let k=0;k<10;k++)beam(cable(k/10),cable((k+1)/10),.016,wire,STEEL,3);
+      }
+    }
     return m.finish();
   }
   function actor(kind){
@@ -3011,7 +3082,16 @@ function createSchoolRenderer(canvas) {
       ink.font='bold 67px Gungsuh, Batang, serif';
       ink.textAlign='center';ink.textBaseline='middle';
       ink.save();ink.translate(256,66);ink.rotate(-.037);ink.transform(1,0,-.11,1,0,0);
-      ink.fillStyle='#fff';ink.fillText(writing,0,0,490);ink.restore();
+      ink.fillStyle='#fff';
+      if(game.day===2){
+        ink.fillText(writing,-64,0,320);
+        // A blackboard, chalk tray and eraser drawn in the condensation.
+        ink.strokeStyle='#fff';ink.lineWidth=6;ink.lineJoin=ink.lineCap='round';
+        ink.strokeRect(112,-34,113,65);ink.fillRect(105,33,129,6);ink.fillRect(180,20,28,11);
+        ink.beginPath();ink.moveTo(130,-13);ink.lineTo(173,-15);
+        ink.moveTo(130,2);ink.lineTo(156,1);ink.stroke();
+      }else ink.fillText(writing,0,0,490);
+      ink.restore();
       gl.activeTexture(gl.TEXTURE0+2);gl.bindTexture(gl.TEXTURE_2D,inkTexture);
       gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,inkCanvas);
       lastInscription=writing;
@@ -3080,7 +3160,7 @@ function createSchoolRenderer(canvas) {
   // Solid partitions run from the outside wall to the corridor.
   // Keep every box straddling a wall or reaching a corridor opening.
   function behindPartition(x1,x2,z2){
-    return viewRoom && z2<viewRoom.z2-.06 && (x2<viewRoom.x1-.06||x1>viewRoom.x2+.06);
+    return viewRoom && z2>0 && z2<viewRoom.z2-.06 && (x2<viewRoom.x1-.06||x1>viewRoom.x2+.06);
   }
   function inView(b,floorY=0){
     if(behindPartition(b.x1,b.x2,b.z2))return false;

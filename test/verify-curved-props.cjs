@@ -11,7 +11,7 @@ test('Blender prop exports keep smooth shading, occlusion and deliberate hard ed
   const curved=new Set(['pupilDesk','dutyPC','dutyChair','phoneLamp','beamScale','janitor','linkLock','medChest',
     'chair','stockBottle','apothecary','flask','microscope','firstAid','pianoSeat',
     'testRack','bedRail','enamelTray','drawerPull','lockerPull','rolledDoor','paConsole','journal','gauze',
-    'entryBench','hallClock','lockerCoat']);
+    'entryBench','hallClock','lockerCoat','wallFan','schoolCurtain','fireCabinet','deskGlobe']);
   for(const [name,blocks] of Object.entries(pack.models)){
     if(name in pack.figureAttributes)continue;
     const [points,faces]=blocks.map(s=>Buffer.from(s,'base64'));
@@ -95,7 +95,7 @@ function frameDigest(wide){
     {WORLD:require('../world.js'),atob,gl,performance:{now:()=>1500},
      document:{createElement:()=>({getContext:()=>ctx})}});
   const game=require('../rules.js').create('solo',1000);
-  for(const [floor,x,z,yaw] of [[1,22.94,2.40,1.9],[2,24.08,4.52,-2.6]]){
+  for(const [floor,x,z,yaw] of [[1,22.94,2.40,1.9],[2,24.08,4.52,-2.6],[1,32.30,5.97,1.99],[1,17.18,8.78,-3.12]]){
     renderer.draw({floor,x,z,yaw,pitch:-.18,lamp:true},game,[],'normal',1500);
   }
   assert.ok(power?.length && power.every(v=>v===0),'every building light starts off, even with the flashlight enabled');

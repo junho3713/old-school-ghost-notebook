@@ -30,6 +30,49 @@
 .missionLine .track i{width:14px}
 .maplayout.floorPlan{grid-template-columns:minmax(0,1fr)}
 .notebook .row:has(button[hidden]){display:none}
+#bookBtn {position:relative}
+#bookBtn.newPage::after {
+  content:"";position:absolute;top:-3px;right:6px;width:9px;height:14px;
+  background:#ebad73;clip-path:polygon(0 0,100% 0,100% 100%,50% 73%,0 100%);
+}
+#fold {display:flex;gap:.6rem 1rem;align-items:center;flex-wrap:wrap}
+#fold button {font-size:.9rem}
+#foundNotes {padding:.5rem .75rem;background:#d8d3b9;color:#332e23;font:700 1rem/1.6 var(--serif)}
+#pianoInfo {white-space:pre-line;word-break:keep-all;line-height:1.8;font-variant-numeric:tabular-nums}
+.keyboardDialog button:disabled {cursor:default}
+.notebook {color-scheme:light;scrollbar-color:#756f57 #d8d3b9}
+.notebook .dialogHead {gap:.6rem}
+.notebook .dialogHead h2 {margin-right:auto}
+.notebook .noteBody,#question {word-break:keep-all;overflow-wrap:anywhere;line-break:strict}
+.notebook .noteBody::first-line {color:#6a3224;font-weight:800}
+.notebook .dialogHead {position:sticky;top:0;z-index:1;background:#d8d3b9;box-shadow:0 -24px 0 12px #d8d3b9}
+.notebook #past {margin-top:1rem;clear:both}
+.notebook summary {color:#394939;cursor:pointer;font-weight:700;line-height:2rem;padding:.5rem 0}
+.notebook summary:focus-visible {outline:2px solid #703829;outline-offset:1px}
+.notebook .noteBody {scroll-margin-top:4rem}
+#objective {word-break:keep-all}
+.keyboardDialog #pianoInfo {text-wrap:pretty}
+.notebook button:focus-visible {outline-color:#703829}
+.notebook .close:hover {background:#c3bfa7;color:#272e22}
+.notebook button#reflect {
+  padding:.42rem .7rem;min-height:38px;white-space:nowrap;font-size:.88rem;
+  color:#324537;background:transparent;border:1px solid #626b55;
+}
+.notebook button#reflect:is(:hover,[aria-expanded="true"]) {background:#3f493a;color:#fffce7}
+.notebook ::selection {color:#fffce7;background:#525d48}
+#question {
+  margin:0 0 1rem;padding:.5rem 0 .75rem;border-bottom:1px solid #866e58;
+  color:#643526;background:#d8d3b9;font:700 1rem/1.75 var(--serif);
+}
+#toast {width:max-content;word-break:keep-all;overflow-wrap:anywhere}
+@media(max-width:480px) {
+  #dialog.notebook {padding:1rem .85rem;border-left-width:6px!important}
+  .notebook .dialogHead {gap:.45rem;margin-bottom:.8rem}
+  .notebook .dialogHead h2 {font-size:1.3rem}
+  .notebook button#reflect,.notebook .close {min-height:44px;min-width:44px}
+  .notebook .sealRubbing {width:54px;height:68px;margin-left:8px}
+  .notebook .sealRubbing i::after {font-size:24px;width:34px;height:39px}
+}
 .sealRubbing {
   float: right;
   position: relative;
