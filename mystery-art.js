@@ -1236,3 +1236,79 @@ function makeSchoolPrints(c,cast){
     return tiles.get(name);
   };
 }
+
+// Rubbed pencil on the back of a piece of exercise paper. The four letters
+// are ink strokes so even a machine without a Korean font prints the slip.
+function drawMusicDoorSlip(c){
+  c.save();
+  c.beginPath();c.rect(0,0,208,236);c.clip();
+  c.lineCap='round';c.lineJoin='round';
+  let seed=444;
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  const carbon='#302821',ochre='#875337',red='#ae1c10',paper='#f1dfb8';
+  function rect(x,y,w,h,color){c.fillStyle=color;c.fillRect(x,y,w,h);}
+  function mark(color,width,...p){
+    c.beginPath();c.moveTo(p[0],p[1]);
+    for(let i=2;i<p.length;i+=2)c.lineTo(p[i],p[i+1]);
+    if(width){c.strokeStyle=color;c.lineWidth=width;c.stroke();}
+    else{c.fillStyle=color;c.fill();}
+  }
+  function loop(x,y,w,h,color,size){
+    const path=[];
+    for(let i=0;i<=28;i++){
+      const a=.67+i*.233;
+      path.push(x+w*Math.cos(a),y+h*Math.sin(a)-.12*w*Math.cos(a)+Math.sin(a*3)*.6);
+    }
+    mark(color,size,...path);
+  }
+  rect(0,0,208,236,paper);
+  for(let j=0;j<9;j++)rect(0,54+j*21,208,1,'#77817256');
+  for(let j=0;j<16;j++){
+    c.strokeStyle='#874f2e08';c.lineWidth=2;c.strokeRect(j,j,208-2*j,236-2*j);
+  }
+  for(let j=0;j<1300;j++)rect(random()*208,random()*236,1+3*random(),1,random()<.5?'#68401a16':'#fff8d844');
+  // 창가의 추
+  const ink=(...p)=>mark(carbon,4.4,...p);
+  ink(23,14,29,15);ink(15,21,37,19);ink(28,21,24,27,15,33);ink(26,26,36,30);
+  ink(43,13,43,33);ink(44,23,51,22);loop(34,41,10,6,carbon,4.1);
+  ink(60,20,78,17,75,28,69,36,60,42);ink(87,13,86,47);ink(88,29,95,28);
+  loop(116,25,9,8,carbon,4.3);ink(103,41,119,39,131,36);ink(136,13,135,46);
+  ink(169,13,176,14);ink(158,19,186,18);ink(173,19,169,24,158,30);
+  ink(172,23,185,28);ink(154,36,192,33);ink(174,36,173,48);
+  // The window frame and sill fade out behind the dark wooden body.
+  rect(23,66,162,107,'#b1b4a1');
+  for(let j=0;j<32;j++){
+    const x=24+random()*160;
+    mark('#fffae33b',1+random()*4,x,68,x-6,85+random()*83);
+  }
+  for(const x of [23,65,143,185])mark('#676456',4,x,65,x-1,171);
+  for(const y of [65,93,171])mark('#706b58',4,21,y+1,186,y-1);
+  mark('#514634',2,14,178,194,176);
+  for(let j=0;j<24;j++)mark('#49332848',1.6,42+random()*68,218+random()*6,128+random()*37,218+random()*6);
+  // The same stepped base, ribs, key and three slider ridges as the prop.
+  rect(69,209,10,10,carbon);rect(129,209,10,10,carbon);
+  rect(133,181,21,5,carbon);rect(151,175,5,17,carbon);
+  mark(carbon,0,60,197,88,75,120,75,147,197);
+  mark(ochre,0,65,195,91,78,117,78,142,195);
+  mark(carbon,0,73,196,95,78,113,78,135,196);
+  for(const side of [-1,1]){
+    mark('#edc583',1.6,104+side*14,81,104+side*38,192);
+    for(let i=0;i<13;i++){
+      const x=104+side*(8+i*1.44);
+      mark('#cfb998',1.4,x,89+i*8,x-side*(i%3?3:6),89+i*8);
+    }
+  }
+  rect(85,71,38,8,carbon);rect(100,63,8,9,carbon);
+  rect(58,194,92,19,carbon);rect(62,197,84,8,ochre);rect(61,201,86,2,'#e4b768');
+  mark('#f6eacf',4,104,87,104,187);
+  loop(104,184,7,7,'#e4b768',4);
+  rect(91,123,26,21,'#edbf66');
+  for(let j=0;j<3;j++)rect(94,127+5*j,20,2,'#855428');
+  loop(104,133,24,20,red,5);loop(104,133,26,22,red,1.6);
+  for(const side of [-1,1]){
+    const x=104+side*37;
+    mark(red,6,x+side*37,121,x+side*18,129,x,132);
+    mark(red,6,x+side*11,118,x,132,x+side*15,141);
+  }
+  c.beginPath();c.restore();
+}

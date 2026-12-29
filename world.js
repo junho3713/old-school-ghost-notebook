@@ -445,6 +445,7 @@ const WORLD = (() => {
     const x=washroom.centres[i];
     spot('ragStall'+(i+1),'천 조각',1,x+.14,1.74,{x:x+.64,z:1.04,targetY:.066});
   }
+  const musicPulls=[];
   for(const d of floors[2].doors.filter(d=>d.room==='music')){
     const id=d.role==='back'?'musicRearDoor':'musicDoor';
     // The handle sits on the jamb beside the parked sliding panel.
@@ -452,6 +453,11 @@ const WORLD = (() => {
       {x:d.x+d.slide*(d.width/2+.13),z:d.z+d.normalZ*.235,targetY:.96});
     Object.assign(spots[id],{normalX:d.normalX,normalZ:d.normalZ,
       insideX:d.x+d.slide*(d.width/2-.08),insideZ:d.z-d.normalZ*.145});
+    for(const face of [1,-1]){
+      const s=spots[id],x=face===1?s.targetX:s.insideX,z=face===1?s.targetZ+.022:s.insideZ+.008;
+      musicPulls.push({key:id,x,z,y:s.targetY+.055,face,side:d.slide*face,yaw:face===1?0:Math.PI,
+        note:{x:x+d.slide*.282,y:s.targetY+.03,z:z+face*.011}});
+    }
   }
 
   function touches(x,z,r,x1,z1,x2,z2) {
@@ -547,7 +553,7 @@ const WORLD = (() => {
   };
   const spawn={floor:1,x:6.08,z:14.1,yaw:-2.43,pitch:-.17,lamp:true};
   const title={floor:2,x:4.36,z:8.78,yaw:1.46,pitch:.015,lamp:true};
-  return {width,depth,floorHeight,stairs,routes,floors,spots,lightSwitches,spawn,title,washroom,washEntry,stallPose,stallSweep,propBounds,blocksLamp,basinVolume,canStand,move,roomAt,stairAt,relativeHeight,lockup,keybed,keyView,nameTag,rollGlass,rollView,lid,lidView};
+  return {width,depth,floorHeight,stairs,routes,floors,spots,lightSwitches,spawn,title,washroom,washEntry,stallPose,stallSweep,propBounds,blocksLamp,basinVolume,canStand,move,roomAt,stairAt,relativeHeight,lockup,keybed,keyView,nameTag,rollGlass,rollView,lid,lidView,musicPulls};
 })();
 if(typeof globalThis!=='undefined') globalThis.WORLD=WORLD;
 if(typeof module!=='undefined' && module.exports) module.exports=WORLD;

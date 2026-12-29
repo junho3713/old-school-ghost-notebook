@@ -147,11 +147,19 @@
     lines.push('「'+rollLead(r)+'」');
     return lines.join('\n');
   }
+  const pullWarning='「고리를 잡은 순간부터 네 곡. 나는 네 번째 곡이 끝나도 문밖으로 못 나갔다.」';
+  function pullLead(s){
+    return s.mode==='coop'?'「내가 칠게. 넌 창가의 추를 잡아 줘. 손이 모자라면 흔들리는 고리 너머로 불을 비춰. 그 애 눈에.」':
+      '「문은 이미 열려 있어. 먼저 악보와 부적을 맞춰 둬. 연주가 시작되면 창가에 있는 추를 한가운데 고정해. 그때만 건반이 눌려.」';
+  }
+  function pullLit(s,p){
+    return p.lamp || (s.lights.music && w().roomAt(p.floor,p.x,p.z)?.id==='music');
+  }
   function create(){
     return {bookFound:false,clockRead:false,deskRead:false,paneAt:null,paneRead:false,broadcastRead:false,knocks:0,knockBy:null,responseAt:0,
       knockX:0,knockZ:0,scareAt:0,answerAt:0,keyRevealed:false,keyTaken:false,cabinetOpen:false,cabinetAt:null,
       ragSpot:ragSpots[Math.floor(Math.random()*ragSpots.length)],chalkAt:null,chalkNotes:[],mirrorAt:null,mirrorNote:'',mirrorRead:false,mirrorKnockAt:null,
-      chestPin:false,stubDriver:false,sealLeft:false,sealRight:false,roll:newRoll()};
+      chestPin:false,stubDriver:false,sealLeft:false,sealRight:false,pullRead:false,roll:newRoll()};
   }
   function mirrorVisible(s,p){
     return Boolean(s && p?.lamp && !s.lights.restroom && s.washroom?.taps.some(Boolean) && canRead(s,p,'mirrorCode'));
@@ -263,6 +271,7 @@
   }
   function label(s,key,p){
     const m=s.mystery;
+    if(key==='pullNote')return m.pullRead?'연습 쪽지 다시 읽기':'문고리 옆 쪽지 읽기';
     if(finds[key])return finds[key].name+' 줍기';
     if(fragments.includes(key))return ({rollBook:'13번 출석부 펼치기',rollTape:'방송반 녹음기 살펴보기',rollTag:'실내화 주머니 살펴보기'})[key];
     if(key==='rollMirror')return rollReady(s,p)?'13번의 이름 부르기':'전신거울 살피기';
@@ -349,6 +358,10 @@
   }
   function use(s,p,key,now){
     const m=s.mystery;
+    if(key==='pullNote'){
+      if(!pullLit(s,p))return '종이에 눌린 연필 자국이 있다. 손전등을 비춰 보자.';
+      m.pullRead=true;return pullWarning;
+    }
     if(key==='washKnock')return knock(s,p,now);
     if(!label(s,key,p))return;
     if(key==='rollMirror'||fragments.includes(key))return register(s,p,key,now);
@@ -445,6 +458,7 @@
     if(fragments.includes(key))return Boolean(c.roll.letters[fragments.indexOf(key)]);
     if(key==='rollMirror')return c.roll.seen;
     switch(key){
+      case 'pullNote':return Boolean(c.pullRead);
       case 'hallClock':return c.clockRead;
       case 'wetTrace':return c.roll.trace;
       case 'rollShoes':return c.roll.shoes;
@@ -597,7 +611,7 @@
       music:{...s.music,sealCode:m.sealLeft&&m.sealRight&&!m.sealFit?s.music.sealCode:undefined,
         pattern:complete && s.book===id?s.music.pattern:[]}};
   }
-  root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,traceRecord,keyRecord,sealRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,paneTrace,
+  root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,traceRecord,keyRecord,sealRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,paneTrace,pullWarning,pullLead,pullLit,
     newRoll,rollNotes,rollLead,rollReady,callName,operateTape,turnTag,cabinetDelay,cabinetMoving,loanCard,loanSlip,takeSlip,mirrorBeat};
   if(typeof module!=='undefined' && module.exports)module.exports=root.MYSTERY;
 })(globalThis);

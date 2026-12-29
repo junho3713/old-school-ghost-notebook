@@ -318,6 +318,22 @@ function departurePose(ms,gate,returned){
     swing:[1.5*ease(550,2450),1.5*ease(873,2800)],
     beat:(t-2325)/300,ms:t,returned:!!returned,lamp:false};
 }
+// The two faces of the chosen pull share one spindle. Outside the timed
+// ritual both doors twitch, then only the haunted door follows the rod.
+function musicPullAngle(game,door,clock,sweep){
+  const m=game?.music;
+  if(game?.day!==2 || !m || m.sealed || m.progress===3)return 0;
+  if(!m.startedAt){
+    const t=(clock+(door==='musicRearDoor'?240:0))%2400;
+    return .135*Math.sin(t*Math.PI/300)+.116*Math.sin(t*Math.PI/60)*Math.exp(-t/330);
+  }
+  if(m.door!==door || m.steadyBy || m.guardBy)return 0;
+  if(clock<m.hushUntil){
+    const t=Math.max(0,clock-m.startedAt);
+    return t<510?.85*Math.sin(t*Math.PI/510)**2:0;
+  }
+  return sweep;
+}
 function createSchoolRenderer(canvas) {
   const gl = canvas.getContext('webgl', {alpha:false, antialias:true, powerPreference:'low-power'});
   if (!gl) throw new Error('WebGL을 시작할 수 없습니다. 브라우저의 그래픽 가속 설정을 확인해 주세요.');
@@ -2098,6 +2114,9 @@ function createSchoolRenderer(canvas) {
     const [x,y]=sealRect(code);
     lc.save();lc.translate(x,y);lc.scale(.75,.5);drawSealBack(lc,order);lc.restore();
   });
+  // Last column of the lower four label rows, before the six seal backs.
+  const slipX=1067,slipY=242;
+  lc.save();lc.translate(slipX,slipY);drawMusicDoorSlip(lc);lc.restore();
   function signTexture(text,type='room'){
     if(type==='sealBack'){
       const [x,y]=sealRect(text);
@@ -2105,7 +2124,8 @@ function createSchoolRenderer(canvas) {
     }
     if(type==='tornSeal')return printUV('seal');
     const key=type+text;if(labelIndex.has(key))return labelIndex.get(key);
-    const i=labelIndex.size, x=(i%6)*256,y=Math.floor(i/6)*80;
+    const n=labelIndex.size,i=n<24?n:n+Math.floor((n-24)/5);
+    const x=(i%6)*256,y=Math.floor(i/6)*80;
     const sx=213/256;
     if(y>=640)throw Error('School sign rows overlap the prop atlas');
     lc.save();lc.scale(sx,.75);
@@ -3860,11 +3880,6 @@ function createSchoolRenderer(canvas) {
         B(v*(w/2-.023),1.275,0,.112,2.55,.255,'#715b43',WOOD);
         B(v*(w/2+.014),1.14,.144,.087,2.28,.074,'#937b59',WOOD);
       }
-      if(d.room==='music'){
-        const insidePull=side*(w/2-.08);
-        B(insidePull,.96,-.132,.063,.190,.016,'#433d33',STEEL);
-        B(insidePull,.96,-.146,.033,.142,.018,'#ab9774',STEEL);
-      }
       glazing(0,2.41,0,w-.10,.23,'#788b88');
       B(0,2.42,0,.038,.24,.06,oak,WOOD);
       B(0,.012,0,w,.024,.26,'#897e68',STEEL);
@@ -3883,7 +3898,7 @@ function createSchoolRenderer(canvas) {
         B(off,top+.018,z,leaf,.07,.055,oak,WOOD);
         glazing(off,(low+top)/2,z,leaf-.11,top-low,'#91a197');
         B(off,1.83,z,leaf-.10,.032,.042,oak,WOOD);
-        if(k===1){
+        if(k===1 && d.room!=='music'){
           B(off-side*(leaf/2-.090),.96,z+.033,.074,.222,.019,'#342f29',STEEL);
           B(off-side*(leaf/2-.090),.96,z+.048,.041,.169,.017,'#b8a477',STEEL);
         }
@@ -4453,6 +4468,42 @@ function createSchoolRenderer(canvas) {
   function hardwareAsset(name){
     const m=meshBuilder();m.asset(name);return m.finish();
   }
+  // Register each pull on the visible face used by the interaction ray.
+  // The timber pads clear the projecting rails on the parked sliding leaf.
+  const musicPulls=WORLD.musicPulls.map(a=>({...a,
+    bounds:{x1:a.x-.54,x2:a.x+.54,z1:a.z-.07,z2:a.z+.07,y1:.81,y2:1.33,indoor:true}}));
+  function musicPlate(side){
+    const m=meshBuilder();
+    m.box(0,-.054,-.028,.158,.277,.047,'#553e2a',WOOD);
+    m.box(0,-.054,-.003,.146,.264,.006,'#816041',WOOD);
+    m.asset('musicRose');
+    // The exercise page is tacked along the same rail. A fold lifts the
+    // loose corner away from the wood, with continuous ink over the bend.
+    const point=(u,v,d=0)=>[side*.282+.276*(u-.5)+.017*(v-.5),
+      .131-.312*v+.016*(u-.5),.003+.009*Math.abs(u-.46)+.019*v*v+d];
+    const uv=(u,v)=>[(slipX+4+u*200)/2048,(slipY+4+v*228)/2048];
+    for(const [a,b] of [[0,.46],[.46,1]])for(const [t,f] of [[0,.58],[.58,1]]){
+      const band=[[a,t],[b,t],[b,f],[a,f]];
+      m.face(band.map(([u,v])=>point(u,v)),[a?-.033:.033,f>.6?.085:.031,1],
+        '#fff9ec',-1,.045,band.map(([u,v])=>uv(u,v)));
+    }
+    m.box(side*.28,.012,-.025,.168,.026,.057,'#59412d',WOOD);
+    const [px,py,pz]=point(.48,.378);
+    m.box(px,py,pz+.001,.018,.015,.009,'#6a221a',STEEL);
+    m.box(px-.002,py+.003,pz+.006,.008,.004,.002,'#e68557',STEEL);
+    return m.finish();
+  }
+  // Compile both handed plates with the floor. Turning toward a door during
+  // the timed ritual must not upload new buffers.
+  const pullSheets=[musicPlate(-1),musicPlate(1)],musicBailMesh=hardwareAsset('musicBail');
+  function drawMusicPulls(game,clock,sweep){
+    for(const a of musicPulls){
+      if((viewEye.z-a.z)*a.face<-.065 || Math.abs(viewEye.x-a.x)>15 || !inView(a.bounds,rise))continue;
+      const roll=a.face*musicPullAngle(game,a.key,clock,sweep);
+      bind(pullSheets[a.side>0?1:0],a.x,rise+a.y,a.z,a.yaw);
+      bind(musicBailMesh,a.x,rise+a.y,a.z,a.yaw,roll);
+    }
+  }
   const handleMesh=hardwareAsset('tapHandle'),plugMesh=hardwareAsset('basinPlug');
   const pivotY=1.37,plateZ=.029;
   const stallMeshes=WORLD.floors[1].props.filter(p=>p.type==='stallDoor').map(p=>{
@@ -4981,7 +5032,7 @@ function createSchoolRenderer(canvas) {
       const {x,y,z,yaw,tilt}=register,len=.15*Math.cos(tilt),h=.15*Math.sin(tilt);
       gl.uniform3f(uniforms.study,y-.872,h,-1.25);
       gl.uniform4f(uniforms.registerCast,x,z+.0026,len*Math.cos(yaw)+.21*h,-len*Math.sin(yaw)+.33*h);
-    }else gl.uniform3f(uniforms.study,0,0,camera.tagElapsed!=null?-1:0);
+    }else gl.uniform3f(uniforms.study,0,0,camera.tagElapsed!=null || camera.pullNote?-1:0);
     let changed=!lightsUploaded;
     for(let i=0;i<zones.length;i++){
       const on=game?.lights?.[zones[i].id]===true?1:0;
@@ -5021,6 +5072,7 @@ function createSchoolRenderer(canvas) {
     if(floor===2 || nearStairs){
       const angle=pendulumAngle(game?.music,clock);
       gl.uniform2f(uniforms.pendulumTurn,Math.sin(angle),1-Math.cos(angle));
+      drawMusicPulls(game,clock,angle-centreArm);
     }
     if(viewWashroom)drawThirdStall(game,clock);
     if(nearStairs){bind(plans[other].opaque,0,(other-1)*rise);drawPlacements(other);}

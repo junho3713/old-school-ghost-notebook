@@ -249,12 +249,17 @@
   function openMusic(s,id,key,now) {
     const m=s.music;
     if(m.sealed) return '열린 문 너머로 고요한 음악실이 보인다.';
-    if(m.startedAt) return '손잡이가 차갑다. 네 번째 연주가 끝나기 전에 봉인해야 한다.';
+    if(m.startedAt){
+      if(m.progress===3)return '두 고리가 멎었다. 피아노 뚜껑에 인장을 찍을 시간은 아직 흐르고 있다.';
+      if(m.steadyBy||m.guardBy)return '고리가 잠잠하다. 건반을 누를 수 있다.';
+      if(key!==m.door)return '이 고리는 차갑다. '+hauntedDoor(m)+' 쪽에서만 쇠가 부딪힌다.';
+      return '손바닥을 타고 박자가 전해진다. 쪽지 속 추와 같은 박자다.';
+    }
     if(!s.book) return '손잡이에 새겨진 무늬가 수첩 표지와 같다. '+notes(s,id);
     Object.assign(m,{startedAt:now,hushUntil:now+900,round:1,due:now+900+rounds[0],
       door:key,playerStarted:id,shadow:shadowPosition(S(key),0)});
     addLog(s,'문고리를 잡는 순간 피아노 소리가 뚝 끊겼다.');
-    return '손잡이가 돌아갔다. 잠깐의 정적 뒤에 첫 연주가 시작된다.';
+    return '고리를 돌리자 소리가 끊겼다. 네 번째 연주가 끝나기 전에 봉인을 마쳐야 한다.';
   }
   function finalDeadline(m){
     if(!m.due || m.sealed)return 0;
@@ -519,6 +524,20 @@
       capture(s,inMusic[0],now);resetMusic(s);
     }
   }
+  // Read the sheet by hitting its paper, rather than its neighbour's broad
+  // grip cone. A reading must never start the four-performance clock.
+  function aimedSlip(p){
+    if(p.floor!==2)return;
+    const dz=Math.cos(p.yaw)*Math.cos(p.pitch);
+    for(const mount of world().musicPulls){
+      if(dz*mount.face>=-.025)continue;
+      const n=mount.note,d=(n.z-p.z)/dz;
+      if(d<=0 || d>interactionRange)continue;
+      if(Math.abs(p.x+Math.sin(p.yaw)*Math.cos(p.pitch)*d-n.x)>.163 ||
+         Math.abs(1.59+Math.sin(p.pitch)*d-n.y)>.184)continue;
+      if(!blockedReach(world().floors[2],p,n,1.59,'pullNote'))return mount;
+    }
+  }
   const sharedTargets=['book','rescue','exit','east2','give','washKnock','washEntry'];
   const dayTargets={
     1:[...sharedTargets,'mannequin'],
@@ -556,6 +575,7 @@
     }
     const wash=washTarget(s,p);
     if(wash && wash.score>best)return result(wash.target,wash.label);
+    if(s.day===2 && (key==='musicDoor'||key==='musicRearDoor'||!key) && aimedSlip(p))key='pullNote';
     const clueLabel=mystery().label(s,key,p);
     if(key==='mirrorCode' && mystery().canWipe(s,p))return result(key,clueLabel,'wipe');
     if(clueLabel)return result(key,clueLabel,key==='rollMirror' && mystery().rollReady(s,p)?'roll':'use');
@@ -571,7 +591,7 @@
       return result(key,s.mode==='solo'?'메트로놈 추 고정하기':'메트로놈 추 붙잡기');
     }
     if(!key)return result(null,'','');
-    const handleLabel=s.music.sealed?'음악실 문 살피기':s.music.startedAt?'음악실 문틈 살피기':'음악실 문고리 잡기';
+    const handleLabel=s.music.sealed?'음악실 문 살피기':s.music.startedAt?'음악실 문틈 살피기':'문고리 잡고 연주 시작';
     const labels={musicDoor:handleLabel,musicRearDoor:handleLabel,east2:'비상계단 빗장 풀기',washKnock:'문 두드리기',
       rescue:'가운데 철문을 열어 동료 구출하기',
       exit:(s.science.sealed && s.music.sealed)?'현관문 열고 탈출하기':'현관 봉인 확인',
@@ -666,6 +686,7 @@
       else entries.push('「'+hauntedDoor(m)+' 손잡이를 놓고 불빛을 조금 올렸어. 문틈에 얼굴이 떠올랐고, 그때 네 건반이 처음으로 눌렸어.」',
         '「팔이 떨리면 창가의 추를 잡아 줘. 같은 박자로 흔들리니까.」');
     }
+    if(c.pullRead)entries.push('','문고리 옆 연습 쪽지',mystery().pullWarning,mystery().pullLead(s));
     if(s.practice)entries.push('','연습용 덧글','문고리를 잡고 메트로놈의 추를 고정한다. 세 음을 순서대로 누른 뒤 뚜껑에 부적을 붙인다. 건반은 숫자 1~7, 인장은 부적 뒷면 그림 순서로 누른다.');
     else{
       entries.push('','악보에 남은 흔적',
@@ -1036,6 +1057,8 @@
     const scrap=key==='sealLeft'||key==='sealRight';
     const firstPickup=(key==='stallKey'||key==='wetTrace'||scrap) && !mystery().recorded(s,key);
     const notice=interact(s,id,key,action,now);
+    if(action==='use' && key==='pullNote' && mystery().pullLit(s,p))
+      return {notice,examined:key,mount:world().musicPulls.indexOf(aimedSlip(p)),teleport:false};
     if(firstGlass && s.mystery.mirrorRead && s.mystery.mirrorKnockAt===now)
       return {notice,examined:'mirrorKnock',teleport:false};
     if(action==='use' && firstPickup && mystery().recorded(s,key))

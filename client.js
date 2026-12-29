@@ -832,7 +832,7 @@
     wipeAt(.16+q*.68,.5+.055*Math.sin(7*q));
     if(q===1||game.mystery.mirrorNote)endStroke();
   }
-  let inspected='',tapeHiss,study=null,deck=null,tagStudy=null;
+  let inspected='',tapeHiss,study=null,deck=null,tagStudy=null,inspectedPull;
   let registerStart=-Infinity;
   function resetStudy(){
     const sheet=inspected.startsWith('seal')||inspected==='loanCard';
@@ -1319,12 +1319,14 @@
     if(result.examined==='rollShoes'){showStudy(MYSTERY.shoeRecord(game));return;}
     study=null;
     inspected=result.examined;
+    if(inspected==='pullNote')inspectedPull=WORLD.musicPulls[result.mount];
     clearTimeout(toastTimer);$('toast').textContent='';
     if(inspected==='rollTape'){recorder(result);return;}
     if(inspected==='rollTag'){inspectTag(result);return;}
     const roll=game.mystery.roll;
     registerStart=inspected==='rollBook' && newSurname && roll.letters[0]?performance.now():-Infinity;
     const [line,title,note]={
+      pullNote:['음악실　/　합주 연습','창가의 추',MYSTERY.pullLead(game)],
       deskMemo:['1-A　/　김서윤','접힌 당번 쪽지','번호를 본 뒤에는 손전등도 꺼. 황동 고리 안의 칼금만큼 한 박자씩 세 번. 문에 손자국이 둘 생겨도 열쇠가 떨어질 때까지 꼼짝 마.\n\n내가 흰 천을 어디에 뒀는지, 등 뒤 복도 창에 붙어 있던 그 애가 알고 있어.'],
       broadcastLog:['숙직실　/　교구 대출','숙직 일지','황동 핀은 복도 쪽 실험대 끝에 두었다. 해골 표본에서 먼 쪽이다. 이젤 수리에 쓴 일자드라이버는 창가 작업대에.'],
       rollBook:roll.released?['1-B　/　출석 13번','돌아온 이름']:['1-B　/　결석 13번','출석부의 빈칸']
@@ -1349,6 +1351,12 @@
     if(tagStudy)return tagCamera();
     const spot=WORLD.spots[inspected],small=innerWidth<=680;
     const cropX=small?1:.61,cropY=small?(deck&&innerHeight<=700?.44:.54):1;
+    if(inspected==='pullNote' && inspectedPull){
+      const {x,z,y,face,side}=inspectedPull;
+      const d=Math.max(.36,.477*innerHeight*cropY/(innerWidth*cropX));
+      return {floor:2,x:x+side*face*.185,z:z+face*d,eyeHeight:y+.018,
+        yaw:face===1?Math.PI:0,pitch:-.117,lamp:camera.lamp,cropX,cropY,pullNote:true};
+    }
     if(study){
       const {tilt,turn,sheet}=study;
       if(inspected==='sealPair'){
