@@ -51,6 +51,31 @@ test('a retry recovers the lost investigation reply with a fresh team snapshot',
   assert.equal(retry.state.lastEvent,original.state.lastEvent);
   assert.equal((await api('sync',{...a,seq:7})).examined,undefined);
 });
+test('recorder retries recover only the last caption without double seeking or playing',async()=>{
+  const [reader,operator]=await join();
+  await walk(reader,'p1','book');await api('sync',{...reader,action:'use'});
+  await walk(operator,'p2','rollTape');
+  const open=await api('sync',{...operator,seq:1,action:'use'});
+  assert.equal(open.examined,'rollTape');
+  for(let seq=2;seq<=4;seq++){
+    const rewind={...operator,seq,action:'tape:back'};
+    await api('sync',rewind);
+    assert.equal((await api('sync',rewind)).state.mystery.roll.tape.track,17-seq);
+  }
+  const play={...operator,seq:5,action:'tape:play'};
+  const sent=await api('sync',play);
+  const owner=(await api('sync',reader)).state.mystery.roll;
+  assert.match(owner.letters[2],/^[가-힣]$/);
+  assert.equal(sent.state.mystery.roll.letters[2],'■');
+  const again=await api('sync',play);
+  assert.equal(again.notice,sent.notice);
+  assert(again.notice.includes(owner.letters[2]));
+  assert.deepEqual(again.state.mystery.roll.tape,owner.tape);
+  assert.equal(again.state.lastEvent,sent.state.lastEvent);
+  await api('sync',{...operator,seq:6,action:'tape:next'});
+  assert.equal((await api('sync',play)).notice,'');
+  await api('leave',operator);
+});
 test('a reconnect learns its own last accepted sequence and a retried correction stays authoritative',async()=>{
   const [a,b]=await join();
   const request={...a,seq:2007,pose:{...world.spawn,floor:2}};

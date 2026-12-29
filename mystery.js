@@ -25,8 +25,9 @@
   const roster=['한유진','임수아','문지우','강서연','이현주','백채원'];
   const records={class1b:'rollBook',class1c:'rollTape',class2a:'rollTag'};
   const fragments=['rollBook','rollTag','rollTape'];
+  const freshTape=()=>({track:16,motion:'',at:null});
   function newRoll(){
-    return {pupil:roster[Math.floor(Math.random()*roster.length)],letters:['','',''],seen:false,released:false,retryAt:0};
+    return {pupil:roster[Math.floor(Math.random()*roster.length)],letters:['','',''],seen:false,released:false,retryAt:0,tape:freshTape()};
   }
   function rollReady(s,p){
     const r=s.mystery.roll;
@@ -35,6 +36,14 @@
   }
   function register(s,p,key,now){
     const r=s.mystery.roll;
+    if(key==='rollTape'){
+      if(!s.mystery.bookFound)return '녹음기에 붙은 종이와 현관 벤치의 수첩은 찢긴 자국이 같다.';
+      if(!p.lamp && !s.lights.class1c)return '어둠 속에서 녹음기의 숫자와 단추가 구별되지 않는다.';
+      if(s.practice || !canRead(s,p,key))return '';
+      // The first inspection unlocks the shared controls without playing the tape.
+      if(r.tape?.at==null)r.tape={...freshTape(),at:now};
+      return '「1-B 출석 녹음　10번부터 16번까지, 번호 한 칸에 한 명.」 13번에만 붉은 밑줄이 두 개다.';
+    }
     if(!s.mystery.bookFound)return '세 글자 중 하나만 남았다. 현관의 수첩에 옮겨 적을 수 있겠다.';
     if(key==='rollMirror'){
       r.seen=true;
@@ -49,9 +58,30 @@
     const i=fragments.indexOf(key);
     r.letters[i]=r.pupil[i];
     const letter='「'+r.letters[i]+'」';
-    return ['13번의 성은 '+letter+'. 그 뒤로 두 글자를 칼로 긁어 냈다. 옆에 1-C 방송반의 대출 도장이 찍혀 있다.',
-      '명찰에는 가운데 글자 '+letter+'만 남았다. 뒷면에 거울을 등진 아이가 그려져 있다.',
-      '「13번, …'+r.letters[i]+'!」 이름의 끝 글자만 들린다. 테이프가 끊기는 순간 누군가 책상을 두 번 친다.'][i];
+    return key==='rollBook'?'13번의 성은 '+letter+'. 두 글자를 긁어 낸 자리에 1-C 방송반 도장이 찍혀 있다. 「출석 녹음은 번호 한 칸에 한 명.」':
+      '명찰에는 가운데 글자 '+letter+'만 남았다. 뒷면에 거울을 등진 아이가 그려져 있다.';
+  }
+  const voices={
+    10:'「10번. 네.」 빈 교실에서 같은 대답이 한 박자 늦게 들린다.',
+    11:'「11번.」 종이를 넘기다 누가 속삭인다. 「13번은 결석 처리해.」',
+    12:'「12번. 네.」 다음 자리에서 책상을 두 번 친다.',
+    14:'「14번.」 아이가 울먹인다. 「제 앞 번호는 왜 건너뛰세요?」',
+    15:'「15번.」 의자 끄는 소리 뒤로 「두 칸만 되감아 봐.」',
+    16:'「16번. 오늘도 한 명이 비네요.」 누군가 출석부를 거꾸로 넘긴다.'
+  };
+  function operateTape(s,p,motion,now){
+    const r=s.mystery.roll,tape=r.tape;
+    if(!['back','next','play'].includes(motion) || s.practice || !s.mystery.bookFound ||
+       tape?.at==null || !canRead(s,p,'rollTape'))return '';
+    if(!p.lamp && !s.lights.class1c)return '녹음기 눈금이 안 보인다. 책상에 불빛이 필요하다.';
+    const track=tape.track+(motion==='back'?-1:motion==='next'?1:0);
+    if(track<10)return '딸깍. 10번 앞에는 투명한 테이프만 감겨 있다.';
+    if(track>16)return '16번 뒤에서 릴이 걸렸다. 끝에 「13번 지우지 말 것」이라고 적혀 있다.';
+    r.tape={track,motion,at:now};
+    if(motion!=='play')return track+'번. '+(motion==='back'?'릴이 한 칸 거꾸로 돌았다.':'테이프가 한 칸 앞으로 감겼다.');
+    if(track!==13)return voices[track];
+    r.letters[2]=r.pupil[2];
+    return '「13번, …'+r.letters[2]+'!」 이름의 끝 글자만 들린다. 바로 옆에서 누군가 책상을 두 번 친다.';
   }
   function callName(s,p,answer,now){
     if(!rollReady(s,p))return '거울 속 아이가 입을 다물었다.';
@@ -67,14 +97,14 @@
   function rollLead(r){
     const [first,middle,last]=r.letters;
     if(!first)return '13번의 성은 1-B 출석부에 남아 있다. 바깥 창에서 가운데 책상을 찾아봐.';
-    if(!last)return '녹음기 반납 장소　1-C 교실. 칠판과 가장 가까운 줄, 복도 쪽 책상에 둘 것.';
+    if(!last)return '1-C 교실 맨 앞줄, 복도 쪽 책상에 녹음기를 뒀다. 번호 한 칸에 한 명. 13번을 다시 들어 봐.';
     if(!middle)return '분실물 인계표에 적힌 곳은 2-A. 칠판을 보고 앉으면 맨 앞줄, 바깥 창에서 두 번째 자리다.';
     return r.released?'13번은 출석했다.':'피아노가 멎은 뒤, 수첩을 들고 2층 음악실 앞 복도 서쪽 끝 전신거울에 불빛을 끄고 서자. 명찰의 화살표는 오른쪽에서 왼쪽을 향한다.';
   }
   function rollNotes(s){
     const r=s.mystery.roll;
     if(s.practice||!r)return '';
-    if(!r.seen && !r.trace && !r.shoes && !r.letters.some(Boolean) && !s.mystery.clockRead && !s.mystery.deskRead && !s.music.sealed)return '';
+    if(!r.seen && !r.trace && !r.shoes && r.tape?.at==null && !r.letters.some(Boolean) && !s.mystery.clockRead && !s.mystery.deskRead && !s.music.sealed)return '';
     const [a,b,c]=r.letters;
     if(r.released)return '마지막 출석 · 13번 '+r.letters.join('')+'　출석\n종이 멎고 한참 뒤에야, 작은 대답이 들렸다.';
     const lines=['여백에 번진 글씨 · 13번　'+r.letters.map(v=>v||'□').join(' ')];
@@ -82,7 +112,8 @@
       '하교 종이 멎자 젖은 발자국이 남았다. 뒤축에서 딱 한 줄이 비었다. 현관 분실 실내화장을 살펴보자.');
     if(r.shoes)lines.push('현관 13번 칸　왼쪽에 1-B, 오른쪽에 13. 이름을 지운 자리가 아직 젖어 있다.');
     if(a)lines.push('1-B 출석부　두 글자가 긁혀 나가고 성만 남았다.');
-    if(c)lines.push('1-C 방송반 테이프　13번을 부르는 목소리, 끝 글자 하나.');
+    if(!a && !c && r.tape?.at!=null)lines.push('1-C 녹음기　번호 한 칸에 한 명. 13번 아래에만 붉은 줄이 두 개다.');
+    if(c)lines.push('1-C 방송반 테이프　13번을 부르는 목소리, 끝 글자 하나. 책상을 두 번 두드리자 녹음기 뒤에 「2-A」가 새겨졌다.');
     if(b)lines.push('2-A 실내화 주머니　가운데 글자 뒤에 거울 그림이 있다.');
     lines.push('「'+rollLead(r)+'」');
     return lines.join('\n');
@@ -160,7 +191,7 @@
   function label(s,key,p){
     const m=s.mystery;
     if(finds[key])return finds[key].name+' 줍기';
-    if(fragments.includes(key))return ({rollBook:'13번 출석부 펼치기',rollTape:'낡은 녹음기 재생하기',rollTag:'주머니의 명찰 뒤집기'})[key];
+    if(fragments.includes(key))return ({rollBook:'13번 출석부 펼치기',rollTape:'방송반 녹음기 살펴보기',rollTag:'주머니의 명찰 뒤집기'})[key];
     if(key==='rollMirror')return rollReady(s,p)?'13번의 이름 부르기':'전신거울 살피기';
     if(key==='wetTrace')return '마지막 발자국 살펴보기';
     if(key==='rollShoes')return '젖은 실내화 살펴보기';
@@ -387,6 +418,6 @@
       music:{...s.music,pattern:complete && s.book===id?s.music.pattern:[]}};
   }
   root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,
-    newRoll,rollNotes,rollLead,rollReady,callName,cabinetDelay,cabinetMoving,loanCard};
+    newRoll,rollNotes,rollLead,rollReady,callName,operateTape,cabinetDelay,cabinetMoving,loanCard};
   if(typeof module!=='undefined' && module.exports)module.exports=root.MYSTERY;
 })(globalThis);

@@ -22,6 +22,14 @@ function aim(s,id,key){
   const spot=W.spots[key],p=s.players[id];
   Object.assign(p,{x:spot.x,z:spot.z,floor:spot.floor},face(spot,spot));
 }
+function hearThirteen(s,id){
+  const r=s.mystery.roll;
+  assert.equal(r.tape.track,16);assert.equal(r.letters[2],'');
+  for(let i=0;i<3;i++)act(s,id,'tape:back');
+  assert.equal(r.tape.track,13);assert.equal(r.letters[2],'');
+  assert(act(s,id,'tape:play').notice.includes(r.pupil[2]));
+  assert.equal(r.letters[2],r.pupil[2]);
+}
 
 test('13번 spans both nights, allows a normal exit, and only answers at the dark upstairs mirror',()=>{
   const s=R.create('solo',1000),p=s.players.p1,r=s.mystery.roll;
@@ -33,6 +41,7 @@ test('13번 spans both nights, allows a normal exit, and only answers at the dar
   assert.deepEqual(r.letters,[r.pupil[0],'','']);
   assert.match(R.notes(s,p.id),/1-C/);
   assert.equal(use(s,p.id,'rollTape').examined,'rollTape');
+  hearThirteen(s,p.id);
   assert.deepEqual(r.letters,[r.pupil[0],'',r.pupil[2]]);
   assert.match(R.notes(s,p.id),/2-A/);
   collectEvidence(s,p.id,go,use,act,delta=>s.tickAt+=delta);
@@ -84,10 +93,12 @@ test('a missing piece leads to an actual desk in every discovery order',()=>{
       assert(!act(s,p.id).examined);
       p.lamp=true;
       assert.equal(act(s,p.id).examined,key);
+      if(key==='rollTape')hearThirteen(s,p.id);
     }
     const last=ids.find(k=>k!==start && k!==middle);
     assert(M.rollLead(r).includes({rollTape:'1-C',rollTag:'2-A',rollBook:'1-B'}[last]));
     aim(s,p.id,last);act(s,p.id);
+    if(last==='rollTape')hearThirteen(s,p.id);
     assert.match(M.rollLead(r),/전신거울/);
   }
 });
@@ -107,7 +118,8 @@ test('out-of-order evidence requires the notebook and light, and only the holder
   aim(s,'p1','rollMirror');s.players.p1.lamp=false;
   act(s,'p1','call:'+Array.from(roll.pupil).reverse().join(''));
   assert(!roll.released,'guessing the name without all the evidence must fail');
-  partner.lamp=true;aim(s,'p2','rollTape');act(s,'p2');aim(s,'p2','rollBook');act(s,'p2');
+  partner.lamp=true;aim(s,'p2','rollTape');act(s,'p2');hearThirteen(s,'p2');
+  aim(s,'p2','rollBook');act(s,'p2');
   assert.equal(roll.letters.join(''),roll.pupil);
   aim(s,'p2','rollMirror');partner.lamp=false;
   const answer='call:'+roll.letters.slice().reverse().join('');

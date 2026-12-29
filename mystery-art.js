@@ -1,5 +1,24 @@
 /* Portable meshes for the sheets players find, the medicine locker and its key. */
 const sealTear=[.49,.56,.50,.54,.45,.48,.42,.53,.51,.55,.48];
+// Paused solo investigations advance the deck on a local clock. A second
+// player sees the same action using the timestamp in the shared snapshot.
+function tapePose(tape,now,elapsed){
+  const track=tape?.track??16,play=tape?.motion==='play';
+  const age=elapsed??(tape?.at!=null?now-tape.at:Infinity);
+  const travel=play?1470:440,active=age>=0&&age<travel;
+  const phase=active?age/travel:1;
+  const direction=tape?.motion==='back'?-1:tape?.motion==='next'?1:0;
+  const fraction=phase*phase*(3-2*phase);
+  const position=track-direction*(1-fraction);
+  const press=active?Math.max(0,Math.min(1,age/47,(travel-age)/93)):0;
+  const tick=play&&active?2*Math.PI*phase:0;
+  const marking=track===13&&play&&age>=0;
+  return {display:phase<.47?track-direction:track,
+    cuts:!marking||age>=1940?2:age>=1510?1:0,
+    left:position*4.39+tick*2,right:position*6.87+tick*3,
+    press,button:play?1:direction===-1?0:direction===1?2:-1,
+    lamp:play&&active&&Math.sin(age*.045)+Math.sin(age*.021)>-.88};
+}
 function makeInvestigationProps(world,meshBuilder,signTexture,mat){
   const {paper,metal,wood,paint}=mat;
   function build(model){const m=meshBuilder();model(m);return m.finish();}
@@ -157,6 +176,43 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
     m.top('shoeNumber',.062,.0786,.022,.034,.021);
   });
   let soles;
+  // Each part shares the school's material palette. Reuse the same Blender
+  // rotor for the two hubs and the same three moulded keys in every frame.
+  const hub=build(m=>m.asset('tapeReel'));
+  const cuts=[0,1].map(n=>build(m=>{
+    // Print vertically in the unused margin of the school sheet.
+    const w=.092,d=.036;
+    m.print('deskCut'+n,[[-w,0,d],[-w,0,-d],[w,0,-d],[w,0,d]],[0,1,0],'#fff0d6',.77);
+  }));
+  const pilot=build(m=>m.round(0,0,0,.0039,.0033,.0039,'#ff5025',10,3));
+  const buttons=['rewind','play','advance'].map(id=>build(m=>{
+    const bright=id==='play';
+    m.asset('tapeKey',[1,1,1],[0,0,0],bright?{'#363c3d':'#e3cf9e'}:null);
+    m.top('deck-'+id,0,.0167,-.0026,.028,.021,'#fff9ea',.06);
+  }));
+  const dials=Array.from({length:7},(_,n)=>build(m=>{
+    for(let i=0;i<3;i++)m.top('counter'+[0,1,n][i],-.104+.022*i,.0793,-.041,.0202,.027,'#fff5de',.27);
+  }));
+  function drawRecorder(item,game,camera,now,bind){
+    const roll=game.mystery.roll;
+    // Resuming the frozen game clock after putting the deck down must not
+    // rewind the animation to the instant the player first pressed play.
+    const elapsed=camera.tapeElapsed??(game.mode==='solo'?Infinity:undefined);
+    const pose=tapePose(roll.tape,now,elapsed);
+    const {x,z,yaw}=item,c=Math.cos(yaw),s=Math.sin(yaw);
+    function place(mesh,u,h,v,spin=0){
+      bind(mesh,x+u*c+v*s,.832+h,z+v*c-u*s,yaw+spin);
+    }
+    place(dials[pose.display-10]||dials[6],0,0,0);
+    place(hub,.032,.076,-.016,pose.left);
+    place(hub,.082,.076,-.016,pose.right);
+    for(let i=0;i<buttons.length;i++){
+      const down=i===pose.button?pose.press*.0065:0;
+      place(buttons[i],.015+i*.042,.064-down,.055);
+    }
+    if(pose.lamp)place(pilot,-.019,.065,.062);
+    if(roll.letters[2] && pose.cuts)place(cuts[pose.cuts-1],-.013,.001,-.153,.07);
+  }
   const shoeBounds={x1:shoeSpot.targetX-.16,x2:shoeSpot.targetX+.16,z1:16.26,z2:16.64,y1:.65,y2:.77};
   // Printed details on the evaluated label pads of the three Blender models.
   const belongings=[
@@ -165,7 +221,7 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
     })],
     ['rollTape',Math.PI+.09,build(m=>{
       m.asset('rollTape');m.top('tapePlate',-.084,.0653,.060,.08,.017,'#f7e5c2',.06);
-      m.top('tapePlate',.057,.0741,-.046,.095,.014,'#ede6d2',.04);
+      m.top('tapeClass',.057,.0741,-.046,.079,.014,'#ede6d2',.04);
     })],
     ['rollTag',-.24,build(m=>{
       m.asset('rollTag');m.top('schoolTag',0,.080,.033,.12,.065,'#f2e4c7',.04);
@@ -187,8 +243,10 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat){
     const mystery=game?.mystery,rise=(floor-1)*world.floorHeight;
     if(game&&!game.practice)for(const item of documentModels){
       if(item.floor!==floor || (game.day===2&&!item.id.startsWith('roll')))continue;
-      if(Math.abs(camera.x-item.x)<12 && (!inView||inView(item.bounds,rise)))
+      if(Math.abs(camera.x-item.x)<12 && (!inView||inView(item.bounds,rise))){
         bind(item.model,item.x,rise+.832,item.z,item.yaw);
+        if(item.id==='rollTape')drawRecorder(item,game,camera,now,bind);
+      }
     }
     for(const find of finds){
       const spot=S[find.id];
@@ -553,6 +611,20 @@ function makeFoyerPrints(c){
     pharmacyMark(37,41);word('교 구 보 관',161,41,38,ink,158);
     rect(249,12,2,56,red);word('03',280,41,33,red,50);
   });
+  // Mechanical number wheels and pad-printed controls use the two vacant
+  // patches beside the medicine labels. There is no per-frame canvas upload.
+  for(let i=0;i<7;i++)tile('counter'+i,1868+i%4*45,832+56*Math.floor(i/4),45,56,'#262523',()=>{
+    rect(0,10,45,34,'#393732');word(String(i),22,28,40,'#fff1ca',36);
+    for(let y=0;y<8;y++)rect(0,y,45,1,'#080c0a46');
+    line(0,52,45,52,'#0b0d0c',4);line(0,49,45,49,'#766e55',1);
+  });
+  ['rewind','play','advance'].forEach((name,i)=>tile('deck-'+name,1500+60*i,952,60,72,i===1?'#e3cf9e':'#363c3d',()=>{
+    c.fillStyle=i===1?'#353128':'#eedfbe';
+    for(const x of i===1?[32]:[18,42]){
+      const dx=i===0?-10:i===1?14:10;
+      c.beginPath();c.moveTo(x-dx,17);c.lineTo(x+dx,36);c.lineTo(x-dx,55);c.closePath();c.fill();
+    }
+  }));
 
 
   return uv;
@@ -877,8 +949,31 @@ function makeSchoolPrints(c,cast){
     frame(4,5,131,86,'#36585d',2);text('분 실 물',69,30,21,'#294c50');
     line(9,50,130,50,ink,1);text('2-A　13번',69,69,19,ink);
   });
-  tile('tapePlate',1664,1760,240,56,'#393d37',()=>{
-    frame(4,4,232,48,cream,2);text('방송반   1-C   /   13',119,28,21,cream);
+  tile('tapePlate',1664,1760,118,56,'#393d37',()=>{
+    frame(4,4,110,48,cream,2);text('1-C 방송반',59,28,25,cream,96);
+  });
+  tile('tapeClass',1782,1760,122,56,'#e5d4af',()=>{
+    text('1-B',28,26,30,ink,42);text('13',86,22,34,'#822c23',46);
+    line(59,39,113,37,'#9a3222',3);line(62,46,111,42,'#9a3222',3);
+  });
+  // One scratch appears per knock. Both prints fit the strip to the right
+  // of the PA controls and use alpha cutout just like the torn seal.
+  for(let part=0;part<2;part++)tile('deskCut'+part,1984,1152+168*part,64,168,'transparent',()=>{
+    c.clearRect(0,0,64,168);c.translate(64,0);c.rotate(Math.PI/2);
+    function gouge(points){
+      c.beginPath();points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));
+      c.lineJoin='bevel';c.lineWidth=6;c.strokeStyle='#2a1513';c.stroke();
+      c.save();c.translate(-.6,1.5);c.lineWidth=3.1;c.strokeStyle='#edd2a1';c.stroke();
+      c.translate(.65,.55);c.lineWidth=1;c.strokeStyle='#cc6744';c.stroke();c.restore();
+    }
+    gouge([[24,20],[32,11],[43,8],[51,11],[52,19],[41,33],[23,47],[56,41]]);
+    if(part){
+      gouge([[67,28],[77,27],[91,24]]);
+      gouge([[96,45],[116,10],[119,7],[129,35],[135,44]]);
+      gouge([[99,34],[118,29],[132,29]]);
+      gouge([[18,57],[83,53],[145,50]]);
+    }
+    for(let k=0;k<160;k++)c.clearRect(rand()*168,rand()*64,rand()*2.3,.85);
   });
   return name=>{
     if(!tiles.has(name))throw Error('Unknown school print '+name);

@@ -106,10 +106,10 @@ const server = http.createServer(async (req,res)=>{
   const result=rules.step(room.state,player.id,pose,action,now);
   if(sequenced){
     player.seq=body.seq;
-    // A retried investigation needs its original text. Pickups are already in
-    // the snapshot and must not announce themselves a second time.
+    // Recover the caption of a lost playback response without turning the
+    // reel again. Like an examined letter it belongs only to this client.
     player.last={phase:room.state.phase,warp:room.state.players[player.id].warp,
-      result:result.examined?result:{notice:'',teleport:Boolean(result.teleport)}};
+      result:result.examined||action==='tape:play'?result:{notice:'',teleport:Boolean(result.teleport)}};
   }
   return reply(result);
 });

@@ -73,18 +73,8 @@ def evidence(t):
     for i,x in enumerate((.032,.082)):
         radius=(.021,.014)[i]
         profiles("Coil",[(x,h,-.016,r,r) for h,r in ((.073,radius),(.075,radius),(.076,radius-.001))],tape,20)
-        profiles("Reel hub",[(x,h,-.016,r,r) for h,r in ((.075,.009),(.077,.009),(.078,.008))],metal,16)
-        profiles("Reel spindle",[(x,h,-.016,.0044,.0044) for h in (.077,.079)],black,10)
-        for k in range(6):
-            a=k*tau/6
-            box("Reel tooth",x+.0064*cos(a),.078,-.016+.0064*sin(a),.002,.0018,.002,black)
     box("Tape window",.060,.074,-.016,.011,.002,.009,grey)
     box("Mechanical key well",.057,.062,.055,.136,.0048,.042,black,.0014)
-    for i in range(6):
-        h=.011 if i==1 else .017
-        x=.002+i*.022
-        box("Transport key",x,.063+h/2,.056,.0195,h,.035,red if i==0 else cream if i==1 else grey,.002)
-        box("Key mark",x,.063+h,.064,.010,.0016,.002,black if i==1 else metal)
     for sign in (-1,1):
         x=.150*sign
         tube("Handle pin",[(x*.93,.029,-.011),(x*1.072,.029,-.011)],.010,metal,12)
@@ -93,6 +83,7 @@ def evidence(t):
     box("Leather grip sleeve",0,.029,.109,.204,.0265,.022,black,.004)
     profiles("Pilot bezel",[(-.019,h,.062,.005,.005) for h in (.061,.064)],metal,12)
     profiles("Red jewel",[(-.019,h,.062,r,r) for h,r in ((.063,.0038),(.065,.0038),(.067,.002))],red,10)
+    t["make_tape"].transport(t)
 
     asset("rollTag",45.1)
     # Flattened drawstring sack. The changing cross-sections form two uneven

@@ -87,6 +87,7 @@
     function done(){source.disconnect();if(stereo)stereo.disconnect();gain.disconnect();oneShots.delete(cancel);}
     function cancel(){source.onended=null;source.stop();done();}
     oneShots.add(cancel);source.onended=done;
+    return ()=>{if(oneShots.has(cancel))cancel();};
   }
   function wakeAudio() {
     if (!sound || document.hidden) return;
@@ -109,7 +110,8 @@
     oscillator.type=type; oscillator.frequency.value=hz;
     gain.gain.setValueAtTime(.0001,now); gain.gain.exponentialRampToValueAtTime(volume,now+.014);
     gain.gain.exponentialRampToValueAtTime(.0001,now+duration);
-    connectShot(oscillator,gain);oscillator.start(now);oscillator.stop(now+duration+.02);
+    const stop=connectShot(oscillator,gain);oscillator.start(now);oscillator.stop(now+duration+.02);
+    return stop;
   }
   function switchClip(on) {
     if(switchClips.has(on))return switchClips.get(on);
@@ -315,6 +317,7 @@
     if(panel==='pause' || name==='pause' || readingSolo() || (!session && (name==='journal'||name==='inspect')))lastTime=0;
     keys.clear();padPointers.clear();drag=null; panel=name;
     if(name!=='inspect')study=null;
+    if(deck){stopTape();deck=null;}
     if(name!=='piano')instrument=null;
     if(wiping && name!=='glass'){
       pending=pending.filter(a=>!a.startsWith('wipe:'));
@@ -532,11 +535,14 @@
       if(wasTrapped!==own().trapped){setPanel('');toast(own().trapped?captureHint():releaseHint());}
       else if(wiping)refreshGlass(packet.action);
       else if(result.examined && !panel)inspect(result);
+      else if(deck && teleported)closePanel(false);
+      else if(deck && packet.action.startsWith('tape:'))refreshTape(result.notice);
       else if(result.notice && !(study?.fitting && packet.action.startsWith('fit:')))toast(result.notice);
       else if(game.lastEvent!==previous.lastEvent && game.log[0])toast(game.log[0]);
       else if(lightNotice)toast(lightNotice);
       if(panel==='piano' && (game.music.sealed || !game.music.startedAt))closePanel(false);
       if(panel==='piano')pianoStatus();
+      if(deck)refreshTape();
       if(panel==='inspect' && study?.fitting){
         if(teleported && !game.science.installed)closePanel(false);
         else updateFit(packet.action.startsWith('fit:')?result:null);
@@ -580,6 +586,7 @@
     else if(before && !own().trapped)toast(releaseHint());
     else if(wiping)refreshGlass(action);
     else if(study?.fitting && action.startsWith('fit:'))updateFit(result);
+    else if(deck && action.startsWith('tape:'))refreshTape(result.notice);
     else if(result.examined && !panel)inspect(result);
     else if(result?.notice)toast(result.notice);
     if(game.phase==='won'||game.phase==='lost')ending();hud(true);
@@ -663,7 +670,7 @@
     wipeAt(.16+q*.68,.5+.055*Math.sin(7*q));
     if(q===1||game.mystery.mirrorNote)endStroke();
   }
-  let inspected='',tapeHiss,study=null;
+  let inspected='',tapeHiss,study=null,deck=null;
   function resetStudy(){
     const sheet=inspected.startsWith('seal')||inspected==='loanCard';
     study={sheet,flip:false,compare:0,turn:inspected==='chestPin'?.83:sheet?.04:inspected==='heart'?0:-.19,
@@ -768,7 +775,11 @@
       '<button data-do="resetItem">원위치</button>'+flip+back+'</div>','evidence specimen');
     dlg.scrollTop=0;
   }
-  function playTape(){
+  function stopTape(){
+    for(const stop of deck.stops)stop?.();
+    deck.stops=[];
+  }
+  function playTape(number){
     if(!sound||document.hidden||audioCtx?.state!=='running'||!audioCtx.createBufferSource)return;
     if(!tapeHiss){
       const rate=audioCtx.sampleRate;
@@ -783,33 +794,92 @@
       }
     }
     const source=audioCtx.createBufferSource(),gain=audioCtx.createGain();
-    source.buffer=tapeHiss;gain.gain.value=.14;connectShot(source,gain);source.start();
-    tone(82,.048,.09,0,'sawtooth');
-    for(const dt of [1.51,1.94]){tone(117,.07,.18,dt,'triangle');tone(261,.033,.09,dt+.014);}
+    source.buffer=tapeHiss;gain.gain.value=.14;deck.stops.push(connectShot(source,gain));source.start();
+    deck.stops.push(tone(82,.048,.09,0,'sawtooth'));
+    if(number===13||number===12)for(const dt of [1.51,1.94])
+      deck.stops.push(tone(117,.07,.18,dt,'triangle'),tone(261,.033,.09,dt+.014));
+  }
+  function recorder(result){
+    const controls=['back','play','next'].map((id,i)=>'<button data-tape="'+id+'"><small>'+
+      ['◀◀','▶','▶▶'][i]+'</small>'+['되감기','재생','앞으로'][i]+'</button>').join('');
+    const touch=['back','play','next'].map(id=>'<button class="deckHit" aria-hidden="true" tabindex="-1" data-tape="'+id+'"></button>').join('');
+    modal('inspect','마지막 호명','<div class="evidenceLine">1-C 방송반　/　출석 녹음</div>'+
+      '<div class="deckFace"><span>1학년 B반</span><output id="deckTrack"></output></div>'+
+      '<div class="deckControls">'+controls+'</div>'+touch+
+      '<div class="deckShortcuts">← 되감기　·　Space 재생　·　→ 앞으로</div>'+
+      '<p id="deckCaption" aria-live="polite">'+escapeHtml(result.notice)+'</p>'+
+      '<p class="evidenceBack" id="deckHint"></p><div class="row"><button data-do="close">내려놓기</button>'+
+      '<button id="deckNotes" data-do="openNotes">수첩 보기</button></div>','evidence deck');
+    const tape=game.mystery.roll.tape;
+    const age=session&&tape?.motion?game.tickAt-tape.at:Infinity;
+    deck={stamp:null,started:performance.now()-age,stops:[]};
+    refreshTape();fitTape();
+  }
+  function refreshTape(notice){
+    const r=game.mystery.roll,tape=r.tape||{track:16,motion:'',at:null};
+    const stamp=[tape.at,tape.motion,tape.track].join('/');
+    // Repeating play can have exactly the same game timestamp in paused solo.
+    const change=deck.stamp!==null && (deck.stamp!==stamp||(!session&&deck.tape!==tape));
+    if(change){
+      stopTape();
+      const age=session?Math.max(0,game.tickAt-tape.at):0;
+      deck.started=performance.now()-age;
+      if(tape.motion==='play' && age<300)playTape(tape.track);
+      if(!notice)notice='친구가 '+tape.track+'번'+(tape.motion==='play'?'을 재생했다.':'에 맞췄다.');
+    }
+    deck.stamp=stamp;deck.tape=tape;
+    if(notice)setText($('deckCaption'),notice);
+    setText($('deckTrack'),String(tape.track).padStart(3,'0'));
+    const found=Boolean(r.letters[2]);
+    const hint=found?(game.book===seat?'끝 글자 「'+r.letters[2]+'」. ':'수첩에 끝 글자가 남았다. ')+MYSTERY.rollLead(r):
+      '출석부에서 지워진 번호에 맞춰 보자. 릴을 한 칸 돌리면 한 명씩 넘어간다.';
+    deck.hint=hint.replace(/([12])-([ABC])/g,'$1‑$2');
+    tapeHint(performance.now()-deck.started);
+    $('deckNotes').hidden=game.book!==seat;
+  }
+  function tapeHint(ms){
+    const writing=deck.tape.track===13 && deck.tape.motion==='play' && ms<1940;
+    setText($('deckHint'),writing?'녹음기 뒤에서 나무 긁는 소리가 난다.':deck.hint);
+  }
+  function operateDeck(motion){
+    if(!deck||!['back','play','next'].includes(motion))return;
+    wakeAudio();command('tape:'+motion);
+  }
+  function fitTape(){
+    const cam=closeUp(),f=.74*innerHeight*cam.cropY;
+    const c=Math.cos(cam.pitch),s=-Math.sin(cam.pitch);
+    const dy=.832+.0805-WORLD.spots.rollTape.targetY;
+    function locate(x,z){
+      const scale=f/(cam.deckRange-z*c-dy*s);
+      return [innerWidth*cam.cropX/2+x*scale,innerHeight*cam.cropY/2+(z*s-dy*c)*scale];
+    }
+    dlg.querySelectorAll('.deckHit').forEach((b,i)=>{
+      const x=.015+.042*i,[l,t]=locate(x-.019,.038),[r,d]=locate(x+.019,.072);
+      Object.assign(b.style,{left:l+'px',top:t+'px',width:r-l+'px',height:d-t+'px'});
+    });
   }
   function inspect(result){
     if(result.examined==='loanCard'){showStudy(MYSTERY.loanCard(game));return;}
     if(result.examined==='rollShoes'){showStudy(MYSTERY.shoeRecord(game));return;}
     study=null;
     inspected=result.examined;
+    clearTimeout(toastTimer);$('toast').textContent='';
+    if(inspected==='rollTape'){recorder(result);return;}
     const [line,title,note]={
       deskMemo:['1-A　/　김서윤','접힌 당번 쪽지','번호를 본 뒤에는 손전등도 꺼. 황동 고리 안의 칼금만큼 한 박자씩 세 번. 문에 손자국이 둘 생겨도 열쇠가 떨어질 때까지 꼼짝 마.'],
       broadcastLog:['숙직실　/　교구 대출','숙직 일지','황동 핀은 복도 쪽 실험대 끝에 두었다. 해골 표본에서 먼 쪽이다. 이젤 수리에 쓴 일자드라이버는 창가 작업대에.'],
       rollBook:['1-B　/　결석 13번','출석부의 빈칸'],
-      rollTape:['1-C　/　방송반','마지막 호명'],
       rollTag:['2-A　/　분실물','헤진 실내화 주머니']
     }[inspected];
-    clearTimeout(toastTimer);$('toast').textContent='';
     const part=['rollBook','rollTag','rollTape'].indexOf(inspected);
     const slip=part<0?'':'<div class="registerSlip"><span>13번</span>'+game.mystery.roll.letters.map((v,i)=>
       '<b'+(i===part?' class="fresh"':'')+'>'+escapeHtml(v==='■'?'·':v||'　')+'</b>').join('')+'</div>';
     modal('inspect',title,'<div class="evidenceLine">'+line+'</div>'+slip+'<p>'+escapeHtml(result.notice)+'</p><p class="evidenceBack">'+escapeHtml(note||MYSTERY.rollLead(game.mystery.roll))+'</p>'+
       '<div class="row"><button data-do="close">내려놓기</button>'+(game.book===seat?'<button data-do="openNotes">수첩 보기</button>':'')+'</div>','evidence');
-    if(inspected==='rollTape')playTape();
   }
   function closeUp(){
     const spot=WORLD.spots[inspected],small=innerWidth<=680;
-    const cropX=small?1:.61,cropY=small?.54:1;
+    const cropX=small?1:.61,cropY=small?(deck&&innerHeight<=700?.44:.54):1;
     if(study){
       const {tilt,turn,sheet}=study;
       const cardiac=inspected==='heart'||study.fitting;
@@ -822,7 +892,20 @@
         yaw:Math.PI,pitch:-tilt,lamp:false,cropX,cropY,study:inspected,turn,flip:study.flip,compare:study.compare,
         notch:cardiac?RULES.pinMark(game):undefined,pinTurn:study.fitting?pinPosition():null};
     }
-    const angle=inspected==='rollTape'?Math.PI+.16:inspected==='rollTag'?.26:-.12;
+    if(deck){
+      const r=game.mystery.roll.tape,ms=performance.now()-deck.started;
+      tapeHint(ms);
+      const knocking=r?.motion==='play' && [12,13].includes(r.track);
+      const beat=knocking && ((ms>=1510 && ms<1670)||(ms>=1940 && ms<2100));
+      const impulse=beat?.0027*Math.cos(ms*.089):0;
+      const tilt=1.215,angle=Math.PI+.09,d=Math.max(.287,.31*innerHeight*cropY/(innerWidth*cropX));
+      const reach=d*Math.cos(tilt);
+      dlg.classList.toggle('deskKnock',Boolean(beat));
+      return {floor:1,x:spot.targetX+reach*Math.sin(angle),z:spot.targetZ+reach*Math.cos(angle),
+        eyeHeight:spot.targetY+d*Math.sin(tilt)+impulse,yaw:angle+Math.PI,pitch:-tilt,lamp:camera.lamp,
+        cropX,cropY,deckRange:d,tapeElapsed:ms};
+    }
+    const angle=inspected==='rollTag'?.26:-.12;
     const d=Math.max(inspected==='rollTag'?.41:.335,.365*innerHeight*cropY/(innerWidth*cropX));
     const tilt=inspected==='deskMemo'||inspected==='broadcastLog'?1.31:1.075;
     const reach=d*Math.cos(tilt);
@@ -1101,6 +1184,7 @@
     const b=e.target.closest('button,[data-room]');if(!b)return;
     if(b.dataset.item){inspectItem(b.dataset.item);return;}
     if(b.dataset.note){keyNote(b.dataset.note);return;}
+    if(b.dataset.tape){operateDeck(b.dataset.tape);return;}
     if(b.dataset.syllable!==undefined){typeName(+b.dataset.syllable);return;}
     if(b.dataset.floor){mapFloor=Number(b.dataset.floor);selectedRoom=WORLD.floors[mapFloor].rooms[0].id;openMap(false);return;}
     if(b.dataset.room){selectedRoom=b.dataset.room;openMap(false);return;}
@@ -1231,6 +1315,11 @@
     if(panel==='piano' && e.code==='KeyN' && !e.repeat && !$('fold').hidden){$('consult').click();return;}
     if(!game||game.phase!=='active')return;
     if(panel){
+      if(deck && ['ArrowLeft','Space','ArrowRight'].includes(e.code)){
+        e.preventDefault();
+        if(!e.repeat)operateDeck(({ArrowLeft:'back',Space:'play',ArrowRight:'next'})[e.code]);
+        return;
+      }
       if(wiping && e.code==='KeyE'){e.preventDefault();if(!e.repeat)sweepGlass();return;}
       if(panel==='inspect' && study?.fitting && ['ArrowLeft','ArrowRight','KeyE'].includes(e.code)){
         e.preventDefault();
@@ -1284,6 +1373,7 @@
     const scale=Math.min(devicePixelRatio||1,quality==='normal'?1.25:.75,(quality==='normal'?1450:820)/Math.max(w,h));
     canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));frameAt=0;
     if(panel==='piano')fitKeyboard();
+    if(deck)fitTape();
   }
   let lastPeers={};
   function peers(dt){
@@ -1311,7 +1401,7 @@
     advanceSweep(t);
     if(game && t>stepAt){stepAt=t+(game.phase==='waiting'?650:session?125:100);if(session && ['active','waiting'].includes(game.phase))sync();else if(!session && game.phase==='active'&&panel!=='pause'&&!readingSolo())command('');hud();}
     ambient(t);
-    const frameRate=wiping||instrument?30:game&&!panel?(quality==='low'?30:60):(game?20:12);
+    const frameRate=wiping||instrument||deck?30:game&&!panel?(quality==='low'?30:60):(game?20:12);
     if(t<frameAt)return;frameAt=t+1000/frameRate-1;
     if(!game){camera.yaw=WORLD.title.yaw+Math.sin(t*.00014)*.028;camera.pitch=WORLD.title.pitch+Math.sin(t*.0002)*.004;}
     const view=instrument?instrument.camera:wiping?glassCamera():panel==='inspect'?closeUp():own()?.trapped?lockupCamera():camera;

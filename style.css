@@ -72,6 +72,41 @@ body:has(#overlay:not([hidden]) .evidence) :is(header,#hud,.vignette){visibility
   .evidence .dialogBody p{margin:.6rem 0;line-height:1.5}
   .evidence .row{margin-top:.75rem}
 }
+#dialog.deck{padding:clamp(20px,3.6vw,58px);background:linear-gradient(80deg,#31281332,transparent 8%),repeating-linear-gradient(#5c50380c 0 1px,transparent 1px 29px),radial-gradient(ellipse at 38% 48%,#ebe0c6,#c7b997)}
+.deck .deckFace{display:flex;align-items:center;justify-content:space-between;margin:.9rem 0 .65rem;color:#4a4436;font-size:1rem;font-weight:600}
+.deck #deckTrack{font:700 1.3rem/1.2 Consolas,monospace;letter-spacing:.19em;color:#ffefd1;background:#34322d;padding:.23rem .32rem .23rem .55rem;border:3px ridge #938870;box-shadow:inset 0 2px 5px #171410}
+.deckControls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}
+.deckControls button{font:600 clamp(.83rem,1.38vw,1.05rem) var(--sans);padding:.45rem .15rem .6rem;box-shadow:0 3px 0 #171b18;background:#3d473e;color:#ede7d5;letter-spacing:.015em}
+.deckControls small{display:block;font:normal .72rem/1.8 var(--sans);color:#cdc4a6}
+.deckControls button:nth-child(2){background:#833f30;box-shadow:0 3px 0 #4f271e}
+.deckControls button:hover{filter:brightness(1.16)}
+.deckControls button:active{transform:translateY(2px);box-shadow:none}
+.deckControls button:focus-visible{outline-color:#89462f}
+.deckShortcuts{font:500 clamp(.7rem,1.06vw,.87rem)/1.5 var(--sans);color:#66563d;text-align:center;margin-top:.7rem;word-break:keep-all}
+.deck .deckHit{position:fixed;padding:0;border:0;background:transparent;outline:none}
+.deck .deckHit:is(:hover,:active){box-shadow:0 0 0 1px #e8e5bd96,inset 0 0 11px #d6deb031}
+.deck #deckCaption{min-height:5.6em;font-size:clamp(1rem,1.58vw,1.19rem);line-height:1.7;margin:1rem 0 .5rem}
+.deck.deskKnock #deckTrack{background:#652f23;box-shadow:0 0 14px #a84a3885}
+.deck.deskKnock #deckCaption{color:#7b3025}
+.deck .row{margin-top:.9rem}
+@media(min-width:681px) and (min-height:541px){
+  .deck #deckHint{min-height:5.55em}
+}
+@media(max-width:680px),(max-height:540px){
+  #dialog.deck{padding:12px 16px}
+  .deck .deckFace{margin:.24rem 0 .38rem}
+  .deck .deckShortcuts{display:none}
+  .deckControls button{padding:.55rem .15rem;font-size:.83rem;min-height:42px}
+  .deckControls small{display:inline;font-size:.6rem;margin-right:.32rem}
+  .deck #deckCaption{min-height:0;font-size:.98rem;line-height:1.5;margin:.8rem 0 .5rem}
+  .deck #deckHint{font-size:.86rem;line-height:1.5;margin:.5rem 0}
+  .deck .dialogHead{margin-bottom:.4rem;padding-bottom:.3rem}
+  .deck .dialogHead h2{font-size:1.15rem}
+  .deck .row{margin-top:.55rem}
+}
+@media(max-width:680px) and (max-height:700px){
+  #dialog.deck{height:56%}
+}
 #dialog.rollDialog{max-width:31rem;background:linear-gradient(154deg,#18201f,#101614);border-top:2px solid #94594a}
 .rollDialog .rollPaper{padding:.6rem .9rem;background:#c5bc9e;color:#292b23;font:600 1.1rem var(--serif)}
 .rollDialog #spoken{display:block;text-align:center;font:600 1.65rem var(--serif);color:#f2a890}

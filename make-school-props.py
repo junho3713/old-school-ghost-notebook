@@ -36,6 +36,7 @@ from make_watch_lamp import watch_lamp
 from make_dispensing import DISPENSING, dispensing
 from make_stall_latch import LATCH, stall_latch
 import make_keybed
+import make_tape
 
 ASSETS = ("grand", "mannequin", "heart", "shroud", "notebook", "washbasin", "toilet", "stallDoor", "tapHandle", "basinPlug", "pianist")
 ASSETS += ("pendulum", "firstAid", "paConsole", "microscope", "plasterStudy") + KIT + FOYER + ROOMS + WING
@@ -48,6 +49,7 @@ CARDIAC = ("cardiacInsert",)
 WATCH = ("watchLamp",)
 ASSETS += CAMPUS + EVIDENCE + TOOLS + SHOES + LOCKUP + RESCUER + CARDIAC + WATCH + DISPENSING
 ASSETS += LATCH
+ASSETS += make_tape.TRANSPORT
 MATERIALS = {
     "Ebonised pearwood": ("302d2c", 2), "Polished lid": ("423c37", 2),
     "Walnut edge": ("705443", 2), "Burr walnut": ("866148", 2),
@@ -666,6 +668,10 @@ if "--append-evidence" in sys.argv or any(flag in sys.argv for flag in ("--appen
     for names,fn in pending:
         fn(globals())
         finish(names)
+    bpy.context.preferences.filepaths.save_version=0
+    bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'school-props.blend'),compress=True)
+elif "--fit-tape" in sys.argv:
+    make_tape.upgrade(globals())
     bpy.context.preferences.filepaths.save_version=0
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'school-props.blend'),compress=True)
 elif "--shape-keyboard" in sys.argv:
