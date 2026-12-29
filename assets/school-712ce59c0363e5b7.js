@@ -841,11 +841,37 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   function create(){
     return {bookFound:false,clockRead:false,deskRead:false,paneAt:null,paneRead:false,broadcastRead:false,knocks:0,knockBy:null,responseAt:0,
       knockX:0,knockZ:0,scareAt:0,answerAt:0,keyRevealed:false,keyTaken:false,cabinetOpen:false,cabinetAt:null,
-      ragSpot:ragSpots[Math.floor(Math.random()*ragSpots.length)],chalkAt:null,chalkNotes:[],mirrorAt:null,mirrorNote:'',mirrorRead:false,
+      ragSpot:ragSpots[Math.floor(Math.random()*ragSpots.length)],chalkAt:null,chalkNotes:[],mirrorAt:null,mirrorNote:'',mirrorRead:false,mirrorKnockAt:null,
       chestPin:false,stubDriver:false,sealLeft:false,sealRight:false,roll:newRoll()};
   }
   function mirrorVisible(s,p){
     return Boolean(s && p?.lamp && !s.lights.restroom && s.washroom?.taps.some(Boolean) && canRead(s,p,'mirrorCode'));
+  }
+  function mirrorWet(s){
+    return s.day===1 && !s.practice && !s.lights.restroom && s.washroom.taps.some(Boolean);
+  }
+  // Share only the instant the glass was read. The three taps and two replies
+  // are a demonstration, isolated from the real latch and its sound events.
+  function mirrorBeat(s,clock=s?.tickAt){
+    const m=s?.mystery;
+    if(!Number.isFinite(m?.mirrorKnockAt) || !m.mirrorRead || !m.bookFound ||
+       s.phase!=='active' || !mirrorWet(s))return null;
+    const age=clock-m.mirrorKnockAt;
+    if(!(age>=0 && age<6300))return null;
+    const ease=(a,b)=>{
+      const t=Math.max(0,Math.min(1,(age-a)/(b-a)));
+      return t*t*(3-2*t);
+    };
+    const hand=ease(0,700)*(1-ease(4480,5400));
+    const knocks=Math.max(0,Math.min(3,1+Math.floor((age-950)/700)));
+    const hit=950+700*Math.min(2,Math.max(0,Math.round((age-950)/700)));
+    const strike=ease(hit-210,hit)*(1-ease(hit,hit+270));
+    const {replyDelay,replyLead}=w().washroom;
+    const first=2350+replyDelay-replyLead[0],second=2350+replyDelay-replyLead[1];
+    const replies=age<first?0:age<second?1:2;
+    const left=ease(first,first+90)*(1-ease(4520,5900));
+    const right=ease(second,second+90)*(1-ease(4930,6300));
+    return {age,knocks,replies,strike,hand,left,right};
   }
   function chalkVisible(s,p){
     return Boolean(s?.day===2 && (p?.lamp || s.lights.music) && canRead(s,p,'chalkCode'));
@@ -985,6 +1011,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   }
   function tick(s,now){
     const m=s.mystery;
+    // Keep the notebook entry even if someone clears the glass permanently.
+    if(m.mirrorKnockAt!=null){
+      if(!mirrorWet(s))m.mirrorKnockAt=null;
+      else if(!m.glassReplies && now>=m.mirrorKnockAt+2350+w().washroom.replyDelay-w().washroom.replyLead[1])m.glassReplies=true;
+    }
     // Reading can take as long as needed. Only a look back into the pane
     // from inside 1-A starts the shared encounter.
     if(s.day===1 && !s.practice && m.deskRead && m.paneAt==null &&
@@ -1042,6 +1073,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       if(!p.lamp)return '손끝에 물기가 묻는다. 손전등 없이는 획이 구별되지 않는다.';
       if(s.day===1){
         if(!m.bookFound)return mirrorText(s)+' … 현관 벤치의 수첩에 옮길 수 있겠다.';
+        if(!m.mirrorRead && !s.practice)m.mirrorKnockAt=now;
         m.mirrorRead=true;
         if(m.keyTaken)return '03번 칸에서 주운 열쇠에 약병 모양이 새겨져 있다.';
         if(m.keyRevealed)return '03번 칸 문 아래에서 금속이 반짝인다.';
@@ -1257,7 +1289,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
         pattern:complete && s.book===id?s.music.pattern:[]}};
   }
   root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,traceRecord,keyRecord,sealRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,paneTrace,
-    newRoll,rollNotes,rollLead,rollReady,callName,operateTape,turnTag,cabinetDelay,cabinetMoving,loanCard,loanSlip,takeSlip};
+    newRoll,rollNotes,rollLead,rollReady,callName,operateTape,turnTag,cabinetDelay,cabinetMoving,loanCard,loanSlip,takeSlip,mirrorBeat};
   if(typeof module!=='undefined' && module.exports)module.exports=root.MYSTERY;
 })(globalThis);
 
@@ -1890,6 +1922,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
         s.items.cloth?'세 줄의 물자국 옆에 그려진 흰 천을 찾았다.':mystery().paneTrace(s));
     }
     if(c.mirrorRead)door.push('','거울에 맺힌 글씨　「03번 칸 · 문 아래」'+(c.deskRead?'':'　〈1-A 청소 당번〉'));
+    if(c.mirrorRead && c.glassReplies)door.push('유리 안쪽의 손이 세 번 두드렸다. 잠시 뒤 작은 손자국 두 개가 답했다.');
     if(c.clockRead || c.keyTaken){
       const past=s.bell && s.tickAt>=s.bell.endAt;
       const tag=mystery().keyRecord(s);
@@ -2295,9 +2328,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     if(s.phase!=='active' || !action || typeof action!=='string') return {notice:'',teleport:false};
     const key=context(s,id).target;
     const readingCard=key==='heartCabinet' && s.day===1 && s.mystery.cabinetOpen;
+    const firstGlass=action==='use' && key==='mirrorCode' && s.day===1 && !s.mystery.mirrorRead;
     const scrap=key==='sealLeft'||key==='sealRight';
     const firstPickup=(key==='stallKey'||key==='wetTrace'||scrap) && !mystery().recorded(s,key);
     const notice=interact(s,id,key,action,now);
+    if(firstGlass && s.mystery.mirrorRead && s.mystery.mirrorKnockAt===now)
+      return {notice,examined:'mirrorKnock',teleport:false};
     if(action==='use' && firstPickup && mystery().recorded(s,key))
       return {notice,examined:scrap && s.mystery.sealFit?'sealPair':key,teleport:false};
     if(action==='use' && readingCard && s.items.heart)return {notice,examined:'loanCard',teleport:false};
@@ -5389,6 +5425,7 @@ function createSchoolRenderer(canvas) {
     uniform mediump vec3 study;
     uniform vec2 pendulumTurn;
     uniform vec2 wristTilt;
+    uniform mediump vec4 glassBeat;
     uniform mediump vec4 keyAction;
     uniform mediump vec4 basinShape, washMotion;
     uniform vec4 pianistPose,castPose;
@@ -5421,7 +5458,18 @@ function createSchoolRenderer(canvas) {
         material.x=23.;
       }
       // This mesh uses the otherwise unused emission slot for its Blender joint tags.
-      if(surface.y < -19.5){
+      if(surface.y < -95.5){
+        // Flex at the metacarpals. The middle finger hits first and the
+        // two outer fingers remain crooked. Keep the cuff under the silver.
+        float fingers=smoothstep(.118,.165,-pos.x);
+        float reach=1.-smoothstep(.016,.090,abs(pos.y+.018));
+        float raise=(1.-glassBeat.y)*(.18+.46*reach)+.075*(1.-reach);
+        mat2 curl=turnY(fingers*raise);
+        vec2 hinge=vec2(-.133,.046);
+        localPos.xz=hinge+curl*(pos.xz-hinge);
+        localNormal.xz=curl*norm.xz;
+        material.y=-96.;
+      }else if(surface.y < -19.5){
         float key=-surface.y-20.-${WORLD.keybed.first.toFixed(1)};
         bool ivory=surface.y> -89.;
         figurePoint.w=key;
@@ -5591,6 +5639,7 @@ function createSchoolRenderer(canvas) {
     uniform mediump vec4 basinShape,washMotion,stallPlanes[3];
     uniform vec2 mirrorState;
     uniform vec4 mirrorTouch; // shared five-bit mask, print age, local fingertip UV
+    uniform mediump vec4 glassBeat; // emerging wrist, tap and two answering palms
     uniform vec3 attendance;
     uniform vec3 departure; // beam strength, time in seconds, direction of the footsteps
     uniform vec4 registerCast;
@@ -5739,6 +5788,24 @@ function createSchoolRenderer(canvas) {
       float m=style.x;
       if(keyAction.z>.5){
         gl_FragColor=vec4(toneAndFog(keySurface()),1.);return;
+      }
+      if(style.y< -95.5){
+        // Cold light from the silver returns through the thin fingers. Keep
+        // the sleeve dark, without lighting any other part of the restroom.
+        vec3 n=normalize(normal),v=normalize(eye-world);
+        vec3 l=normalize(vec3(.52,.69,-.34));
+        float wrap=.35+.65*max(0.,dot(n,l));
+        float rim=pow(max(0.,1.-abs(dot(n,v))),2.);
+        float nail=1.-step(4.,m);
+        float glint=pow(max(0.,dot(n,normalize(l+v))),24.+24.*nail);
+        float grain=texture2D(tex,(vec2(.018)+fract(figurePoint.xy*19.)*.96)/4.).r;
+        float damp=.09+.18*nail+.08*grain;
+        float reach=smoothstep(-.040,.11,-figurePoint.x);
+        vec3 cold=mix(vec3(.42,.55,.57),vec3(.73,.81,.79),reach);
+        vec3 silver=tint*cold*(wrap*(.67+.19*grain)+.27*rim);
+        silver+=vec3(.78,.93,.95)*glint*damp*(.26+.74*reach);
+        silver*=smoothstep(.177,.206,world.x)*.42+.58;
+        gl_FragColor=vec4(toneAndFog(silver),1.);return;
       }
       if(m< -5.5 && m> -7.5){
         // A single transparent strip of 13 sole impressions. The heel lands
@@ -6072,6 +6139,26 @@ function createSchoolRenderer(canvas) {
           float stroke=texture2D(mirrorInk,uv*vec2(.5,1.)).a;
           vec3 rust=vec3(.81,.161,.105)*(.76+.29*torchOnGlass());
           reflected=mix(reflected,rust,stroke*(.17+.83*exposed)*clamp(1.29-.72*wet.x,.37,1.));
+        }
+        if(inkPane && (glassBeat.x>0. || glassBeat.z>0. || glassBeat.w>0.)){
+          // Coordinates run from the central metal strip outwards, above the
+          // inscription. Contact rings disappear with each lifted fingertip.
+          vec2 q=vec2(mirrorState.x<1.5?1.-at.x:at.x,at.y);
+          vec2 d=(q-vec2(.113,.207))*vec2(1.5,1.);
+          float shadow=1.-smoothstep(.02,.165,length(d*vec2(.68,1.)));
+          reflected*=1.-shadow*glassBeat.x*.64;
+          float h=mirrorState.x<1.5?.249:.17;
+          float ripple=length(vec2(1.56,1.)*(q-vec2(.200,h)));
+          float ring=1.-smoothstep(.002,.008,abs(ripple-.009-.052*(1.-glassBeat.y)));
+          reflected+=vec3(.12,.18,.16)*ring*glassBeat.y;
+          bool second=q.x>.53;
+          vec2 printUV=(q-vec2(second?.555:.328,second?.071:.053))/vec2(.174,.307);
+          if(second)printUV.x=1.-printUV.x;
+          printUV.x+=.13*(.5-printUV.y);
+          if(min(printUV.x,printUV.y)>0. && max(printUV.x,printUV.y)<1.){
+            float trace=texture2D(mirrorInk,vec2(.25,.625)*printUV+vec2(0.,.3125)).r;
+            reflected=mix(reflected,vec3(.678,.76,.715),min(1.,1.2*trace)*(second?glassBeat.w:glassBeat.z));
+          }
         }
         if(inkPane && mirrorTouch.y>=0.){
           float age=mirrorTouch.y;
@@ -6780,6 +6867,7 @@ function createSchoolRenderer(canvas) {
   uniforms.keyAction=gl.getUniformLocation(program,'keyAction');
   uniforms.keyGlint=gl.getUniformLocation(program,'keyGlint');
   uniforms.mirrorTouch=gl.getUniformLocation(program,'mirrorTouch');
+  uniforms.glassBeat=gl.getUniformLocation(program,'glassBeat');
   uniforms.rollInk=gl.getUniformLocation(program,'rollInk');
   uniforms.dutyGlass=gl.getUniformLocation(program,'dutyGlass');
   uniforms.spareTorch=gl.getUniformLocation(program,'spareTorch');
@@ -7423,7 +7511,7 @@ function createSchoolRenderer(canvas) {
           mat===STEEL && p[0]>-.044 && p[0]<.01 && p[1]-offset[1]>.215 && p[1]-offset[1]<.262 && p[2]>.05);
         const grip=name==='rescuer' && p[0]>.09 && p[1]>1.282 && p[1]<1.43 && p[2]>.125 &&
           (hex==='#39756b'||hex==='#1e2325'||hex==='#b5c2c0'||hex==='#272929');
-        let joint=grip?-11:arm?-10:pilot?.78:0;
+        let joint=name==='mirrorFingers'?-96:grip?-11:arm?-10:pilot?.78:0;
         if(name==='yardLamp' && hex==='#eae2bf')joint=3;
         if(name==='grand'){
           if(hex==='#e6ddc5')joint=-20-Math.round(p[0]/WORLD.keybed.step+25.5);
@@ -9622,6 +9710,21 @@ function createSchoolRenderer(canvas) {
     const age=visible&&game.washroom.printAt!=null?(clock-game.washroom.printAt)*.001:-1;
     if(visible)prepareCondensation();
     gl.uniform4f(uniforms.mirrorTouch,mask,age<6?age:-1,camera.swipeX??-2,camera.swipeY??-2);
+    const beat=visible && MYSTERY.mirrorBeat(game,clock);
+    if(!beat){gl.uniform4f(uniforms.glassBeat,0,0,0,0);return;}
+    gl.uniform4f(uniforms.glassBeat,beat.hand,beat.strike,beat.left,beat.right);
+    if(beat.hand<=0)return;
+    if(!actors.mirrorFingers){
+      const hand=meshBuilder();hand.asset('mirrorFingers',[1.27,1.25,1.17]);
+      actors.mirrorFingers=hand.finish();
+    }
+    // This is a solid mesh. Sink the wrist behind the pane and let the glass
+    // depth-test the retreat. Rotate, rather than reversing triangle winding.
+    const side=pane===1?1:-1,glass=WORLD.washroom.mirror;
+    const rise=1-beat.hand;
+    const roll=(side===1?0:Math.PI)+.054*beat.strike+.245*rise-.029*Math.sin(beat.age*.004)*(1-beat.strike);
+    bind(actors.mirrorFingers,glass.x-.003-.148*rise,2.010-.083*rise,
+      glass.z+side*.004,Math.PI/2,roll);
   }
   function prepareCondensation(){
     if(!printed){
@@ -10541,6 +10644,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
     }
     return room.name+(on?'에 불이 들어왔다.':'의 불이 꺼졌다.');
   }
+  let glassBeatKey='';
   function washroomSound(t) {
     const inside=camera.floor===1 && WORLD.roomAt(1,camera.x,camera.z)?.id==='restroom';
     if(sound)washroomTrack?.update(game.washroom,session?game.tickAt:soloClock,camera,inside);
@@ -10554,6 +10658,19 @@ function createWashroomAudio(context, world, destination=context.destination) {
       nextDrip=t+3900+Math.random()*2600;
     }
     const mystery=game.mystery||{},clock=gameTime(t);
+    const beat=MYSTERY.mirrorBeat(game,clock);
+    const stamp=beat?mystery.mirrorKnockAt+':'+beat.knocks+':'+beat.replies:'';
+    if(heardWash && beat && glassBeatKey && stamp!==glassBeatKey && sound && !netFail){
+      const range=Math.hypot(camera.x-.18,camera.z-3.76);
+      const gain=.105/(1+range*.62);
+      const hit=beat.replies?2350+WORLD.washroom.replyDelay-WORLD.washroom.replyLead[beat.replies-1]:
+        beat.knocks?950+(beat.knocks-1)*700:-1000;
+      if(beat.age-hit>=0 && beat.age-hit<220){
+        if(beat.replies)tone(beat.replies===1?109:93,gain*1.5,.14,0,'triangle');
+        else{tone(217,gain,.082,0,'triangle');tone(1172,gain*.35,.095,.005);}
+      }
+    }
+    glassBeatKey=stamp;
     const knock=game.washKnockAt||0,scare=mystery.scareAt||0,answer=mystery.answerAt||0,due=mystery.responseAt||0;
     const spot=WORLD.spots.washKnock,range=Math.hypot(camera.x-spot.targetX,camera.z-spot.targetZ);
     const level=.14/(1+range*.28),fresh=at=>at>0 && clock-at>=0 && clock-at<650;
@@ -11134,13 +11251,13 @@ function createWashroomAudio(context, world, destination=context.destination) {
     }
     command(own().trapped?'knock':'use');
   }
-  function openGlass(){
+  function openGlass(demo=false){
     const pane=WORLD.washroom.mirror;
     const hit=camera.z+(pane.x-camera.x)/Math.tan(camera.yaw);
-    wiping={z:pane.z+(hit>pane.z?.5:-.5)*pane.half,pending:0,start:null};
+    wiping={z:pane.z+(hit>pane.z?.5:-.5)*pane.half,pending:0,start:null,demo};
     clearTimeout(toastTimer);$('toast').textContent='';
     modal('glass','김 서린 거울',
-      '<span id="glassLine" aria-live="polite"></span><button id="sweepGlass" data-do="sweepGlass"></button>','glassVisit');
+      '<span id="glassLine" aria-live="polite"></span><button id="sweepGlass" data-do="sweepGlass"></button>',demo?'glassVisit glassKnock':'glassVisit');
     refreshGlass();
   }
   function refreshGlass(action=''){
@@ -11151,6 +11268,17 @@ function createWashroomAudio(context, world, destination=context.destination) {
       return;
     }
     const m=game.mystery,found=m.mirrorNote;
+    if(wiping.demo){
+      const beat=MYSTERY.mirrorBeat(game,session?game.tickAt:soloClock);
+      const line=!beat?(m.deskRead?'서윤이의 쪽지와 같은 박자다. 불빛을 남기지 말고 대답을 기다리자.':'김이 걷힌 자리에 「1-A 청소 당번」이라고 적혀 있다.'):
+        beat.replies===2?'두 번째 손자국. 대답이 끝나도 손은 움직이지 않는다.':
+        beat.replies===1?'똑. 유리 안쪽에서 작은 손자국이 답했다.':
+        ['거울 틈을 잡은 손. 내 손은 아직 아래에 있다.','똑.','똑, 똑.','똑, 똑, 똑. 손가락이 멎었다.'][beat.knocks];
+      setText($('modalTitle'),'03번 칸 · 문 아래');
+      setText($('glassLine'),line);
+      setText($('sweepGlass'),'물러서기　E');
+      return;
+    }
     const line=found?(m.chalkNotes.length?'세 음이 모였다. 피아노 앞에서 수첩을 펼치자.':'글씨 옆에 작은 칠판이 그려져 있다. 앞의 두 음은 거기에 있을까?'):
       game.washroom.cleared?'아직 흐린 곳이 있다. 남은 자국도 닦아 보자.':'붉은 자국을 따라 유리를 좌우로 문지르세요.';
     setText($('modalTitle'),found?'셋째 음 「'+found+'」을 기록했다':'김 서린 거울');
@@ -11165,7 +11293,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
       eyeHeight:(pane.high+pane.low)/2-.085,swipeX:wiping.u,swipeY:wiping.v};
   }
   function wipeAt(u,v){
-    if(!wiping||game.mystery.mirrorNote)return;
+    if(!wiping||wiping.demo||game.mystery.mirrorNote)return;
     wiping.u=u;wiping.v=v;
     if(u<.045||u>.955||v<.26||v>.74){wiping.last=null;return;}
     const next=Math.max(0,Math.min(4,Math.floor((u-.10)/.16)));
@@ -11189,7 +11317,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
   }
   function sweepGlass(){
     if(!wiping)return;
-    if(game.mystery.mirrorNote){closePanel();return;}
+    if(wiping.demo || game.mystery.mirrorNote){closePanel();return;}
     if(wiping.start!=null)return;
     drag=null;endStroke();wiping.start=performance.now();wipeAt(.16,.5);
   }
@@ -11662,6 +11790,11 @@ function createWashroomAudio(context, world, destination=context.destination) {
       cropX,cropY,tagElapsed:ms};
   }
   function inspect(result,newSurname=false){
+    if(result.examined==='mirrorKnock'){
+      if(MYSTERY.mirrorBeat(game) && MYSTERY.mirrorVisible(game,pose()))openGlass(true);
+      else toast(result.notice);
+      return;
+    }
     if(['sealLeft','sealRight','sealPair'].includes(result.examined)){
       const item=MYSTERY.sealRecord(game);
       if(item)showStudy(item,true);
@@ -12313,7 +12446,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
   }
   document.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas&&isPlaying())look(e.movementX,e.movementY,.0023);});
   $('overlay').onpointerdown=e=>{
-    if(wiping && !drag && e.target===$('overlay') && e.button===0){
+    if(wiping && !wiping.demo && !drag && e.target===$('overlay') && e.button===0){
       e.preventDefault();endStroke();drag={id:e.pointerId};touchGlass(e);return;
     }
     if(!study||panel!=='inspect'||drag||e.target!==$('overlay')||e.button!==0)return;
