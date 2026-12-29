@@ -320,7 +320,7 @@ function createSchoolRenderer(canvas) {
     uniform vec2 wristTilt;
     uniform mediump vec4 keyAction;
     uniform mediump vec4 basinShape, washMotion;
-    uniform vec4 pianistPose;
+    uniform vec4 pianistPose,castPose;
     uniform vec3 pianistLook, eyeCentres[2];
     varying mediump vec4 figurePoint;
     varying vec3 world, normal, tint;
@@ -363,6 +363,28 @@ function createSchoolRenderer(canvas) {
           localNormal.xy=press*norm.xy;
           figurePoint.xyz=localPos;
         }
+      }else if(surface.y < -12.5){
+        // The eye assembly rotates inside the skull. Both pieces then turn
+        // on the neck pin, independently of the torso and the cardiac socket.
+        if(surface.y < -13.5){
+          vec3 centre=vec3(${vec3Text(SCHOOL_PROPS.castPivots.slice(3))});
+          mat2 glance=turnY(castPose.z),tilt=turnY(-castPose.w);
+          localPos-=centre;
+          localPos.yz=tilt*localPos.yz;
+          localPos.xz=glance*localPos.xz;
+          localPos+=centre;
+          localNormal.yz=tilt*localNormal.yz;
+          localNormal.xz=glance*localNormal.xz;
+        }
+        vec3 pivot=vec3(${vec3Text(SCHOOL_PROPS.castPivots.slice(0,3))});
+        mat2 nod=turnY(-castPose.y),twist=turnY(castPose.x);
+        localPos-=pivot;
+        localPos.yz=nod*localPos.yz;
+        localPos.xz=twist*localPos.xz;
+        localPos+=pivot;
+        localNormal.yz=nod*localNormal.yz;
+        localNormal.xz=twist*localNormal.xz;
+        material.y=0.;
       }else if(surface.y < -10.5){
         // Glove, barrel and glass pivot together on the rescuer's right wrist.
         mat2 tilt=mat2(wristTilt.x,-wristTilt.y,wristTilt.y,wristTilt.x);
@@ -473,7 +495,7 @@ function createSchoolRenderer(canvas) {
     uniform lowp float keyGlint;
     uniform vec4 partnerPos; // optical axis at grip height, storey base (-1 when off)
     uniform vec3 partnerAim;
-    uniform vec2 castCentre;
+    uniform vec2 castCentre,castAxes;
     uniform lowp float spareTorch;
     uniform float lamp;
     uniform vec4 power[${powerSlots}];
@@ -1293,6 +1315,18 @@ function createSchoolRenderer(canvas) {
         vec2 floorUV=vec2(world.x/56.,(world.z+storey*18.)/36.);
         vec3 visibility=texture2D(contactMap,floorUV).rgb;
         float ao=visibility.r;
+        // The moving cast was deliberately excluded from the baked floor.
+        // Keep the enamel plinth grounded as it turns and advances.
+        if(storey>.5 && castCentre.x>0.){
+          vec2 d=world.xz-castCentre;
+          vec2 local=mat2(castAxes.x,castAxes.y,-castAxes.y,castAxes.x)*d;
+          vec2 edge=max(vec2(0.),abs(local)-vec2(.302,.248));
+          float gap=dot(edge,edge);
+          ao*=.34+.39*smoothstep(0.,.012,gap)+.27*smoothstep(0.,.175,gap);
+          vec2 lampDelta=fixture.xz-castCentre;
+          vec2 soft=d+lampDelta*.13;
+          ao*=1.-.29*fixture.w*(1.-smoothstep(.01,.34,dot(soft,soft)));
+        }
         float windowLight=blue*step(0.,world.z);
         float castShade=mix(1.,visibility.g,fixture.w*.72)*mix(1.,visibility.b,.64*windowLight);
         color*=mix(castShade,1.,.83*lamp*cone);
@@ -1424,7 +1458,7 @@ function createSchoolRenderer(canvas) {
   gl.useProgram(program);
   const uniforms={};
   uniforms.pendulumTurn=gl.getUniformLocation(program,'pendulumTurn');
-  for(const name of ['wristTilt','partnerPos','partnerAim','castCentre'])uniforms[name]=gl.getUniformLocation(program,name);
+  for(const name of ['wristTilt','partnerPos','partnerAim','castCentre','castAxes','castPose'])uniforms[name]=gl.getUniformLocation(program,name);
   uniforms.study=gl.getUniformLocation(program,'study');
   uniforms.traceTime=gl.getUniformLocation(program,'traceTime');
   uniforms.lockerLight=gl.getUniformLocation(program,'lockerLight');
@@ -1826,7 +1860,8 @@ function createSchoolRenderer(canvas) {
           }
           vertices.push(x,y,z,nx,ny,nz,
             painted?skin[n]/skin[n+3]:color[0],painted?skin[n+1]/skin[n+3]:color[1],painted?skin[n+2]/skin[n+3]:color[2],
-            coords?coords[0]:ao,coords?coords[1]:0,strand?33+ao:coords?31+ao:surface,joint?-4-joint:0);
+            coords?coords[0]:ao,coords?coords[1]:0,strand?33+ao:coords?31+ao:surface,
+            joint?(name==='mannequin'?-12:-4)-joint:0);
         }
         indices[next++]=known.get(key);
       }
@@ -4307,6 +4342,7 @@ function createSchoolRenderer(canvas) {
     projectTorch(teamTorch(camera,peers),game?.washroom,gameNow??game?.tickAt);
     const cast=floor===2&&!game?.science?.sealed?game?.science:null;
     gl.uniform2f(uniforms.castCentre,cast?.x??-1,cast?.z??0);
+    if(cast)gl.uniform2f(uniforms.castAxes,Math.cos(cast.yaw||0),Math.sin(cast.yaw||0));
     if(camera.study){
       const kind=({stallKey:1,chestPin:2,stubDriver:3,sealPair:5,loanCard:5,rollShoes:6,heart:7,fitting:7})[camera.study]||4;
       gl.uniform3f(uniforms.study,Math.cos(camera.turn),Math.sin(camera.turn),kind);
@@ -4396,20 +4432,24 @@ function createSchoolRenderer(canvas) {
       const model=WORLD.spots.mannequin;
       const modelX=game?.science?.x??model.targetX, modelZ=game?.science?.z??model.targetZ;
       if(figureVisible(modelX,modelZ)){
-        const fixed=game?.science?.stand && !game.science.sealed;
+        const unit=game?.science,fixed=unit?.stand && !unit.sealed;
+        const yaw=unit?.yaw||0;
+        gl.uniform4f(uniforms.castPose,unit?.neck||0,unit?.bow||0,unit?.gaze||0,.4*(unit?.bow||0));
         if(fixed)gl.uniform1f(uniforms.spareTorch,1);
-        bind(game?.science?.sealed?actors.sheet:actors.model,modelX,rise,modelZ);
+        bind(unit?.sealed?actors.sheet:actors.model,modelX,rise,modelZ,yaw);
         if(fixed){
           gl.uniform1f(uniforms.spareTorch,0);
           actors.watch??=actor('watch');
-          bind(actors.watch,modelX,rise,modelZ);
+          bind(actors.watch,modelX,rise,modelZ,yaw);
         }
         if(game?.science?.installed && !game.science.sealed){
-          bind(actors.heart,modelX,rise,modelZ);
+          bind(actors.heart,modelX,rise,modelZ,yaw);
           actors.snag??=actor('snag');actors.fray??=actor('fray');
-          bind(actors.snag,modelX,rise,modelZ);
+          bind(actors.snag,modelX,rise,modelZ,yaw);
           const time=(gameNow??game.tickAt)*.001;
-          bind(actors.fray,modelX+.227,rise+1.371,modelZ+.116,.24*Math.sin(time*6)+.13*Math.sin(time*13));
+          const ca=Math.cos(yaw),sa=Math.sin(yaw);
+          bind(actors.fray,modelX+.227*ca+.116*sa,rise+1.371,modelZ+.116*ca-.227*sa,
+            yaw+.24*Math.sin(time*6)+.13*Math.sin(time*13));
         }
       }
       const ghost=game?.music?.shadow;

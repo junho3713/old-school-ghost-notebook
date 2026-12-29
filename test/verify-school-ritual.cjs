@@ -6,17 +6,20 @@ const cell=.35,nx=Math.ceil(w.width/cell),nz=Math.ceil(w.depth/cell),layer=nx*nz
 function key(q){return (q.floor-1)*layer+Math.floor(q.z/cell)*nx+Math.floor(q.x/cell);}
 function point(k){return {floor:1+Math.floor(k/layer),x:(k%nx+.5)*cell,z:(Math.floor((k%layer)/nx)+.5)*cell};}
 const edges=[new Map(),new Map()];
-function neighbours(k,unlocked){
-  const cache=edges[Number(unlocked)];
-  if(cache.has(k))return cache.get(k);
+function neighbours(k,unlocked,model){
   const cur=point(k),out=[];
+  // Both the vacated stand and the cast's current footprint change the lab graph.
+  const dynamic=model && cur.floor===2 && w.roomAt(2,cur.x,cur.z)?.id==='science';
+  const cache=edges[Number(unlocked)];
+  if(!dynamic && cache.has(k))return cache.get(k);
   for(const [dx,dz] of [[cell,0],[-cell,0],[0,cell],[0,-cell]]){
-    const end=w.move(cur.floor,cur.x,cur.z,dx,dz,unlocked);
+    const end=w.move(cur.floor,cur.x,cur.z,dx,dz,unlocked,undefined,undefined,dynamic?model:undefined);
     if(Math.hypot(end.x-cur.x-dx,end.z-cur.z-dz)<.001)out.push(key(end));
   }
-  cache.set(k,out);return out;
+  if(!dynamic)cache.set(k,out);
+  return out;
 }
-function route(p,dest,unlocked){
+function route(p,dest,unlocked,model){
   const start=key(p),goal=key(dest),seen=new Map([[start,null]]),open=[start];
   for(let i=0;i<open.length;i++){
     const k=open[i];
@@ -26,13 +29,43 @@ function route(p,dest,unlocked){
       if(result.length)result.unshift(point(start));
       result.push(dest);return result;
     }
-    for(const n of neighbours(k,unlocked))if(!seen.has(n)){seen.set(n,k);open.push(n);}
+    for(const n of neighbours(k,unlocked,model))if(!seen.has(n)){seen.set(n,k);open.push(n);}
   }
   throw Error('No walkable route from '+JSON.stringify(p)+' to '+JSON.stringify(dest));
 }
+function mannequinSpot(s,id){
+  const p=s.players[id],m=s.science,spot=w.spots.mannequin;
+  const gap=q=>Math.hypot(q.x-m.x,q.z-m.z);
+  const clear=q=>w.canStand(2,q.x,q.z,.23,s.washroom,s.tickAt,m);
+  if(gap(spot)>.8 && gap(spot)<1.8 && clear(spot) && clear(point(key(spot))))
+    return spot;
+  // Approach on the player's side, keeping a clear patch of floor to aim from.
+  const center=key({...m,floor:2}),choices=[];
+  for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++){
+    const q=point(center+i*nx+j);
+    if(gap(q)>.9 && gap(q)<1.4 && w.roomAt(2,q.x,q.z)?.id===spot.room && clear(q))
+      choices.push(q);
+  }
+  const distance=q=>Math.hypot(q.x-p.x,q.z-p.z);
+  assert(choices.length,'no clear floor near the moving cast');
+  choices.sort((a,b)=>distance(a)-distance(b));
+  return choices[0];
+}
+function* mannequinRoute(s,id){
+  const p=s.players[id],m=s.science;
+  for(let attempt=0;attempt<12;attempt++){
+    const {x,z}=m;
+    for(const q of route(p,mannequinSpot(s,id),s.eastOpen,m)){
+      if(Math.hypot(x-m.x,z-m.z)>.3)break;
+      yield q;
+    }
+    if(Math.hypot(x-m.x,z-m.z)<=.3)return;
+  }
+  assert.fail('could not catch up to the moving cast');
+}
 function go(s,id,destination){
   const p=s.players[id],dest=typeof destination==='string'?w.spots[destination]:destination;
-  for(const waypoint of route(p,dest,s.eastOpen)){
+  for(const waypoint of destination==='mannequin'?mannequinRoute(s,id):route(p,dest,s.eastOpen)){
     if(s.bell && now<s.bell.endAt)r.tick(s,now=s.bell.endAt);
     now+=76;
     const result=r.step(s,id,{...p,...waypoint,yaw:dest.yaw??p.yaw},'',now);
@@ -126,7 +159,7 @@ function sealFirstDay(s){
   }
   assert.equal(s.phase,'active');
 }
-module.exports={route,face,collectEvidence,collectSecondNightEvidence,sealActions,finishSeal};
+module.exports={route,mannequinRoute,face,collectEvidence,collectSecondNightEvidence,sealActions,finishSeal};
 if(require.main===module){
 for(const mode of ['solo','coop']){
   const s=r.create(mode,now);

@@ -1,12 +1,12 @@
 const assert=require('node:assert/strict');
 const w=require('../world.js');
 const r=require('../rules.js');
-const {route,face,collectEvidence,collectSecondNightEvidence,finishSeal}=require('./verify-school-ritual.cjs');
+const {route,mannequinRoute,face,collectEvidence,collectSecondNightEvidence,finishSeal}=require('./verify-school-ritual.cjs');
 let t=100;
 function act(s,id,action='use'){t+=50;return r.step(s,id,null,action,t);}
 function go(s,id,spot) {
   const p=s.players[id], dest=w.spots[spot];
-  for(const waypoint of route(p,dest,s.eastOpen)) {
+  for(const waypoint of spot==='mannequin'?mannequinRoute(s,id):route(p,dest,s.eastOpen)) {
     if(s.bell && t<s.bell.endAt)r.tick(s,t=s.bell.endAt);
     t+=90;
     const pose={...p,x:waypoint.x,z:waypoint.z,floor:waypoint.floor,yaw:dest.yaw,lamp:true};
@@ -55,6 +55,16 @@ for(const mode of ['solo','coop']) {
   act(s,'p1','restart');assert.equal(s.phase,'active');
   console.log(mode+': pickup, traversal, two seals, exit and restart passed');
 }
+// A look from the old position would still reach at 2 m. Walk closer anyway.
+const shifted=r.create('solo',t),stand=w.spots.mannequin;
+go(shifted,'p1','mannequin');
+const walker=shifted.players.p1;
+Object.assign(shifted.science,{x:stand.x+2,z:stand.z});
+assert.equal(Math.hypot(walker.x-shifted.science.x,walker.z-shifted.science.z),2);
+go(shifted,'p1','mannequin');
+assert(walker.x>stand.x+.5 && Math.hypot(walker.x-shifted.science.x,walker.z-shifted.science.z)<1.5);
+assert(w.canStand(2,walker.x,walker.z,.23,shifted.washroom,t,shifted.science));
+act(shifted,'p1');assert(shifted.science.stand);
 const coop=r.create('coop',t);r.addPlayer(coop,t);
 useAt(coop,'p1','book');go(coop,'p1','mannequin');
 const p=coop.players.p1;

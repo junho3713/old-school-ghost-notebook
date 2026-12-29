@@ -2,12 +2,12 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const W=require('../world.js'), M=require('../mystery.js'), R=require('../rules.js');
-const {route,face,collectEvidence,collectSecondNightEvidence,finishSeal}=require('./verify-school-ritual.cjs');
+const {route,mannequinRoute,face,collectEvidence,collectSecondNightEvidence,finishSeal}=require('./verify-school-ritual.cjs');
 
 // Walk the same collision mesh used by the game, including both stair flights.
 function go(s,id,key){
   const p=s.players[id],spot=W.spots[key];
-  for(const waypoint of route(p,spot,s.eastOpen)){
+  for(const waypoint of key==='mannequin'?mannequinRoute(s,id):route(p,spot,s.eastOpen)){
     if(s.bell && s.tickAt<s.bell.endAt)R.tick(s,s.bell.endAt);
     const input={...p,x:waypoint.x,z:waypoint.z,floor:waypoint.floor,yaw:spot.yaw};
     assert(!R.step(s,id,input,'',s.tickAt+80).teleport,'blocked on the way to '+key);

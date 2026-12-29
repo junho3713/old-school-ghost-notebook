@@ -469,7 +469,7 @@ const WORLD = (() => {
     const absolute=z<=s.landing.z2?s.landing.y:f.base+f.rise*(z-f.bottomZ)/(f.topZ-f.bottomZ);
     return absolute-(floor-1)*floorHeight;
   }
-  function canStand(floor,x,z,radius=.23,washState,now=Date.now()) {
+  function canStand(floor,x,z,radius=.23,washState,now=Date.now(),cast) {
     const plan=floors[floor];
     if(!plan || !Number.isFinite(x) || !Number.isFinite(z) || !roomAt(floor,x,z)) return false;
     if(washEntry.blocksMove(floor,x,z,radius,washState,now))return false;
@@ -477,6 +477,10 @@ const WORLD = (() => {
       if(touches(x,z,radius+.075,w.x1,w.z1,w.x2,w.z2)) return false;
     for(const base of plan.props){
       if(!base.solid)continue;
+      if(base.type==='mannequin' && cast){
+        if(Math.hypot(x-cast.x,z-cast.z)<.29+radius)return false;
+        continue;
+      }
       if(base.type==='stallDoor' && washState?.stallUntil?.[base.number-1]>now &&
         stallSweep(base.number-1,x,z,radius))return false;
       const p=propBounds(base,washState);
@@ -494,7 +498,7 @@ const WORLD = (() => {
     }
     return true;
   }
-  function move(floor,x,z,dx,dz,eastOpen=false,washState,now=Date.now()) {
+  function move(floor,x,z,dx,dz,eastOpen=false,washState,now=Date.now(),cast) {
     if(!Number.isFinite(dx) || !Number.isFinite(dz)) return {x,z,floor};
     const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.16));
     function advance(tx,tz) {
@@ -510,7 +514,7 @@ const WORLD = (() => {
         next=flightAtX(from,tx)===from.flights[0]?1:2;
         tz=Math.max(tz,from.z2);
       }
-      if(canStand(next,tx,tz,.23,washState,now)){x=tx;z=tz;floor=next;}
+      if(canStand(next,tx,tz,.23,washState,now,cast)){x=tx;z=tz;floor=next;}
     }
     for(let i=0;i<steps;i++) {
       if(dx)advance(x+dx/steps,z);

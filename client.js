@@ -289,8 +289,43 @@
       }
     }
   }
+  let shellClip,lastModelFrame=0;
+  function modelStep(t){
+    const m=game.science,at=m.stepAt??null,prev=modelCell,gap=t-lastModelFrame;
+    // Consume the event even outside the room or while muted. On resume
+    // the first snapshot is a baseline, never a backlog of footsteps.
+    modelCell=at;lastModelFrame=t;
+    if(!at || at===prev || prev==='' || gap>1300 || game.day!==1 || !m.due || m.sealed ||
+       !sound || document.hidden || panel==='pause' || readingSolo() || netFail ||
+       audioCtx?.state!=='running' || !audioCtx.createBufferSource ||
+       WORLD.roomAt(camera.floor,camera.x,camera.z)?.id!=='science')return;
+    const clock=gameTime(t);
+    if(clock<at || clock-at>300)return;
+    if(!shellClip){
+      const rate=audioCtx.sampleRate;
+      shellClip=audioCtx.createBuffer(1,Math.ceil(.18*rate),rate);
+      const samples=shellClip.getChannelData(0);
+      // One hollow plastic impact, followed by a lighter joint rattle.
+      for(const [delay,level,pitch] of [[0,1,1],[.034,.46,1.27],[.059,.2,.92]]){
+        for(let i=Math.ceil(delay*rate);i<samples.length;i++){
+          const u=i/rate-delay,w=u*pitch*2*Math.PI;
+          samples[i]+=level*((Math.random()-.5)*Math.exp(-370*u)+
+            .28*Math.sin(w*327)*Math.exp(-49*u)+.21*Math.sin(w*874)*Math.exp(-83*u)+
+            .12*Math.sin(w*1832)*Math.exp(-121*u));
+        }
+      }
+    }
+    const dx=m.x-camera.x,dz=m.z-camera.z,d=Math.hypot(dx,dz);
+    const threat=Math.min(1,Math.max(0,1-(m.due-clock)/4000))*Math.max(0,1-d/4);
+    const source=audioCtx.createBufferSource(),gain=audioCtx.createGain();
+    source.buffer=shellClip;source.playbackRate.value=1-.19*threat;
+    gain.gain.value=(.31+.28*threat)/(1+.54*d);
+    connectShot(source,gain,.9*(dz*Math.sin(camera.yaw)-dx*Math.cos(camera.yaw))/Math.max(.5,d));
+    source.start();
+  }
   function ambient(t) {
     if (!game || game.phase!=='active') {themeTrack?.silence();pianoTrack?.leave();return;}
+    modelStep(t);
     if(panel!=='pause' && !readingSolo() && !document.hidden)washroomSound(t);
     if (!sound || panel==='pause' || readingSolo() || document.hidden) {themeTrack?.silence();pianoTrack?.silence();return;}
     const height=(camera.floor-1)*WORLD.floorHeight+WORLD.relativeHeight(camera.floor,camera.x,camera.z);
@@ -304,10 +339,6 @@
       themeTrack?.silence();bellSound(phase,clock);
       if(phase==='ring')wetFootstep(clock);
     }else themeTrack?.update(game.day,game.music,distance,transmission,Boolean(game.book));
-    if(transmission>0 && game.day===1 && game.science.due && !game.science.sealed){
-      const cell=Math.round(game.science.x*4)+','+Math.round(game.science.z*4);
-      if(cell!==modelCell){tone(177,.028,.07,0,'triangle');tone(123,.015,.08,.10,'triangle');modelCell=cell;}
-    }
     if(game.day!==2 || transmission<=0 || (!game.book && !game.music.startedAt) || game.music.sealed){pianoTrack?.leave();return;}
     if (!pianoTrack || audioCtx.state!=='running') return;
     const inside=WORLD.roomAt(2,camera.x,camera.z)?.id==='music';
@@ -366,7 +397,7 @@
         ||![s.tickAt,p.x,p.z,p.pitch,p.yaw,p.warp,p.movedAt,s.science.x,s.science.z].every(Number.isFinite)
         ||!s.items||!s.lights||!Array.isArray(s.log)||!Array.isArray(s.mystery.chalkNotes)
         ||!['taps','plugs','waterAt','volumes','stalls','stallUntil'].every(key=>Array.isArray(w[key])&&w[key].length===2)
-        ||!WORLD.canStand(p.floor,p.x,p.z,.23,w,s.tickAt)
+        ||!WORLD.canStand(p.floor,p.x,p.z,.23,w,s.tickAt,s.science)
         ||!(s.book==='p1'||s.book===null&&s.bookDrop&&WORLD.roomAt(s.bookDrop.floor,s.bookDrop.x,s.bookDrop.z))
         ||!WORLD.spots[s.mystery.ragSpot])return null;
       // Never resume inside a partial encounter that cannot be advanced.
@@ -737,7 +768,10 @@
     const reading='핀 머리　'+bearings[turn]+'　·　바깥 테　'+bearings[RULES.pinMark(game)];
     $('pinReading').setAttribute('aria-label',reading);
     setText($('pinReading'),study.error?reading:'핀 머리　'+bearings[turn]);
-    setText($('fitLight'),!ready?(peerAway?'동료와 연결이 끊겼다.':'불빛이 사라졌다. 동료가 모형의 얼굴을 비춰야 한다.'):
+    const threat=game.science;
+    const retreat=threat.pursuing===seat && threat.due && game.tickAt>=threat.due-4000;
+    setText($('fitLight'),retreat?'모형이 손을 덮친다. 핀을 놓고 얼굴을 비춰!':
+      !ready?(peerAway?'동료와 연결이 끊겼다.':'불빛이 사라졌다. 동료가 모형의 얼굴을 비춰야 한다.'):
       study.busy?'핀을 누르고 있다.':study.error||(session?'동료가 얼굴을 비추고 있다.':'받침대에 고정한 불빛 아래서 눈동자가 멎었다.'));
   }
   function rotatePin(delta){
@@ -1227,6 +1261,28 @@
       game.practice?'음악실 연습은 탐사 기록에 저장되지 않습니다.':saveStatus;
     modal('pause','탐사 메뉴','<p>'+status+'</p><p>WASD 이동 · 마우스 또는 드래그로 시점 조절<br>E 바라보는 대상 조사 · F 손전등 · N 수첩 · M 배치도</p><p>방 안에서 문 옆 스위치를 보고 조사하면 형광등을 켜거나 끌 수 있습니다.</p><div class="row"><button class="primary" data-do="close">계속 탐사</button><button data-do="home">제목 화면으로</button></div>');
   }
+  function castHud(clock){
+    const cue=$('castCue'),m=game.science;
+    const still=m.watched && m.stoppedAt!=null && clock-m.stoppedAt<1300;
+    const urgent=m.due && clock>=m.due-4000;
+    const contact=m.strikeAt!=null && clock>=m.strikeAt-2200;
+    const step=m.stepAt!=null && clock>=m.stepAt && clock-m.stepAt<730;
+    const moving=m.due && (step||urgent||m.strikeAt!=null && clock>=m.due-10000);
+    cue.hidden=Boolean(panel||own().trapped||game.day!==1||m.sealed||(!still&&!moving)||
+      WORLD.roomAt(camera.floor,camera.x,camera.z)?.id!=='science');
+    if(cue.hidden)return;
+    const angle=Math.atan2(m.x-camera.x,m.z-camera.z)-camera.yaw;
+    const side=Math.cos(angle)<-.72?'back':Math.sin(angle)>.54?'left':Math.sin(angle)<-.54?'right':'front';
+    const where={left:'왼쪽에서',right:'오른쪽에서',front:'앞쪽에서',back:'등 뒤에서'}[side];
+    const partner=m.pursuing && m.pursuing!==seat;
+    cue.setAttribute('data-side',side);
+    cue.setAttribute('data-state',still?'still':urgent?'danger':'moving');
+    setText($('castSound'),still?'빛이 닿자 유리눈이 멎었다.':
+      partner && urgent?'동료를 노리고 있다. 모형의 얼굴을 비춰!':
+      contact?(side==='back'?'등 뒤다. 돌아서서 손전등을 비춰!':'닿을 것 같다. 손전등으로 얼굴을 비춰!'):
+      urgent?where+' 긁는 소리가 커진다. 얼굴을 비춰!':
+      m.strikeAt?where+' 플라스틱이 삐걱거린다.':'달각. '+where+' 무언가 끌린다.');
+  }
   function bellHud(clock){
     const phase=RULES.bellPhase(game,clock),cue=$('bellCue');
     cue.hidden=!phase||own().trapped;
@@ -1260,7 +1316,7 @@
     $('seal1').classList.toggle('on',a);$('seal2').classList.toggle('on',b);
     setText($('sealed'),'봉인 '+(+a + +b)+' / 2');setText($('objective'),RULES.objective(game,seat));
     const clock=session?game.tickAt:soloClock,m=game.music;
-    bellHud(clock);
+    bellHud(clock);castHud(clock);
     $('musicCue').hidden=!m.due || m.sealed || game.phase!=='active';
     if (!$('musicCue').hidden) {
       const cue=clock<m.hushUntil?'문고리 너머의 정적':m.steadyBy?'메트로놈 고정':m.guardBy?'문틈 주시 중':'피아노 연주';
@@ -1553,7 +1609,7 @@
     if(!f&&!side){camera.eyeHeight=1.59;return;}
     const speed=keys.has('ShiftLeft')||keys.has('ShiftRight')?4.3:2.75;
     const scale=dt*speed/Math.max(1,Math.hypot(f,side)),sy=Math.sin(camera.yaw),cy=Math.cos(camera.yaw);
-    const next=WORLD.move(camera.floor,camera.x,camera.z,(sy*f-cy*side)*scale,(cy*f+sy*side)*scale,game.eastOpen,game.washroom,gameTime(t));
+    const next=WORLD.move(camera.floor,camera.x,camera.z,(sy*f-cy*side)*scale,(cy*f+sy*side)*scale,game.eastOpen,game.washroom,gameTime(t),game.science);
     if(Math.hypot(next.x-camera.x,next.z-camera.z)>.002){
       camera.eyeHeight=1.59+Math.sin(t*.011)*.025;
       if(t-lastFoot>Math.max(300,1320/speed)){lastFoot=t;tone(67,.04,.095,0,'triangle');}

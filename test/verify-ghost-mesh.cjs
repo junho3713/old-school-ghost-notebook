@@ -6,6 +6,28 @@ const test=require('node:test');
 const assets=vm.runInNewContext(fs.readFileSync(require.resolve('../school-props.js'),'utf8')+';SCHOOL_PROPS');
 const unpack=name=>assets.models[name].map(part=>Buffer.from(part,'base64'));
 
+test('the anatomical cast has a neck pin and an independent three-part glass eye',()=>{
+  const [v,f,joints]=unpack('mannequin');
+  assert.equal(f.length,joints.length*7);
+  assert.deepEqual([...new Set(joints)].sort(),[0,1,2]);
+  const [cx,cy,cz,x,y,z]=assets.castPivots;
+  assert(Math.hypot(cx,cz)<.025 && cy>1.52 && cy<1.57);
+  assert(x<0 && y>1.66 && z>.075);
+  const swatches=new Set();
+  for(let i=0;i<joints.length;i++)if(joints[i]){
+    for(let j=0;j<3;j++){
+      const k=f.readUInt16LE(7*i+2*j)*6;
+      const p=[0,2,4].map(a=>v.readInt16LE(k+a)/1e4);
+      assert(p[1]>1.48,'the fixed pedestal and chest must not rotate on the neck pin');
+      if(joints[i]===2){
+        swatches.add(f[7*i+6]);
+        assert(Math.hypot(p[0]-x,p[1]-y,p[2]-z)<.032);
+      }
+    }
+  }
+  assert.equal(swatches.size,3);
+});
+
 test('facial albedo and UVs stay attached to the articulated head',()=>{
   const [vertices,triangles,joints]=unpack('pianist');
   const uv=Buffer.from(assets.faceUV,'base64'),rgb=Buffer.from(assets.faceRGB,'base64');

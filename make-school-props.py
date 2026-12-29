@@ -289,6 +289,18 @@ def piano():
         loft("Open score leaf", [board,[(x,y,z-.012) for x,y,z in board]], "Paper")
 
 
+def fit_cast(anchor, head, eye, iris, pupil):
+    """The three glass components move as one inside the rigid head."""
+    for obj in head:
+        obj["cast_joint"] = 2 if obj in (eye, iris, pupil) else 1
+    # Both pivots are in model-local game coordinates (X, height, forward).
+    # The glass centre follows the permanent cant baked into the casting.
+    verts = eye.data.vertices
+    x, depth, y = sum((v.co for v in verts), Vector()) / len(verts)
+    anchor["cast_neck_pivot"] = (.004, 1.546, .004)
+    anchor["cast_eye_pivot"] = (x, y, -depth)
+
+
 def mannequin():
     asset("mannequin",.25)
     box("Museum plinth / enamel",0,.065,0,.64,.13,.53,"Bottle green",.025)
@@ -449,9 +461,9 @@ def mannequin():
     brain_insert(globals())
     face_castings(globals())
     # All fittings enter the cast, including the back of the recessed eye.
-    oval("Clouded prosthetic eye",-.052,1.711,.083,.026,.014,.022,"Eye enamel",16)
-    oval("Off-centre iris",-.058,1.713,.102,.009,.009,.004,"Smoked glass",12)
-    oval("Prosthetic pupil",-.059,1.713,.105,.004,.005,.002,"Orbital recess",10)
+    eye=oval("Clouded prosthetic eye",-.052,1.711,.083,.026,.014,.022,"Eye enamel",16)
+    iris=oval("Off-centre iris",-.058,1.713,.102,.009,.009,.004,"Smoked glass",12)
+    pupil=oval("Prosthetic pupil",-.059,1.713,.105,.004,.005,.002,"Orbital recess",10)
     # A short teaching section displays three modeled upper teeth. The mouth
     # closes to a hairline at the intact corner and has no continuous toothbar.
     for n,(x,y,z,w) in enumerate([(.010,1.626,.113,.007),(.023,1.625,.112,.0065),(.035,1.622,.109,.0045)]):
@@ -475,6 +487,7 @@ def mannequin():
             x*=.94
             vertex.co=(x*c-h*s,depth-.009*limit((y-1.536)/.19),1.682+x*s+h*c)
         obj.data.update()
+    fit_cast(root, set(collection.objects)-head_start, eye, iris, pupil)
 
 
 
@@ -521,6 +534,8 @@ def surface_buffers(collection, inverse_anchor, deps, palette_index):
     indices, joints = bytearray(), bytearray()
     for obj in sorted((o for o in collection.objects if o.type=='MESH'),key=lambda o:o.name):
         evaluated = obj.evaluated_get(deps)
+        if figure:
+            joint = obj.get("cast_joint" if figure=="mannequin" else "pianist_joint", 0)
         data = evaluated.to_mesh()
         try:
             data.calc_loop_triangles()
@@ -557,8 +572,8 @@ def surface_buffers(collection, inverse_anchor, deps, palette_index):
                 faces.append((a,b,c))
                 mat = data.materials[tri.material_index]
                 indices.extend(struct.pack('<HHHB',a,b,c,palette_index(mat,figure)))
-                if collection.name=='pianist':
-                    joints.append(obj.get('pianist_joint',0))
+                if figure:
+                    joints.append(joint)
         finally:
             evaluated.to_mesh_clear()
     points = [Vector(p)*.0001 for p in positions]
@@ -631,6 +646,10 @@ def export():
             face_map=base64.b64encode(uv).decode()
             hair_map=base64.b64encode(flow).decode()
             eye_centres=[round(v,6) for key in ("gaze_near_pivot","gaze_far_pivot") for v in anchor[key]]
+        elif name=="mannequin":
+            cast_pivots=[round(v,6) for key in ("cast_neck_pivot","cast_eye_pivot") for v in anchor[key]]
+            if set(blocks[2])!={0,1,2}:
+                raise ValueError("Expected a fixed base, a rigid head and a glass eye in mannequin")
         packed[name]=[base64.b64encode(block).decode() for block in blocks]
         destination=figure_attributes if name in ("pianist","mannequin") else prop_attributes
         destination[name]=base64.b64encode(attributes).decode()
@@ -657,7 +676,8 @@ def export():
                         "propAttributes":prop_attributes,
                         "hairUV":hair_map,"knitRGB":base64.b64encode(tailoring).decode(),
                         "faceRGB":base64.b64encode(colors).decode(),"faceUV":face_map,
-                        "eyeCentres":eye_centres,"complexion":sorted(complexion)},separators=(',',':'))
+                        "eyeCentres":eye_centres,"castPivots":cast_pivots,
+                        "complexion":sorted(complexion)},separators=(',',':'))
     (OUT/'school-props.js').write_text('/* Blender export; positions are signed tenths of a millimetre. */\nconst SCHOOL_PROPS='+payload+';\n',encoding='utf-8',newline='\n')
 
 

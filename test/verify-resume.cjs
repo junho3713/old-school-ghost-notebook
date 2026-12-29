@@ -25,11 +25,11 @@ function tab(localStorage){
     createSchoolRenderer:()=>({draw:noop}),requestAnimationFrame:noop,setTimeout:noop,clearTimeout:noop});
   const harness='globalThis.peek=()=>({game,soloClock,panel});globalThis.coop=()=>{game=RULES.create("coop");session={};};globalThis.studyView=closeUp;globalThis.captiveView=lockupCamera;globalThis.turn=look;';
   const glass='globalThis.glassView=glassCamera;globalThis.finishSweep=()=>advanceSweep(performance.now()+1500);';
-  const team='globalThis.drawPeers=peers;globalThis.frame=drawFrame;globalThis.playPose=pose;';
+  const team='globalThis.drawPeers=peers;globalThis.frame=drawFrame;globalThis.playPose=pose;globalThis.castAt=(id,t)=>{seat=id;copyPose(own());setPanel("");castHud(t);};';
   vm.runInContext(client.replace("  window.addEventListener('resize',sceneSize);",harness+glass+team+"  window.addEventListener('resize',sceneSize);"),sandbox);
   return {el,click:id=>el(id).onclick(),hide:()=>listeners.get('pagehide')(),peek:sandbox.peek,coop:sandbox.coop,
     view:sandbox.studyView,captiveView:sandbox.captiveView,turn:sandbox.turn,peers:sandbox.drawPeers,
-    frame:sandbox.frame,pose:sandbox.playPose,
+    frame:sandbox.frame,pose:sandbox.playPose,castAt:sandbox.castAt,
     key:code=>listeners.get('doc-keydown')({code,key:code,target:{tagName:'BODY',dataset:{}},preventDefault:noop}),
     glass:sandbox.glassView,finishSweep:sandbox.finishSweep,
     drag:(dx,x=30,y=31)=>{
@@ -39,6 +39,39 @@ function tab(localStorage){
     examine:item=>listeners.get('dialog-click')({target:{closest:()=>({dataset:{item}})}}),
     choose:action=>listeners.get('dialog-click')({target:{closest:()=>({dataset:{do:action}})}})};
 }
+test('muted solo play restores the moving cast and warns before the last chance to aim',()=>{
+  const s=RULES.create('solo',1000),p=s.players.p1,m=s.science;
+  Object.assign(p,{floor:2,x:26.6,z:5.82,lamp:false,pitch:0});
+  for(let t=1000;t<=21500;t+=100)RULES.tick(s,t);
+  p.yaw=Math.atan2(m.x-p.x,m.z-p.z);
+  const file=storage(s),b=tab(file);
+  b.click('continueSolo');
+  assert.equal(b.el('castCue').hidden,false);
+  assert.match(b.el('castSound').textContent,/손전등/);
+  b.key('KeyF');b.frame(1000);b.frame(1200);
+  assert(b.peek().game.science.watched);
+  assert.match(b.el('castSound').textContent,/멎었다/);
+  b.hide();
+  const saved=file.read();
+  assert.equal(saved.science.yaw,m.yaw);assert.equal(saved.science.gaze,m.gaze);
+  // The original position is clear now; it is also a valid save point.
+  const spot=WORLD.spots.mannequin;
+  Object.assign(saved.players.p1,{x:spot.targetX,z:spot.targetZ});
+  const reloaded=tab(storage(saved));
+  reloaded.click('continueSolo');
+  assert.equal(reloaded.peek().game.players.p1.x,spot.targetX);
+  assert.equal(reloaded.peek().game.science.x,m.x);
+});
+test('the same attack warns its target and asks the nearby partner to cover them',()=>{
+  const b=tab(storage());b.coop();
+  const s=b.peek().game;RULES.addPlayer(s,1000);
+  for(const p of Object.values(s.players))Object.assign(p,{floor:2,x:19.5,z:p.id==='p1'?3.74:5.85,lamp:false,yaw:0});
+  RULES.tick(s,1000);RULES.tick(s,21900);
+  b.castAt('p1',21900);assert.match(b.el('castSound').textContent,/등 뒤/);
+  b.castAt('p2',21900);assert.match(b.el('castSound').textContent,/동료/);
+  Object.assign(s.players.p2,{x:19.65,z:9});
+  b.castAt('p2',21900);assert(b.el('castCue').hidden);
+});
 test('a partner can angle the torch, put it away and return without trailing their old pose',()=>{
   const b=tab(storage());b.coop();
   const s=b.peek().game;RULES.addPlayer(s,300);

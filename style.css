@@ -170,6 +170,18 @@ body:has(#overlay:not([hidden]) .rollDialog) :is(header,#hud>:not(#bellCue),.vig
 #savePlace{font-weight:500;font-size:.8em;color:#3a493b}
 #continueSolo:not([hidden])+.entry #solo{background:#101914c9;color:var(--ink);border-color:#b0bca582}
 @media(max-height:560px){.homeInner:has(#continueSolo:not([hidden])) .intro{display:none}#continueSolo{margin-top:.8rem}}
+#castCue{position:absolute;inset:0;pointer-events:none;--shade:#100d0e75;--rim:0deg;background:linear-gradient(var(--rim),var(--shade),transparent 20%)}
+#castCue[data-side=front]{--rim:180deg}
+#castCue[data-side=left]{--rim:90deg}
+#castCue[data-side=right]{--rim:270deg}
+#castCue[data-state=danger]{--shade:#721913a6;text-shadow:0 1px 4px #210606}
+#castCue[data-state=still]{background:none}
+#castSound{position:absolute;top:77%;left:50%;transform:translate(-50%,-50%);padding:.32em 1.1em;width:max-content;max-width:84%;text-align:center;word-break:keep-all;text-wrap:balance;font:600 clamp(.86rem,2.5vh,1.16rem)/1.55 var(--serif);letter-spacing:.02em;color:#e9dfc7;text-shadow:0 1px 4px #000;background:linear-gradient(90deg,transparent,#100d0eda 13% 87%,transparent)}
+#castCue[data-state=danger] #castSound{color:#ffcec0}
+@media(pointer:coarse),(max-width:680px){
+  #castSound{top:37%;max-width:91%}
+  #castCue:not([hidden])~.mission{visibility:hidden}
+}
 #bellCue {
   --signal:#ffd095; position:fixed; left:50%; top:clamp(106px,22vh,235px);
   transform:translateX(-50%); width:min(100%,29rem); padding:.6rem 0 .85rem;

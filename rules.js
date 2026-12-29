@@ -32,7 +32,7 @@
       players:{p1:actor('p1', now)}, items:{heart:false, cloth:false},
       book:null, bookDrop:{...S('book')}, eastOpen:false, washKnockAt:null, log:[], lastEvent:0, tickAt:now,
       science:{sealed:false, installed:false, stand:false, watched:false, due:0, x:model.targetX,z:model.targetZ,
-        notch:1+Math.floor(Math.random()*7)},
+        yaw:0,neck:0,gaze:0,stepAt:null,notch:1+Math.floor(Math.random()*7)},
       music:{sealed:false, ...quietMusic(), pattern:[]}};
   }
   function quietMusic() {
@@ -346,6 +346,108 @@
       startTrail(s,p,free);
     }
   }
+  // A small visibility graph around the actual lab furniture. Expand each
+  // footprint by the plinth radius: two adjacent tables are not a shortcut.
+  let laboratory;
+  function makeLabRoute(){
+    const plan=world().floors[2],lab=plan.rooms.find(r=>r.id==='science');
+    const solid=plan.props.filter(p=>p.room===lab.id && p.solid && p.type!=='mannequin')
+      .map(p=>[p.x-p.hw,p.z-p.hd,p.x+p.hw,p.z+p.hd]);
+    const blocks=solid.map(([x,z,r,b])=>[x-.32,z-.32,r+.32,b+.32]);
+    const clear=(a,b)=>!blocks.some(box=>cutsSight(a,b,...box));
+    const inside=p=>p.x>=lab.x1+.4 && p.x<=lab.x2-.4 && p.z>=lab.z1+.4 && p.z<=lab.z2-.4;
+    const corners=[];
+    for(const [l,t,r,b] of blocks)for(const x of [l-.012,r+.012])for(const z of [t-.012,b+.012]){
+      const p={x,z};
+      if(inside(p) && clear(p,p))corners.push(p);
+    }
+    const costs=corners.map(a=>corners.map(b=>clear(a,b)?dist(a,b):Infinity));
+    for(const k of costs.keys())for(const row of costs)for(const j of costs.keys())
+      row[j]=Math.min(row[j],row[k]+costs[k][j]);
+    const reachable=(a,p)=>!solid.some(box=>cutsSight(a,p,...box));
+    function approach(a,p){
+      const d=dist(a,p),amount=Math.max(0,1-.78/Math.max(.001,d));
+      const end={x:a.x+(p.x-a.x)*amount,z:a.z+(p.z-a.z)*amount};
+      if(inside(end)&&clear(a,end)&&reachable(end,p))return end;
+      // A pupil fits between the benches. The wider plinth must stop at
+      // one open end, without reaching through the bench to catch them.
+      if(!inside(p)||!clear(p,p)){
+        for(let i=0;i<12;i++){
+          const angle=i*Math.PI/6;
+          const edge={x:p.x+Math.sin(angle)*.88,z:p.z+Math.cos(angle)*.88};
+          if(inside(edge)&&clear(a,edge)&&reachable(edge,p))return edge;
+        }
+      }
+    }
+    function nextPoint(a,p){
+      const goal=approach(a,p);
+      if(goal)return goal;
+      let best=Infinity,next=a;
+      const endings=corners.map(q=>{
+        const end=approach(q,p);
+        return end?dist(q,end):Infinity;
+      });
+      for(const [i,q] of corners.entries()){
+        const walk=dist(a,q);
+        if(walk<.001 || !clear(a,q))continue;
+        for(const j of costs.keys()){
+          const length=walk+costs[i][j]+endings[j];
+          if(length<best){best=length;next=q;}
+        }
+      }
+      return next;
+    }
+    return {nextPoint,reachable};
+  }
+  function tickCast(s,free,now,dt){
+    const g=s.science,anchor=S('mannequin');
+    const visitors=free.filter(p=>!p.away && room(p)===anchor.room);
+    g.watched=s.day===1 && !g.sealed && (g.stand || free.some(p=>looking(s,p)));
+    if(s.day!==1 || g.sealed || g.watched || !visitors.length){
+      if(g.due && g.watched)g.stoppedAt=now;
+      g.due=0;g.strikeAt=null;g.pursuing=null;
+      return;
+    }
+    const p=visitors.reduce((a,b)=>dist(a,g)<=dist(b,g)?a:b);
+    if(!g.due){g.due=now+22000;g.nextStep=now+1400;}
+    if(g.pursuing!==p.id){g.pursuing=p.id;g.strikeAt=null;}
+    const elapsed=22000+now-g.due,dx=p.x-g.x,dz=p.z-g.z;
+    const limit=(v,max)=>Math.max(-max,Math.min(max,v));
+    const bearing=Math.atan2(dx,dz),yaw=g.yaw||0;
+    const turn=Math.atan2(Math.sin(bearing-yaw),Math.cos(bearing-yaw));
+    // The glass eye moves first, then the hinged head. The shoulders
+    // only follow when the neck has reached its mechanical stop.
+    const body=elapsed<650?0:limit(turn-limit(turn,.30),dt*1.98);
+    g.yaw=yaw+body;
+    g.neck=(g.neck||0)+limit(limit(turn-body,.30)-(g.neck||0),elapsed>=200?dt*1.4:0);
+    g.gaze=limit(turn-body-g.neck+.17,.19);
+    if(elapsed>=200)g.bow=limit(Math.atan2(.105,dist(p,g)),.082);
+    if(now>=(g.nextStep??now)){
+      const waking=elapsed<5200,urgent=now>=g.due-4000;
+      g.nextStep=waking?g.due-16800:now+(urgent?710:875);
+      const goal=(laboratory??=makeLabRoute()).nextPoint(g,p);
+      const distance=dist(g,goal),travel=Math.min(distance,dist(g,p)-.7,waking?.18:urgent?.71:.56);
+      if(travel>.001){
+        const k=travel/distance;
+        const next={x:g.x+k*(goal.x-g.x),z:g.z+k*(goal.z-g.z)};
+        if(visitors.every(other=>dist(next,other)>=.67)){
+          g.x=next.x;g.z=next.z;g.stepAt=now;
+        }
+      }
+    }
+    // An expired clock alone cannot catch someone across a bench. Reaching a
+    // new victim after the deadline leaves a short final chance to turn.
+    if(dist(g,p)>1.12 || !(laboratory??=makeLabRoute()).reachable(g,p)){
+      g.strikeAt=null;return;
+    }
+    g.strikeAt??=Math.max(g.due,now+850);
+    if(now<g.strikeAt)return;
+    capture(s,p,now);
+    const empty=free.every(q=>q.trapped || q.floor!==2 ||
+      Math.hypot(q.x-anchor.targetX,q.z-anchor.targetZ)>.65);
+    if(empty)Object.assign(g,{x:anchor.targetX,z:anchor.targetZ,yaw:0,neck:0,gaze:0,bow:0});
+    Object.assign(g,{due:0,pursuing:null,stepAt:null,stoppedAt:null,strikeAt:null});
+  }
   function tick(s,now) {
     const dt=Math.max(0,Math.min((now-s.tickAt)/1000,.5));
     s.tickAt=now;
@@ -353,28 +455,7 @@
     mystery().tick(s,now);
     const free=actors(s).filter(p=>!p.trapped);
     tickBell(s,free,now);
-    const inScience=free.filter(p=>room(p)===S('mannequin').room);
-    const model=s.science;
-    const anchor=S('mannequin');
-    model.watched=s.day===1 && (model.stand || free.some(p=>looking(s,p)));
-    if (s.day===1 && !model.sealed && inScience.length && !model.watched) {
-      if (!model.due) model.due=now+22000;
-      const nearest=inScience.reduce((a,b)=>dist(a,model)<dist(b,model)?a:b);
-      const dx=nearest.x-anchor.targetX, dz=nearest.z-anchor.targetZ;
-      const len=Math.max(.01,Math.hypot(dx,dz));
-      // Leave a face-to-face gap when the target stands close to the stand.
-      // At zero separation there is no direction to aim the beam along.
-      const travel=Math.min(1.15,Math.max(0,len-.6));
-      const goal={x:anchor.targetX+dx/len*travel,z:anchor.targetZ+dz/len*travel};
-      const d=dist(goal,model);
-      const rate=Math.min(1,dt*.6/Math.max(.01,d));
-      model.x+=(goal.x-model.x)*rate; model.z+=(goal.z-model.z)*rate;
-      if(now>=model.due) {
-        capture(s,nearest,now); model.due=0; model.x=anchor.targetX; model.z=anchor.targetZ;
-      }
-    } else {
-      model.due=0;
-    }
+    tickCast(s,free,now,dt);
     if(s.day!==2 || s.phase!=='active' || !s.music.startedAt || s.music.sealed) return;
     const inMusic=free.filter(p=>!p.trapped && room(p)===S('piano').room);
     const music=s.music;
@@ -528,9 +609,10 @@
         '「짧은 일자드라이버는 이젤 수리로 대출. 창가 작업대 위에 파란 물감이 묻은 채로 방치됨.」');
     }
     if(s.items.heart || c.broadcastRead || s.science.stand || c.chestPin)entries.push('','모형 그림 옆의 경고',
-      '「해골 옆의 빈 가슴. 손전등을 비추며 눈을 맞추자 발소리가 멎었다.」',
-      s.mode==='solo'?'「두 손이 필요해서 모형 앞에 예비 손전등을 고정했다.」':'「발밑을 비추자 놈이 한 걸음 다가왔다. 내가 얼굴을 비추는 동안 짝이 가슴을 열었다.」',
-      '「심장을 돌려줘도 흰 천을 덮기 전까진 계속 눈을 깜박였다.」');
+      '「해골 옆에 세워 둔 모형이 실험대를 돌아왔다. 유리눈이 먼저 돌고, 목이 꺾이고, 그다음엔 바닥을 긁는 소리.」',
+      '「형광등 아래서도 움직였다. 손전등으로 얼굴이나 가슴을 비추자 바로 멈췄다.」',
+      s.mode==='solo'?'「두 손이 필요해서 모형 앞에 예비 손전등을 고정했다.」':'「발밑을 비추자 놈이 또 다가왔다. 내가 얼굴을 비추는 동안 짝이 가슴을 열었다.」',
+      '「심장을 돌려줘도 흰 천을 덮기 전까지는 빛을 거두지 마.」');
     return entries.join('\n');
   }
   function scoreLine(s,id){
@@ -849,7 +931,7 @@
       const limit=Math.min(3.6,Math.max(.32,(now-p.movedAt)*.009+.22));
       if(distance>limit) return false;
       // Replay the physical path from the last accepted floor, including the handrails and landings.
-      const reached=world().move(p.floor,p.x,p.z,pose.x-p.x,pose.z-p.z,s.eastOpen,s.washroom,now);
+      const reached=world().move(p.floor,p.x,p.z,pose.x-p.x,pose.z-p.z,s.eastOpen,s.washroom,now,s.science);
       if(reached.floor!==pose.floor || dist(reached,pose)>.045) return false;
       if(bellPhase(s,now)==='ring' && (inHall(p)||inHall(reached))){
         // Measure from the first footprint, never from the last network packet.
