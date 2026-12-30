@@ -527,11 +527,14 @@ function createSchoolRenderer(canvas) {
         }
       }else if(surface.y < -18.5){
         // The co-op player uses the same neck pivot as the reflected head.
-        float nod=clamp(asin(clamp(wristTilt.y,-1.,1.)),-.65,.68);
-        mat2 tilt=turnY(nod);
-        vec2 neck=vec2(1.468,.018);
+        float nod=clamp(asin(clamp(wristTilt.y,-1.,1.)),-.49,.54);
+        mat2 tilt=turnY(nod*smoothstep(1.42,1.472,pos.y));
+        vec2 neck=vec2(1.49,.012);
         localPos.yz=neck+tilt*(pos.yz-neck);
         localNormal.yz=tilt*norm.yz;
+        vec2 toEye=normalize(eye.xz-offset.xz);
+        figurePoint.w=dot(toEye,vec2(spin.x,-spin.y));
+        figurePoint.y=521.+(1.468-pos.y)/.000484;
         material.y=0.;
       }else if(surface.y < -12.5){
         // The eye assembly rotates inside the skull. Both pieces then turn
@@ -667,20 +670,49 @@ function createSchoolRenderer(canvas) {
       if(surface.y< -19.5 && surface.y> -90.5 && abs(figurePoint.w-keyAction.x)<.25 && keyAction.z<.5)
         tint*=vec3(1.,1.-keyAction.y*9.,1.-keyAction.y*17.);
     }`;
-  // The cheeks, temples and fringe cross the boundary between the front
-  // and profile projections. Blend them in rest space, before the nod.
-  // Distances and plate centres follow make_investigator_head.py.
+  // Sample in rest space so a nod never moves a landmark on the skin.
+  // The last coordinate is the eye's signed lateral direction in head space.
+  // In profile, the near eyelid and lip must remain visible all the way
+  // to the silhouette, where the frontal projection has almost no area.
   const portraitSample=`
-    vec3 portraitSkin(sampler2D plate,vec2 uv,vec2 xz){
-      float x=xz.x/.000511,z=xz.y/.000484;
-      float y=uv.y*778.;
-      if(z<70. || z>205. || y<100. || y>505.)return texture2D(plate,uv).rgb;
-      float split=129.+19.*(1.-smoothstep(184.,258.,y))+45.*smoothstep(439.,510.,y);
-      float f=smoothstep(split-36.,split+36.,z);
+    vec3 portraitSkin(sampler2D plate,vec2 uv,vec4 point){
+      float x=point.x/.000511,y=point.y,z=point.z/.000484;
+      float yaw=point.w;
+      if(y>96. && y<300. && uv.y*778.<y-14.)
+        return texture2D(plate,uv).rgb;
+      if(y>258. && y<385. && abs(x)>138. && abs(z)<52.){
+        vec2 helix=vec2(x>0.?819.-z:1712.+z,y)/vec2(2022.,778.);
+        return mix(texture2D(plate,uv).rgb,texture2D(plate,helix).rgb,
+                   smoothstep(.45,.86,abs(yaw)));
+      }
+      float neck=smoothstep(500.,586.,y);
+      float ty=y+37.*pow(max(0.,1.-y/125.),2.);
       float inset=clamp((185.-y)/95.,0.,1.)*max(0.,abs(x)-94.)*.32;
-      vec2 front=vec2((261.+x-sign(x)*inset)/2022.,uv.y);
-      vec2 side=vec2((x>0.?819.-.978*z:1712.+.978*z)/2022.,uv.y);
-      return mix(texture2D(plate,side).rgb,texture2D(plate,front).rgb,f);
+      vec2 front=vec2(261.+x*(1.-.57*neck)-sign(x)*inset,ty-.52*max(0.,ty-576.));
+      // The mouth sits slightly higher in both profile exposures.
+      float lips=smoothstep(381.,420.,y)*(1.-smoothstep(444.,480.,y));
+      float sy=ty-(7.*lips+3.*smoothstep(440.,506.,y))*smoothstep(130.,212.,z);
+      float eye=smoothstep(226.,270.,y)*(1.-smoothstep(301.,338.,y));
+      float sx=z*.978 + eye*smoothstep(123.,171.,z)*13.;
+      sx+=lips*8.*smoothstep(127.,201.,z);
+      if(sy>394.)sx=min(sx,247.-11.*smoothstep(417.,428.,sy));
+      sx-=smoothstep(177.,260.,z)*(1.-smoothstep(182.,246.,y))*18.;
+      float nearSide=abs(yaw)>.60 && z>145.?yaw:x;
+      float maxY=509.-14.*smoothstep(118.,165.,z);
+      sx+=smoothstep(463.,502.,y)*max(0.,-sx-58.)*.9;
+      vec2 side=vec2(nearSide>0.?819.-sx:1712.+sx,min(sy,maxY));
+      vec2 back=vec2(1274.-x*.92,min(ty+3.,509.));
+      float split=129.+19.*(1.-smoothstep(184.,258.,y))+42.*smoothstep(439.,510.,y);
+      float frontal=smoothstep(split-38.,split+38.,z);
+      float turn=smoothstep(.765,.972,abs(yaw));
+      frontal*=1.-turn*(1.-smoothstep(483.,523.,y));
+      frontal=mix(frontal,1.,neck);
+      frontal*=1.-.77*smoothstep(478.,516.,y)*(1.-smoothstep(516.,555.,y))*(1.-smoothstep(121.,199.,z));
+      float rear=(1.-smoothstep(-109.,-48.,z))*(1.-smoothstep(508.,557.,y));
+      vec2 size=vec2(2022.,778.);
+      vec3 top=mix(texture2D(plate,side/size).rgb,texture2D(plate,back/size).rgb,rear);
+      float underChin=smoothstep(496.,525.,y)*(1.-smoothstep(525.,581.,y))*smoothstep(48.,124.,z);
+      return mix(top,texture2D(plate,front/size).rgb,frontal)*(1.-.21*underChin);
     }`;
   const frag = `
     #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -1503,7 +1535,7 @@ function createSchoolRenderer(canvas) {
       }
       vec3 base=tint;
       if(abs(m+4.25)<.05){
-        base*=portraitSkin(foyerInk,coords,figurePoint.xz);
+        base*=portraitSkin(foyerInk,coords,figurePoint);
       }else if(m<-.5) {
         vec4 ink=m<-8.5?texture2D(contactMap,coords):m<-7.5?texture2D(mirrorInk,coords):
                  m<-3.5?texture2D(foyerInk,coords):texture2D(labels,coords);
@@ -5179,7 +5211,7 @@ function createSchoolRenderer(canvas) {
       attribute vec3 pos,norm,col;
       attribute vec2 surface,uv;
       varying mediump vec3 portraitUV;
-      varying mediump vec2 headPoint;
+      varying mediump vec4 headPoint;
       uniform vec3 eye,offset;
       uniform vec4 pane; // distance to glass, centre Z/Y, swap axes
       uniform vec2 extent;
@@ -5193,18 +5225,20 @@ function createSchoolRenderer(canvas) {
         vec3 v=pos,n=norm;
         bool head=surface.y< -18.5;
         portraitUV=vec3(uv,head?1.:0.);
-        headPoint=pos.xz;
+        vec2 across=turn(pose.x+pose.z)*vec2(1.,0.);
+        headPoint=vec4(pos.x,521.+(1.468-pos.y)/.000484,pos.z,
+                       dot(normalize(eye.xz-offset.xz),across));
         if(!head && surface.y< -10.5){
           mat2 grip=turn(pose.y);
           vec2 wrist=vec2(1.327,.249);
           v.yz=wrist+grip*(v.yz-wrist);
           n.yz=grip*n.yz;
-        }else if(pos.y>1.445){
+        }else if(head){
           // The head rotates rigidly above the collar while the neck flexes.
-          float weight=head?1.:smoothstep(1.445,1.49,pos.y);
-          mat2 nod=turn(clamp(pose.y,-.65,.68)*weight);
+          float weight=smoothstep(1.42,1.472,pos.y);
+          mat2 nod=turn(clamp(pose.y,-.49,.54)*weight);
           mat2 twist=turn(pose.z*weight);
-          vec3 pin=vec3(0.,1.468,.018);
+          vec3 pin=vec3(0.,1.49,.012);
           v-=pin;
           v.yz=nod*v.yz; n.yz=nod*n.yz;
           v.xz=twist*v.xz; n.xz=twist*n.xz;
@@ -5232,7 +5266,7 @@ function createSchoolRenderer(canvas) {
     const fs=`
       precision mediump float;
       varying mediump vec3 colour,portraitUV;
-      varying mediump vec2 headPoint;
+      varying mediump vec4 headPoint;
       uniform sampler2D facePlate;
       ${portraitSample}
       void main(){

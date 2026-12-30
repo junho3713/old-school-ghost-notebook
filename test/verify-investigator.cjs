@@ -64,3 +64,27 @@ test('portrait UVs map live head vertices to the front, sides and back of the pl
   assert.equal(views.size,4,'all four horizontal portrait regions must be sampled');
   assert.ok(upper>seen.size*.5,'the head occupies the top two thirds, with v measured from the bottom');
 });
+
+test('the jaw, nape and collar share a continuous skin when the player nods',()=>{
+  // The exporter splits vertices along UV seams. Weld by rest position
+  // so a real hole in the neck is distinguishable from a texture seam.
+  const uv=Buffer.from(pack.investigatorUV,'base64'),skin=new Map(),edges=new Map();
+  for(let i=0;i<uv.length;i+=6){
+    const id=uv.readUInt16LE(i),key=position(id).join(',');
+    skin.set(id,key);
+    edges.set(key,new Set());
+  }
+  for(let i=0;i<triangles.length;i+=7){
+    const face=[0,2,4].map(j=>skin.get(triangles.readUInt16LE(i+j)));
+    if(face.includes(undefined))continue;
+    for(const a of face)for(const b of face)if(a!==b)edges.get(a).add(b);
+  }
+  const nose=[...skin.keys()].filter(id=>Math.abs(position(id)[1]-1.544)<.01);
+  const tip=nose.reduce((a,b)=>position(a)[2]>position(b)[2]?a:b);
+  const reached=new Set([skin.get(tip)]);
+  for(const p of reached)for(const q of edges.get(p))reached.add(q);
+  const shell=[...reached].map(s=>s.split(',').map(Number));
+  assert.ok(shell.some(([,y,z])=>y<1.40 && z>.07),'skin reaches the open shirt');
+  assert.ok(shell.some(([,y,z])=>y<1.46 && z<-.045),'nape reaches behind the collar');
+  assert.ok(shell.some(([,y,z])=>y>1.465 && y<1.48 && z>.10),'chin projects beyond the throat');
+});
