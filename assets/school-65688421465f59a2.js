@@ -5966,6 +5966,8 @@ function createSchoolRenderer(canvas) {
     uniform vec4 power[${powerSlots}];
     uniform mediump vec4 basinShape,washMotion,stallPlanes[3];
     uniform vec2 mirrorState;
+    uniform lowp float portrait;
+    uniform vec4 reflectedLens; // lens position and intensity towards virtual eye
     uniform vec4 mirrorTouch; // shared five-bit mask, print age, local fingertip UV
     uniform mediump vec4 glassBeat; // emerging wrist, tap and two answering palms
     uniform vec3 attendance;
@@ -5977,6 +5979,22 @@ function createSchoolRenderer(canvas) {
       if(p.y<${WORLD.floorHeight.toFixed(3)}){${lightingLayout(WORLD.floors[1],1)}}
       else{${lightingLayout(WORLD.floors[2],2)}}
       return vec4(0.);
+    }
+    // Unit seven holds the investigators only while drawing the silver.
+    // The colour target clears to transparent black (premultiplied edges).
+    vec3 withInvestigators(vec3 silver,vec2 uv){
+      if(portrait<=0.)return silver;
+      vec4 body=texture2D(foyerInk,uv);
+      return silver*(1.-body.a*portrait)+body.rgb*portrait;
+    }
+    vec3 lensGlow(vec3 ray){
+      if(portrait<=0. || reflectedLens.w<=0.)return vec3(0.);
+      vec3 delta=reflectedLens.xyz-world;
+      float along=dot(ray,delta);
+      vec3 off=delta-ray*along;
+      float d=dot(off,off);
+      float halo=.42/(1.+d*330.)+.35*(1.-smoothstep(.00045,.00145,d));
+      return vec3(.74,.91,1.)*halo*portrait*reflectedLens.w*step(0.,along);
     }
     float sleeveDistance(vec2 p,vec2 a,vec2 b){
       vec2 span=b-a;
@@ -6450,15 +6468,16 @@ function createSchoolRenderer(canvas) {
             }
           }
         }
+        silver=withInvestigators(silver,coords);
         float grain=texture2D(tex,(vec2(.018)+fract(coords*vec2(5.,2.))*.96)/4.).r;
         float edge=min(min(coords.x,1.-coords.x)*2.8,min(coords.y,1.-coords.y));
         silver=mix(silver,vec3(.32,.35,.31),.18+min(.24,t*.016));
         silver=mix(vec3(.26,.24,.17)*grain,silver,smoothstep(.004,.012+(1.-grain)*.085,edge));
-        vec3 reflected=silver*(.90+.10*grain)*(.23+.75*fixture.w+.27*torchOnGlass());
+        vec3 reflected=silver*(.90+.10*grain)*(.23+.75*fixture.w+.27*torchOnGlass())+lensGlow(r);
         // Keep a complete inscription above each basin, clear of the centre rail.
         vec2 at=vec2(fract(coords.x*2.),1.-coords.y);
         float mist=1.-smoothstep(.17,.58,length((at-vec2(.50,.52))*vec2(1.27,1.0))+.08*(grain-.5));
-        reflected=mix(reflected,vec3(.34,.405,.38),mist*mirrorState.y*(.10+.32*torchOnGlass()));
+        reflected=mix(reflected,vec3(.34,.405,.38),mist*mirrorState.y*(.10+.32*torchOnGlass())*(1.-.36*glassBeat.x));
         bool inkPane=abs(mirrorState.x-(1.+step(.5,coords.x)))<.5;
         float exposed=1.;
         vec2 wet=vec2(.5);
@@ -6582,8 +6601,8 @@ function createSchoolRenderer(canvas) {
         gl_FragColor=vec4(tint*(.76+.16*streak),.018+caseGlass+.067*pow(1.-facing,2.));return;
       }
       if(m>12.5 && m<13.5){
-        // A low-detail corridor reflection in oxidised silver. Trace the hallway
-        // planes analytically: no second scene pass or reflection texture.
+        // Trace the hallway planes analytically. Only the investigators
+        // need geometry in the reflection pass.
         vec3 r=reflect(normalize(world-eye),normalize(normal));
         float fy=world.y<${WORLD.floorHeight.toFixed(3)}?0.:${WORLD.floorHeight.toFixed(3)};
         float tz=abs((mix(${hall.z1.toFixed(3)},${hall.z2.toFixed(3)},step(0.,r.z))-world.z)/max(abs(r.z),.008));
@@ -6623,6 +6642,10 @@ function createSchoolRenderer(canvas) {
           }
         }
         silver=mix(silver,vec3(.16,.185,.18),smoothstep(13.,49.,t)*.82);
+        if(portrait>0. && ty<tz && r.y<0.){
+          vec2 feet=hit.xz-eye.xz;
+          silver*=1.-.68*portrait*exp(-dot(feet,feet)*16.);
+        }
         vec2 glassPoint=vec2(${WORLD.spots.rollMirror.targetZ.toFixed(3)}-world.z,world.y-fy);
         if(fy>1. && (rollInk.x>0. || rollInk.y>0.)){
           vec2 spot=(glassPoint-vec2(0.,1.47))*vec2(2.54,2.14);
@@ -6634,7 +6657,8 @@ function createSchoolRenderer(canvas) {
         // Project into the same reflected space as the floor and windows.
         if(fy>1. && attendance.y>.001 && r.x>.01){
           float ts=(attendance.x-world.x)/r.x;
-          vec2 q=(world+r*ts).zy-vec2(9.075,fy);
+          // Keep the pupil over one shoulder until it replaces the reflection.
+          vec2 q=(world+r*ts).zy-vec2(9.075+.43*portrait,fy);
           float x=q.x, h=q.y, hand=attendance.z;
           x+=.027*sin(h*3.7)*rollInk.y;
           if(ts>0. && ts<t && abs(x)<.49 && h>0. && h<1.98){
@@ -6698,10 +6722,11 @@ function createSchoolRenderer(canvas) {
               silver=mix(silver,shade,attendance.y*(1.-.95*torchOnGlass())*smoothstep(0.,.13,h));
           }
         }
+        silver=withInvestigators(silver,coords.yx);
         float patina=texture2D(tex,(vec2(0.,0.)+.015+fract(coords*3.7)*.965)/4.).r;
         float edge=min(min(coords.x,1.-coords.x),min(coords.y,1.-coords.y)*2.);
         silver=mix(vec3(.22,.203,.163)*patina,silver,smoothstep(.003,.029+(1.-patina)*.028,edge));
-        vec3 reflection=silver*(.93+.07*patina)*(.50+.49*fixture.w+.25*torchOnGlass());
+        vec3 reflection=silver*(.93+.07*patina)*(.50+.49*fixture.w+.25*torchOnGlass())+lensGlow(r);
         if(fy>1. && (rollInk.x>0. || rollInk.y>0.)){
           vec2 moisture=texture2D(mirrorInk,vec2(.002,.316)+fract(coords*vec2(1.,1.75))*vec2(.244,.608)).gb;
           float veil=max(rollInk.x,rollInk.y)*(.31+.69*smoothstep(.12,.43,abs(glassPoint.x)));
@@ -7241,6 +7266,8 @@ function createSchoolRenderer(canvas) {
   uniforms.keyAction=gl.getUniformLocation(program,'keyAction');
   uniforms.keyGlint=gl.getUniformLocation(program,'keyGlint');
   uniforms.mirrorTouch=gl.getUniformLocation(program,'mirrorTouch');
+  uniforms.portrait=gl.getUniformLocation(program,'portrait');
+  uniforms.reflectedLens=gl.getUniformLocation(program,'reflectedLens');
   uniforms.glassBeat=gl.getUniformLocation(program,'glassBeat');
   uniforms.drape=gl.getUniformLocation(program,'drape');
   uniforms.rollInk=gl.getUniformLocation(program,'rollInk');
@@ -8146,6 +8173,18 @@ function createSchoolRenderer(canvas) {
     }
     m.beam([-.02,y-.029,z+.104],[.081,y+.112,z+.104],.003,'#992d1d');
   }
+  // Keep the three glass faces separate so the school's texture atlas can
+  // lend its sampler to the reflection pass, even on eight-unit WebGL 1.
+  const mirrors=[];
+  function mirrorFace(p,z,half,low,high,material){
+    const pane=meshBuilder(),x=p.x+z;
+    pane.set(p.x,p.z,p.yaw);
+    pane.face([[-half,low,z],[half,low,z],[half,high,z],[-half,high,z]],
+      [0,0,1],material===14?'#b2c2bb':'#c3c8bb',material,0,[[0,0],[1,0],[1,1],[0,1]]);
+    const floor=p.room==='corridor2'?2:1;
+    mirrors.push({mesh:pane.finish(),floor,room:p.room,wash:material===14,x,z:p.z,half,low,high,
+      bounds:{x1:x,x2:x,z1:p.z-half,z2:p.z+half,y1:low,y2:high,indoor:true,portal:portals[floor].get(p.room)}});
+  }
   function furniture(m,p){
     const {box:B,round:R,label:L}=m;
     const w=p.w||1,d=p.d||.65,y=p.y||0;
@@ -8868,8 +8907,7 @@ function createSchoolRenderer(canvas) {
       case 'washMirror':{
         const z=d/2+.012,mid=1.73,low=1.22,high=2.24;
         B(0,mid,0,w,high-low,d,'#4f615d',STEEL);
-        m.face([[-half+.04,low+.028,z],[half-.04,low+.028,z],[half-.04,high-.028,z],[-half+.04,high-.028,z]],
-          [0,0,1],'#b2c2bb',14,0,[[0,0],[1,0],[1,1],[0,1]]);
+        mirrorFace(p,z,half-.04,low+.028,high-.028,14);
         B(0,mid,z+.004,.012,high-low-.045,.008,'#868e83',STEEL);
         B(0,low-.015,.065,w+.07,.035,.16,'#8d988d',STEEL);
         B(0,high+.116,.009,1.12,.104,.095,'#43524f',STEEL);
@@ -8903,8 +8941,7 @@ function createSchoolRenderer(canvas) {
         B(0,mid,0,w,high-low,d,'#615346',WOOD);
         B(0,mid,z-.011,w-.048,high-low-.050,.018,'#3c403c',STEEL);
         const h=(w-.077)/2;
-        m.face([[-h,low+.04,z],[h,low+.04,z],[h,high-.04,z],[-h,high-.04,z]],
-          [0,0,1],'#c3c8bb',13,0,[[0,0],[1,0],[1,1],[0,1]]);
+        mirrorFace(p,z,h,low+.04,high-.04,13);
         for(const side of [-1,1])for(const y of [low+.18,high-.19])
           B(side*(w/2-.029),y,z+.006,.057,.046,.013,'#a89f86',STEEL);
         break;
@@ -10160,7 +10197,7 @@ function createSchoolRenderer(canvas) {
     const beat=visible && MYSTERY.mirrorBeat(game,clock);
     if(!beat){gl.uniform4f(uniforms.glassBeat,0,0,0,0);return;}
     gl.uniform4f(uniforms.glassBeat,beat.hand,beat.strike,beat.left,beat.right);
-    if(beat.hand<=0)return;
+    if(beat.hand<=0)return beat;
     if(!actors.mirrorFingers){
       const hand=meshBuilder();hand.asset('mirrorFingers',[1.27,1.25,1.17]);
       actors.mirrorFingers=hand.finish();
@@ -10172,6 +10209,7 @@ function createSchoolRenderer(canvas) {
     const roll=(side===1?0:Math.PI)+.054*beat.strike+.245*rise-.029*Math.sin(beat.age*.004)*(1-beat.strike);
     bind(actors.mirrorFingers,glass.x-.003-.148*rise,2.010-.083*rise,
       glass.z+side*.004,Math.PI/2,roll);
+    return beat;
   }
   function prepareCondensation(){
     if(!printed){
@@ -10343,15 +10381,181 @@ function createSchoolRenderer(canvas) {
       for(const part of mesh.parts)bind(part,x,y,z,yaw,roll);
       return;
     }
-    useVertices(mesh);
     gl.uniform3f(uniforms.offset,x,y,z);
     gl.uniform4f(uniforms.spin,Math.cos(yaw),Math.sin(yaw),roll?Math.cos(roll):1,roll?Math.sin(roll):0);
+    drawGeometry(mesh,y);
+  }
+  function drawGeometry(mesh,y=0){
+    useVertices(mesh);
     if(mesh.sections?.length)drawSections(mesh,y);
     else if(mesh.elements){
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.elements);
       gl.drawElements(gl.TRIANGLES,mesh.count,mesh.bytes===4?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT,0);
     }
     else gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+  }
+  // Project just the rescuer mesh from a virtual eye behind the glass.
+  // Unlike a flipped screen image this still works when the viewer is off
+  // axis, the inspection camera moves, or the torch is below the real view.
+  function makePortrait(){
+    const vs=`
+      attribute vec3 pos,norm,col;
+      attribute vec2 surface;
+      uniform vec3 eye,offset;
+      uniform vec4 pane; // distance to glass, centre Z/Y, swap axes
+      uniform vec2 extent;
+      uniform vec4 pose; // yaw, pitch, involuntary head turn, step
+      varying mediump vec3 colour;
+      mat2 turn(float a){
+        float c=cos(a),s=sin(a);
+        return mat2(c,-s,s,c);
+      }
+      void main(){
+        vec3 v=pos,n=norm;
+        if(surface.y< -10.5){
+          mat2 grip=turn(pose.y);
+          vec2 wrist=vec2(1.327,.249);
+          v.yz=wrist+grip*(v.yz-wrist);
+          n.yz=grip*n.yz;
+        }else if(pos.y>1.46){
+          // Neck pin is inside the high collar, below the mask and cap.
+          float weight=smoothstep(1.46,1.49,pos.y);
+          mat2 nod=turn(clamp(pose.y,-.65,.68)*weight);
+          mat2 twist=turn(pose.z*weight);
+          vec3 pin=vec3(0.,1.485,.018);
+          v-=pin;
+          v.yz=nod*v.yz; n.yz=nod*n.yz;
+          v.xz=twist*v.xz; n.xz=twist*n.xz;
+          v+=pin;
+        }
+        float leg=sign(pos.x)*pose.w*(1.-smoothstep(.02,.90,pos.y));
+        v.z+=.23*leg;
+        v.y+=.052*max(0.,leg);
+        mat2 body=turn(pose.x);
+        v.xz=body*v.xz; n.xz=body*n.xz;
+        vec3 ray=v+offset-eye;
+        // Intersect the virtual eye ray with the silver in homogeneous
+        // coordinates. Larger world Z is the left edge of either glass.
+        vec2 hit=vec2(pane.y-eye.z,eye.y-pane.z)*ray.x+vec2(-ray.z,ray.y)*pane.x;
+        vec2 clip=hit/extent;
+        gl_Position=vec4(pane.w>.5?clip.yx:clip,ray.x-.12,ray.x);
+        float key=max(0.,dot(n,normalize(vec3(-.61,.73,-.32))));
+        float fill=max(0.,dot(n,normalize(vec3(-.64,-.26,.55))));
+        float rim=pow(1.-clamp(dot(n,-normalize(ray)),0.,1.),3.);
+        float peak=1.-.20*smoothstep(1.57,1.635,pos.y)*(1.-step(1.64,pos.y));
+        colour=col*(.41+.68*key+.30*fill)*peak*vec3(.94,1.,1.01);
+        colour+=vec3(.10,.14,.15)*rim*(.25+.75*key);
+        if(surface.y< -11.5)colour=vec3(.85,.98,1.);
+      }`;
+    const fs=`
+      precision mediump float;
+      varying mediump vec3 colour;
+      void main(){gl_FragColor=vec4(colour,1.);}`;
+    const pass=gl.createProgram();
+    gl.attachShader(pass,shader(gl.VERTEX_SHADER,vs));
+    gl.attachShader(pass,shader(gl.FRAGMENT_SHADER,fs));
+    // Share the existing indexed mesh, vertex pointers and attribute slots.
+    for(const [i,name] of ['pos','norm','col','uv','surface'].entries())
+      gl.bindAttribLocation(pass,attributes[i],name);
+    gl.linkProgram(pass);
+    if(!gl.getProgramParameter(pass,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(pass));
+    const loc={};
+    for(const name of ['eye','offset','pose','pane','extent'])loc[name]=gl.getUniformLocation(pass,name);
+    // Use the long axis for the width of the basins or the height of the
+    // corridor glass. Both rooms share one colour and depth allocation.
+    const w=1024,h=448,texture=gl.createTexture(),depth=gl.createRenderbuffer(),target=gl.createFramebuffer();
+    gl.activeTexture(gl.TEXTURE0+7);
+    gl.bindTexture(gl.TEXTURE_2D,texture);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.bindTexture(gl.TEXTURE_2D,foyerTexture);
+    gl.bindRenderbuffer(gl.RENDERBUFFER,depth);
+    gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,w,h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,target);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
+    const ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindRenderbuffer(gl.RENDERBUFFER,null);
+    if(!ok){
+      gl.deleteTexture(texture);gl.deleteRenderbuffer(depth);gl.deleteFramebuffer(target);
+      gl.deleteProgram(pass);
+      return false;
+    }
+    function drawActor(p,turn,step){
+      gl.uniform3f(loc.offset,p.x,WORLD.relativeHeight(p.floor,p.x,p.z),p.z);
+      gl.uniform4f(loc.pose,p.yaw||0,p.fitting?-.72:p.pitch||0,turn,step);
+      actors.peer??=actor('peer');
+      drawGeometry(actors.peer);
+      if(p.lamp&&!p.fitting){
+        actors.lens??=actor('lens');
+        drawGeometry(actors.lens);
+      }
+    }
+    return function(pane,camera,peers,turn,width,height){
+      const gap=camera.x-pane.x;
+      gl.bindFramebuffer(gl.FRAMEBUFFER,target);gl.viewport(0,0,w,h);
+      gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+      gl.useProgram(pass);
+      gl.uniform3f(loc.eye,pane.x-gap,viewHeight-(pane.floor-1)*rise,camera.z);
+      gl.uniform4f(loc.pane,gap,pane.z,(pane.low+pane.high)*.5,pane.wash?0:1);
+      gl.uniform2f(loc.extent,pane.half,(pane.high-pane.low)*.5);
+      const step=camera.glassPose||camera.rollInk?0:Math.max(-1,Math.min(1,((camera.eyeHeight||1.59)-1.59)*40));
+      drawActor(camera.playerPose,turn,step);
+      for(const p of peers||[])if(p&&!p.away&&!p.trapped&&nearPane(p,pane))drawActor(p,0,0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      gl.clearColor(.055,.092,.113,1);gl.viewport(0,canvas.height-height,width,height);
+      gl.useProgram(program);
+      return texture;
+    };
+  }
+  function nearPane(p,pane){
+    return p?.floor===pane.floor && p.x>pane.x && p.x<18 &&
+      WORLD.roomAt(p.floor,p.x,p.z)?.id===pane.room;
+  }
+  // Same wrist and lens centre as the lit mesh. Suppress bloom when the
+  // beam swings out of the viewer's eyes, even if the lens is still visible.
+  function aimReflectedLens(p,pane,camera,base){
+    if(!p.lamp||p.fitting){gl.uniform4f(uniforms.reflectedLens,0,0,0,0);return;}
+    const {yaw=0,pitch=0}=p,c=Math.cos(yaw),s=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+    const forward=.249+.127*cp-.041*sp;
+    const x=p.x+.158*c+forward*s,z=p.z-.158*s+forward*c,y=base+1.327+.041*cp+.127*sp;
+    const dx=2*pane.x-camera.x-x,dz=camera.z-z,dy=viewHeight-y;
+    const cosine=((dx*s+dz*c)*cp+dy*sp)/Math.max(.001,Math.hypot(dx,dy,dz));
+    gl.uniform4f(uniforms.reflectedLens,x,y,z,Math.max(0,Math.min(1,(cosine-.90)*11)));
+  }
+  let portraitPass;
+  function drawMirrors(camera,peers,nearStairs,beat,rollPose,width,height){
+    for(const pane of mirrors){
+      const base=(pane.floor-1)*rise;
+      if((pane.floor!==camera.floor&&!nearStairs)||camera.x<=pane.x||!inView(pane.bounds,base))continue;
+      const self=camera.playerPose;
+      let image;
+      if(nearPane(self,pane)&&nearPane(camera,pane)){
+        // During the taps the image looks towards the centre rail on its own.
+        // This is visual only. Never rotate the real player or puzzle camera.
+        const turn=pane.wash && beat?Math.sign(pane.z-self.z)*(.91*beat.hand+.11*beat.strike):0;
+        portraitPass??=makePortrait();
+        if(portraitPass)image=portraitPass(pane,camera,peers,turn,width,height);
+      }
+      if(image){
+        let opacity=.97*Math.min(1,(18-camera.x)/4);
+        if(!pane.wash && rollPose){
+          // Yield the glass to the approaching child, including the farewell.
+          const approach=Math.min(1,Math.max(0,(2.24-rollPose.distance)/1.65));
+          opacity*=1-rollPose.fade*Math.max(approach,rollPose.fright,rollPose.hand);
+        }
+        gl.activeTexture(gl.TEXTURE0+7);gl.bindTexture(gl.TEXTURE_2D,image);
+        aimReflectedLens(self,pane,camera,base);
+        gl.uniform1f(uniforms.portrait,opacity);
+      }
+      bind(pane.mesh,0,base);
+      if(image){
+        gl.uniform1f(uniforms.portrait,0);
+        gl.bindTexture(gl.TEXTURE_2D,foyerTexture);
+      }
+    }
   }
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.clearColor(.055,.092,.113,1);
   function draw(camera,game,peers=[],quality,gameNow){
@@ -10493,8 +10697,10 @@ function createSchoolRenderer(canvas) {
     }
     const viewWashroom=(floor===1||nearStairs)&&inView(washBounds);
     const roll=game?.mystery?.roll,clock=gameNow??game?.tickAt??0;
+    let rollPose,beat;
     if(floor===2 && roll && !game.practice && x<15){
       const a=rollReflection(roll,game.players?.[game.book],camera.rollInk?.order.length,clock);
+      rollPose=a;
       if(a.ink || a.fright)prepareCondensation();
       if(a.ink)updateRollInk(camera.rollInk);
       gl.uniform3f(uniforms.attendance,a.distance,a.fade,a.hand);
@@ -10504,7 +10710,7 @@ function createSchoolRenderer(canvas) {
       gl.uniform3f(uniforms.rollInk,0,0,0);
     }
     const now=performance.now()*.001;
-    if(viewWashroom){updateWashroom(game,now,gameNow);prepareMirror(game,camera,clock);}
+    if(viewWashroom){updateWashroom(game,now,gameNow);beat=prepareMirror(game,camera,clock);}
     if(floor===2 || nearStairs){
       const angle=pendulumAngle(game?.music,clock);
       gl.uniform2f(uniforms.pendulumTurn,Math.sin(angle),1-Math.cos(angle));
@@ -10513,6 +10719,7 @@ function createSchoolRenderer(canvas) {
     if(viewWashroom)drawThirdStall(game,clock);
     if(nearStairs){bind(plans[other].opaque,0,(other-1)*rise);drawPlacements(other);}
     bind(plans[floor].opaque,0,floorBase);drawPlacements(floor);bind(stairsMesh);
+    drawMirrors(camera,peers,nearStairs,beat,rollPose,width,height);
     if(game?.day===1 && !game.practice && game.mystery?.paneAt!=null &&
        floor===1 && viewRoom?.id==='class1a' && inView(paneBounds))
       drawDutyPane(game.mystery,clock);
@@ -11720,6 +11927,20 @@ function createWashroomAudio(context, world, destination=context.destination) {
     finally{if(epoch===generation)syncing=false;}
   }
   function pose(){return {x:camera.x,z:camera.z,floor:camera.floor,yaw:camera.yaw,pitch:camera.pitch,lamp:camera.lamp,warp:camera.warp||0,fitting:Boolean(study?.fitting)};}
+  function reflectedPose(view){
+    const p=own();
+    if(game?.phase!=='active'||!p||p.trapped||p.away||instrument||panel==='inspect')return null;
+    const body=pose();
+    if(wiping||calling){
+      // The inspection camera moves, the player's feet do not. Face its
+      // virtual image behind the pane without changing puzzle or network aim.
+      const paneX=wiping?WORLD.washroom.mirror.x:WORLD.spots.rollMirror.targetX;
+      const dx=2*paneX-view.x-body.x,dz=view.z-body.z;
+      body.yaw=Math.atan2(dx,dz);
+      body.pitch=Math.atan2(view.eyeHeight-1.59,Math.hypot(dx,dz));
+    }
+    return body;
+  }
   function captureHint(){
     return (own().caughtByBell?'발소리를 들켰다. ':'')+'2-B 폐교실 분실물 사물함에 갇혔다. '+(session?'문을 두드리거나 손전등을 깜빡여 보자.':'문을 세 번 두드리자.');
   }
@@ -13248,7 +13469,8 @@ function createWashroomAudio(context, world, destination=context.destination) {
     }
     if(!game){camera.yaw=WORLD.title.yaw+Math.sin(t*.00014)*.028;camera.pitch=WORLD.title.pitch+Math.sin(t*.0002)*.004;}
     const view=calling?calling.view:instrument?instrument.camera:wiping?glassCamera():panel==='inspect'?closeUp():own()?.trapped?lockupCamera():camera;
-    renderer.draw(view,game,instrument||wiping||calling||panel==='inspect'?[]:peers(1/frameRate),quality,game?gameTime(t):undefined);
+    renderer.draw({...view,playerPose:reflectedPose(view)},game,
+      instrument||wiping||calling||panel==='inspect'?[]:peers(1/frameRate),quality,game?gameTime(t):undefined);
   }
   function graphicError(message){$('hardError').hidden=false;$('hardError').textContent=message;$('solo').disabled=true;$('party').disabled=true;}
   async function resumeRoom(){
