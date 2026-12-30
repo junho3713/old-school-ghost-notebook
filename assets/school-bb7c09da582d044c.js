@@ -5802,6 +5802,14 @@ function createSchoolRenderer(canvas) {
           localNormal.xy=press*norm.xy;
           figurePoint.xyz=localPos;
         }
+      }else if(surface.y < -18.5){
+        // The co-op player uses the same neck pivot as the reflected head.
+        float nod=clamp(asin(clamp(wristTilt.y,-1.,1.)),-.65,.68);
+        mat2 tilt=turnY(nod);
+        vec2 neck=vec2(1.468,.018);
+        localPos.yz=neck+tilt*(pos.yz-neck);
+        localNormal.yz=tilt*norm.yz;
+        material.y=0.;
       }else if(surface.y < -12.5){
         // The eye assembly rotates inside the skull. Both pieces then turn
         // on the neck pin, independently of the torso and the cardiac socket.
@@ -5936,6 +5944,21 @@ function createSchoolRenderer(canvas) {
       if(surface.y< -19.5 && surface.y> -90.5 && abs(figurePoint.w-keyAction.x)<.25 && keyAction.z<.5)
         tint*=vec3(1.,1.-keyAction.y*9.,1.-keyAction.y*17.);
     }`;
+  // The cheeks, temples and fringe cross the boundary between the front
+  // and profile projections. Blend them in rest space, before the nod.
+  // Distances and plate centres follow make_investigator_head.py.
+  const portraitSample=`
+    vec3 portraitSkin(sampler2D plate,vec2 uv,vec2 xz){
+      float x=xz.x/.000511,z=xz.y/.000484;
+      float y=uv.y*778.;
+      if(z<70. || z>205. || y<100. || y>505.)return texture2D(plate,uv).rgb;
+      float split=129.+19.*(1.-smoothstep(184.,258.,y))+45.*smoothstep(439.,510.,y);
+      float f=smoothstep(split-36.,split+36.,z);
+      float inset=clamp((185.-y)/95.,0.,1.)*max(0.,abs(x)-94.)*.32;
+      vec2 front=vec2((261.+x-sign(x)*inset)/2022.,uv.y);
+      vec2 side=vec2((x>0.?819.-.978*z:1712.+.978*z)/2022.,uv.y);
+      return mix(texture2D(plate,side).rgb,texture2D(plate,front).rgb,f);
+    }`;
   const frag = `
     #ifdef GL_FRAGMENT_PRECISION_HIGH
     precision highp float;
@@ -5947,6 +5970,7 @@ function createSchoolRenderer(canvas) {
     varying vec2 coords,style;
     varying float depth;
     uniform sampler2D tex, labels, mirrorInk, contactMap, complexionTexture, knitTexture, hairTexture, foyerInk;
+    ${portraitSample}
     uniform mediump vec3 eye, direction;
     uniform mediump vec3 study; // cosine, sine, object type (0 during play, -1 for the desk tag)
     uniform mediump vec2 keyRoll;
@@ -6755,7 +6779,9 @@ function createSchoolRenderer(canvas) {
         gl_FragColor=vec4(reflection,1.);return;
       }
       vec3 base=tint;
-      if(m<-.5) {
+      if(abs(m+4.25)<.05){
+        base*=portraitSkin(foyerInk,coords,figurePoint.xz);
+      }else if(m<-.5) {
         vec4 ink=m<-8.5?texture2D(contactMap,coords):m<-7.5?texture2D(mirrorInk,coords):
                  m<-3.5?texture2D(foyerInk,coords):texture2D(labels,coords);
         if(ink.a<.31)discard;
@@ -7749,6 +7775,29 @@ function createSchoolRenderer(canvas) {
   const printUV=makeSchoolPrints(lc,assetBuffersFor('plasterStudy'));
   const foyerSheet=artboard(2048,1024),foyerMarks=makeFoyerPrints(foyerSheet.getContext('2d'));
   const foyerTexture=upload(foyerSheet,7,true);
+  // Lend the foyer sampler to the investigator only during their draw.
+  // The plate is embedded in both builds. Upload a mip chain once so the
+  // reflected eyes and fringe hold together even on a narrow mirror.
+  const investigatorUV=new Map();
+  let investigatorTexture,portraitPending=false;
+  if(SCHOOL_PROPS.investigatorUV && SCHOOL_PROPS.investigatorJPEG && typeof Image!=='undefined'){
+    portraitPending=true;
+    const map=decodeBlock(SCHOOL_PROPS.investigatorUV);
+    for(let i=0;i<map.byteLength;i+=6)
+      investigatorUV.set(map.getUint16(i,true),[map.getUint16(i+2,true)/65535,1-map.getUint16(i+4,true)/65535]);
+    const photo=new Image(),block=SCHOOL_PROPS.investigatorJPEG;
+    const url=typeof block==='string'?null:URL.createObjectURL(new Blob([block],{type:'image/jpeg'}));
+    photo.onload=()=>{
+      if(url)URL.revokeObjectURL(url);
+      const sheet=artboard(2048,1024);
+      sheet.getContext('2d').drawImage(photo,0,0,2048,1024);
+      investigatorTexture=upload(sheet,7,true);
+      gl.bindTexture(gl.TEXTURE_2D,foyerTexture);
+      portraitPending=false;
+    };
+    photo.onerror=()=>{if(url)URL.revokeObjectURL(url);portraitPending=false;};
+    photo.src=url||'data:image/jpeg;base64,'+block;
+  }
   let traceTexture,sealTexture,diagramTexture,diagramOrder;
   gl.uniform1i(gl.getUniformLocation(program,'foyerInk'),7);
   // Even without the uint extension a desk only needs one copy of each
@@ -7950,6 +7999,11 @@ function createSchoolRenderer(canvas) {
         // bearing, winding key and brass case trim must stay on the table.
         const arm=name==='pendulum' && (hex==='#b7bcaf' ||
           mat===STEEL && p[0]>-.044 && p[0]<.01 && p[1]-offset[1]>.215 && p[1]-offset[1]<.262 && p[2]>.05);
+        const portraitUV=name==='rescuer' && investigatorTexture && investigatorUV.get(id);
+        if(portraitUV){
+          corner(p,normal,[1,1,1],-4.25,-19,portraitUV,.76+.24*ao);
+          return;
+        }
         const grip=name==='rescuer' && p[0]>.09 && p[1]>1.282 && p[1]<1.43 && p[2]>.125 &&
           (hex==='#39756b'||hex==='#1e2325'||hex==='#b5c2c0'||hex==='#272929');
         let joint=name==='mirrorFingers'?-96:grip?-11:arm?-10:pilot?.78:0;
@@ -9694,7 +9748,7 @@ function createSchoolRenderer(canvas) {
     if(kind==='lens'){
       m.round(.158,1.368,.376,.033,.033,.003,'#c7eaff',PLAIN,-12);
     }else{
-      m.asset('rescuer',[1,1,1],[0,0,0],{'#c7b78d':'#d2a78b','#916744':'#ae795b'});
+      m.asset('rescuer',[1,1,1],[0,0,0],{'#c7b78d':'#b69080','#916744':'#956954'});
     }
     return m.finish();
   }
@@ -10400,7 +10454,9 @@ function createSchoolRenderer(canvas) {
   function makePortrait(){
     const vs=`
       attribute vec3 pos,norm,col;
-      attribute vec2 surface;
+      attribute vec2 surface,uv;
+      varying mediump vec3 portraitUV;
+      varying mediump vec2 headPoint;
       uniform vec3 eye,offset;
       uniform vec4 pane; // distance to glass, centre Z/Y, swap axes
       uniform vec2 extent;
@@ -10412,17 +10468,20 @@ function createSchoolRenderer(canvas) {
       }
       void main(){
         vec3 v=pos,n=norm;
-        if(surface.y< -10.5){
+        bool head=surface.y< -18.5;
+        portraitUV=vec3(uv,head?1.:0.);
+        headPoint=pos.xz;
+        if(!head && surface.y< -10.5){
           mat2 grip=turn(pose.y);
           vec2 wrist=vec2(1.327,.249);
           v.yz=wrist+grip*(v.yz-wrist);
           n.yz=grip*n.yz;
-        }else if(pos.y>1.46){
-          // Neck pin is inside the high collar, below the mask and cap.
-          float weight=smoothstep(1.46,1.49,pos.y);
+        }else if(pos.y>1.445){
+          // The head rotates rigidly above the collar while the neck flexes.
+          float weight=head?1.:smoothstep(1.445,1.49,pos.y);
           mat2 nod=turn(clamp(pose.y,-.65,.68)*weight);
           mat2 twist=turn(pose.z*weight);
-          vec3 pin=vec3(0.,1.485,.018);
+          vec3 pin=vec3(0.,1.468,.018);
           v-=pin;
           v.yz=nod*v.yz; n.yz=nod*n.yz;
           v.xz=twist*v.xz; n.xz=twist*n.xz;
@@ -10442,15 +10501,22 @@ function createSchoolRenderer(canvas) {
         float key=max(0.,dot(n,normalize(vec3(-.61,.73,-.32))));
         float fill=max(0.,dot(n,normalize(vec3(-.64,-.26,.55))));
         float rim=pow(1.-clamp(dot(n,-normalize(ray)),0.,1.),3.);
-        float peak=1.-.20*smoothstep(1.57,1.635,pos.y)*(1.-step(1.64,pos.y));
-        colour=col*(.41+.68*key+.30*fill)*peak*vec3(.94,1.,1.01);
+        float light=head?.68+.38*key+.18*fill:.41+.68*key+.30*fill;
+        colour=col*light*vec3(.94,1.,1.01);
         colour+=vec3(.10,.14,.15)*rim*(.25+.75*key);
-        if(surface.y< -11.5)colour=vec3(.85,.98,1.);
+        if(!head && surface.y< -11.5)colour=vec3(.85,.98,1.);
       }`;
     const fs=`
       precision mediump float;
-      varying mediump vec3 colour;
-      void main(){gl_FragColor=vec4(colour,1.);}`;
+      varying mediump vec3 colour,portraitUV;
+      varying mediump vec2 headPoint;
+      uniform sampler2D facePlate;
+      ${portraitSample}
+      void main(){
+        vec3 c=colour;
+        if(portraitUV.z>.5)c*=portraitSkin(facePlate,portraitUV.xy,headPoint);
+        gl_FragColor=vec4(c,1.);
+      }`;
     const pass=gl.createProgram();
     gl.attachShader(pass,shader(gl.VERTEX_SHADER,vs));
     gl.attachShader(pass,shader(gl.FRAGMENT_SHADER,fs));
@@ -10463,7 +10529,9 @@ function createSchoolRenderer(canvas) {
     for(const name of ['eye','offset','pose','pane','extent'])loc[name]=gl.getUniformLocation(pass,name);
     // Use the long axis for the width of the basins or the height of the
     // corridor glass. Both rooms share one colour and depth allocation.
-    const w=1024,h=448,texture=gl.createTexture(),depth=gl.createRenderbuffer(),target=gl.createFramebuffer();
+    const scale=canvas.width>=960 && gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)>=1536?1.5:1;
+    const w=1024*scale,h=448*scale,texture=gl.createTexture(),depth=gl.createRenderbuffer(),target=gl.createFramebuffer();
+    gl.useProgram(pass);gl.uniform1i(gl.getUniformLocation(pass,'facePlate'),7);gl.useProgram(program);
     gl.activeTexture(gl.TEXTURE0+7);
     gl.bindTexture(gl.TEXTURE_2D,texture);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
@@ -10498,6 +10566,9 @@ function createSchoolRenderer(canvas) {
       gl.bindFramebuffer(gl.FRAMEBUFFER,target);gl.viewport(0,0,w,h);
       gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
       gl.useProgram(pass);
+      if(investigatorTexture){
+        gl.activeTexture(gl.TEXTURE0+7);gl.bindTexture(gl.TEXTURE_2D,investigatorTexture);
+      }
       gl.uniform3f(loc.eye,pane.x-gap,viewHeight-(pane.floor-1)*rise,camera.z);
       gl.uniform4f(loc.pane,gap,pane.z,(pane.low+pane.high)*.5,pane.wash?0:1);
       gl.uniform2f(loc.extent,pane.half,(pane.high-pane.low)*.5);
@@ -10532,7 +10603,7 @@ function createSchoolRenderer(canvas) {
       if((pane.floor!==camera.floor&&!nearStairs)||camera.x<=pane.x||!inView(pane.bounds,base))continue;
       const self=camera.playerPose;
       let image;
-      if(nearPane(self,pane)&&nearPane(camera,pane)){
+      if(!portraitPending && nearPane(self,pane)&&nearPane(camera,pane)){
         // During the taps the image looks towards the centre rail on its own.
         // This is visual only. Never rotate the real player or puzzle camera.
         const turn=pane.wash && beat?Math.sign(pane.z-self.z)*(.91*beat.hand+.11*beat.strike):0;
@@ -10805,6 +10876,7 @@ function createSchoolRenderer(canvas) {
         }else if(drop.floor===floor)bind(p.mesh,drop.x,floorBase+.03+WORLD.relativeHeight(floor,drop.x,drop.z),drop.z,p.yaw);
     }
     for(const peer of peers||[])if(peer&&!peer.away&&!peer.trapped&&(peer.floor===floor||nearStairs)){
+      if(portraitPending)continue;
       const ground=(peer.floor-1)*rise+WORLD.relativeHeight(peer.floor,peer.x,peer.z);
       // Their projected beam is independent of whether the body is on screen.
       // A partner can still illuminate an object from behind the camera.
@@ -10813,9 +10885,12 @@ function createSchoolRenderer(canvas) {
         y1:-.14,y2:2.08,portal:portals[peer.floor].get(roomId)},ground,true))continue;
       const tilt=peer.fitting?-.72:(peer.pitch||0);
       gl.uniform2f(uniforms.wristTilt,Math.cos(tilt),Math.sin(tilt));
-      // Solo games never have to upload a second investigator.
       actors.peer??=actor('peer');
+      if(investigatorTexture){
+        gl.activeTexture(gl.TEXTURE0+7);gl.bindTexture(gl.TEXTURE_2D,investigatorTexture);
+      }
       bind(actors.peer,peer.x,ground,peer.z,peer.yaw||0);
+      if(investigatorTexture)gl.bindTexture(gl.TEXTURE_2D,foyerTexture);
       if(peer.lamp&&!peer.fitting){
         actors.lens??=actor('lens');
         bind(actors.lens,peer.x,ground,peer.z,peer.yaw||0);
