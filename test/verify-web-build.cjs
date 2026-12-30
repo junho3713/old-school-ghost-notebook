@@ -37,6 +37,24 @@ for(const packed of [true,false]){
     assert(JSON.stringify(props)===JSON.stringify(original),'Geometry, material, shading or UV data changed');
   });
 }
+test('the optional investigator texture and sparse UVs travel with the player mesh',()=>{
+  const {investigatorUV:uv,investigatorJPEG:jpeg,models}=plan.props;
+  if(!uv&&!jpeg)return; // Earlier, untextured .blend exports.
+  const [slot,,bytes]=models.rescuer[0];
+  assert.equal(uv[0],slot);assert.equal(jpeg[0],slot);
+  const model=files.get(plan.files[slot].url);
+  assert.equal(model.readUInt16BE(jpeg[1]),0xffd8);
+  assert.equal(model.readUInt16BE(jpeg[1]+jpeg[2]-2),0xffd9);
+  const buffers=plan.files.map(f=>Uint8Array.from(files.get(f.url)).buffer);
+  const map=restoreSchool(structuredClone(plan.props),buffers).investigatorUV;
+  assert(map.byteLength>0&&map.byteLength<bytes&&map.byteLength%6===0);
+  let previous=-1;
+  for(let i=0;i<map.byteLength;i+=6){
+    const vertex=map.getUint16(i,true);
+    assert(vertex>previous&&vertex<bytes/6,'invalid investigator UV vertex');
+    previous=vertex;
+  }
+});
 test('Missing and partial blocks fail before constructing the WebGL scene',async()=>{
   const f=plan.files[0];
   await assert.rejects(loader(async()=>new Response(null,{status:404}))(f),/Missing model/);

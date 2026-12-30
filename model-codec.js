@@ -37,6 +37,10 @@ function schoolBlocks(props,convert){
     for(const layer of [props.figureAttributes,props.propAttributes]){
       if(Object.hasOwn(layer,name))layer[name]=convert(layer[name],4,name);
     }
+    if(name==='rescuer' && props.investigatorUV!=null){
+      props.investigatorUV=convert(props.investigatorUV,6,name);
+      props.investigatorJPEG=convert(props.investigatorJPEG,1,name);
+    }
   }
   return props;
 }

@@ -8,6 +8,7 @@ import json
 import math
 import struct
 import sys
+from tempfile import TemporaryDirectory
 from pathlib import Path
 
 import bpy
@@ -564,6 +565,8 @@ def surface_buffers(collection, inverse_anchor, deps, palette_index):
             corners = []
             hair = data.uv_layers.get("Hair flow") if figure else None
             uvs = (hair or data.uv_layers.get("Complexion")) if figure else None
+            if collection.name == "rescuer":
+                uvs = data.uv_layers.get("Investigator")
             for loop,cn in zip(data.loops,data.corner_normals):
                 x,y,z = (normal_transform @ cn.vector).normalized()
                 normal = (round(x*127),round(z*127),round(-y*127))
@@ -621,6 +624,32 @@ def surface_buffers(collection, inverse_anchor, deps, palette_index):
     return blocks, attributes, b''.join(face_uv), b''.join(hair_uv)
 
 
+def investigator_jpeg():
+    """Encode the reference at native resolution without changing the source scene."""
+    image = bpy.data.images["Investigator reference"]
+    scene = bpy.data.scenes.new("Investigator JPEG export")
+    try:
+        scene.display_settings.display_device = 'sRGB'
+        scene.view_settings.view_transform = 'Standard'
+        scene.view_settings.look = 'None'
+        scene.render.dither_intensity = 0
+        settings = scene.render.image_settings
+        settings.file_format = 'JPEG'
+        settings.color_mode = 'RGB'
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'investigator.jpg'
+            for quality in (89, 85):
+                settings.quality = quality
+                image.save_render(filepath=str(path), scene=scene)
+                data = path.read_bytes()
+                if len(data) <= 360000:
+                    break
+            print("Investigator JPEG", tuple(image.size), len(data), "bytes at quality", quality)
+            return base64.b64encode(data).decode()
+    finally:
+        bpy.data.scenes.remove(scene)
+
+
 def export():
     palette=[]; packed={}
     figure_attributes={}
@@ -628,6 +657,7 @@ def export():
     eye_centres=[]
     complexion=set()
     material_indices={}
+    investigator={}
 
     def palette_index(mat,figure=None):
         key=(mat,figure)
@@ -666,6 +696,9 @@ def export():
             cast_pivots=[round(v,6) for key in ("cast_neck_pivot","cast_eye_pivot") for v in anchor[key]]
             if set(blocks[2])!={0,1,2}:
                 raise ValueError("Expected a fixed base, a rigid head and a glass eye in mannequin")
+        elif name=="rescuer" and uv:
+            investigator={"investigatorUV":base64.b64encode(uv).decode(),
+                          "investigatorJPEG":investigator_jpeg()}
         packed[name]=[base64.b64encode(block).decode() for block in blocks]
         destination=figure_attributes if name in ("pianist","mannequin") else prop_attributes
         destination[name]=base64.b64encode(attributes).decode()
@@ -693,11 +726,31 @@ def export():
                         "hairUV":hair_map,"knitRGB":base64.b64encode(tailoring).decode(),
                         "faceRGB":base64.b64encode(colors).decode(),"faceUV":face_map,
                         "eyeCentres":eye_centres,"castPivots":cast_pivots,
-                        "complexion":sorted(complexion)},separators=(',',':'))
+                        "complexion":sorted(complexion), **investigator},separators=(',',':'))
     (OUT/'school-props.js').write_text('/* Blender export; positions are signed tenths of a millimetre. */\nconst SCHOOL_PROPS='+payload+';\n',encoding='utf-8',newline='\n')
 
 
-if "--append-evidence" in sys.argv or any(flag in sys.argv for flag in ("--append-tools","--append-shoes","--append-lockup","--append-cardiac","--append-dispensary","--append-latch")):
+if "--fit-rescuer" in sys.argv:
+    # Rebuild the investigator without regenerating the hand-edited school.
+    old = bpy.data.collections["rescuer"]
+    members = list(old.objects)
+    if old.children or sum(o.type == "EMPTY" for o in members) != 1 or any(
+            o.type not in {"EMPTY", "MESH"} or len(o.users_collection) != 1 for o in members):
+        raise ValueError("Inspect shared objects or nested collections in rescuer before replacing it")
+    meshes = {o.data for o in members if o.type == "MESH"}
+    swatches = {mat for data in meshes for mat in data.materials if mat}
+    for obj in members:
+        bpy.data.objects.remove(obj, do_unlink=True)
+    bpy.data.collections.remove(old)
+    for data in meshes:
+        if not data.users:
+            bpy.data.meshes.remove(data)
+    for mat in swatches:
+        if not mat.users:
+            bpy.data.materials.remove(mat)
+    rescuer(globals())
+    finish(RESCUER)
+elif "--append-evidence" in sys.argv or any(flag in sys.argv for flag in ("--append-tools","--append-shoes","--append-lockup","--append-cardiac","--append-dispensary","--append-latch")):
     pending=[(names,fn) for names,fn in ((EVIDENCE,evidence),(TOOLS,ritual_tools),(SHOES,indoor_shoes),
                                         (LOCKUP,lockup),(RESCUER,rescuer),(CARDIAC,cardiac),(WATCH,watch_lamp),
                                         (DISPENSING,dispensing),(LATCH,stall_latch))
@@ -818,3 +871,7 @@ elif "--export-only" not in sys.argv:
             space.region_3d.view_rotation=Vector((-.48,.82,-.36)).to_track_quat('-Z','Y')
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'school-props.blend'),compress=True)
 export()
+if "--fit-rescuer" in sys.argv:
+    # Leave the original .blend intact if e.g. the eight-bit palette overflows.
+    bpy.context.preferences.filepaths.save_version=0
+    bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'school-props.blend'),compress=True)

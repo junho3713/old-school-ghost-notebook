@@ -11,6 +11,7 @@ $sourceFiles = @(
     'make_pianist_hair.py', 'make_classroom_props.py', 'make_curved_props.py', 'make_foyer.py', 'make_rooms.py', 'make_wing.py',
     'make_entrance.py', 'make_locker_coat.py', 'make_wall_fan.py', 'make_curtain.py', 'make_hydrant.py', 'make_globe.py',
     'make_evidence.py', 'make_ritual_tools.py', 'make_indoor_shoes.py', 'make_lockup.py', 'make_rescuer.py',
+    'make_investigator_head.py', 'make_investigator_jacket.py', 'make_investigator_limbs.py', 'investigator-face.png',
     'make_cardiac.py', 'make_watch_lamp.py', 'make_dispensing.py', 'make_stall_latch.py', 'make_keybed.py', 'make_tape.py', 'cabinet-card.js', 'mirror-print.js', 'stall-print.js',
     'make_seal_stamps.py', 'seal-print.js',
     'make_pane_hand.py', 'pane-print.js',
