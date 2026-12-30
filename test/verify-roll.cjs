@@ -86,6 +86,32 @@ test('13번 spans both nights, allows a normal exit, and only answers at the dar
   assert(!s.mystery.roll.released);
 });
 
+test('the margin whispers one lead at a time, without seat numbers or the missing name',()=>{
+  const s=R.create('coop',100);R.addPlayer(s,100);
+  s.book='p1';s.mystery.bookFound=true;
+  const r=s.mystery.roll;
+  assert.equal(R.journalPages(s,'p1').optional,'');
+  r.seen=true;
+  function lead(pattern){
+    const line=M.rollLead(r);
+    assert.match(line,pattern);
+    assert.doesNotMatch(line,/책상이 셋|가운데 책상|두 번째 자리|맨 앞줄|서쪽 끝|손전등을 끄/);
+    assert(!line.includes(r.pupil));
+    assert(R.journalPages(s,'p1').optional.endsWith('「'+line+'」'));
+    assert(!R.journalPages(s,'p2').optional);
+  }
+  lead(/1-B.*창가.*출석부.*13번.*성/);
+  r.letters[0]=r.pupil[0];
+  lead(/1-C.*복도.*녹음기.*번호 한 칸에 한 명.*13번/);
+  // The register detail already prints the track rule above its lead.
+  assert.match(M.rollLead(r,false),/1-C.*녹음기.*13번/);
+  assert.doesNotMatch(M.rollLead(r,false),/번호 한 칸/);
+  r.letters[2]=r.pupil[2];
+  lead(/2-A.*창가.*실내화 주머니.*붉은 끈.*명찰/);
+  r.letters[1]=r.pupil[1];
+  lead(/피아노.*수첩.*2층 음악실.*전신거울.*불빛.*명찰.*화살표.*이름/);
+});
+
 test('a missing piece leads to an actual desk in every discovery order',()=>{
   const ids=['rollBook','rollTag','rollTape'];
   for(const start of ids)for(const middle of ids.filter(k=>k!==start)){

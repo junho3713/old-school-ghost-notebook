@@ -5,7 +5,7 @@ const vm=require('node:vm');
 const assert=require('node:assert/strict');
 const noop=()=>{}, elements=new Map(),notes=[];
 function element(id){
-  if(!elements.has(id))elements.set(id,{textContent:'',focus:noop,addEventListener:noop,setAttribute:noop,
+  if(!elements.has(id))elements.set(id,{textContent:'',focus:noop,addEventListener(type,fn){this[type]=fn;},setAttribute(k,v){this[k]=v;},
     classList:{toggle:noop},querySelector:()=>element('useLabel'),querySelectorAll:()=>[]});
   return elements.get(id);
 }
@@ -19,6 +19,7 @@ const harness=`globalThis.ui={
   enter(s,here,audio){game=s;camera={...here};audioCtx=audio;seat='p1';panel='';heardWash=false;},
   hear(ms){soloClock=ms;washroomSound(ms);},hud,map:openMap,journal:()=>journal(false),refresh:journalText,
   inspectPiano(){panel='piano';pianoStatus();},
+  inspectLid(back=false){panel='sealing';fitLid(back);},
   showReflection,pose,readingSolo,
   inspect,closeUp,
   bell(ms,enabled){soloClock=ms;sound=enabled;ambient(ms);hud(true);},
@@ -34,17 +35,36 @@ assert(!/data-do="routes"|data-do="rings"|data-room=|<circle|<aside>|음악실 �
 assert.match(plan,/2층/);assert.match(plan,/화장실/);
 game.book='p1';clues.bookFound=true;ui.journal();
 assert.match(element('journalText').textContent,/1-A 청소 당번/);assert.doesNotMatch(element('journalText').textContent,/세 번|열쇠|흰 커튼/);
+const click=action=>element('dialog').click({target:{closest:()=>({dataset:{do:action}})}});
 assert(element('question').hidden && !element('reflect').hidden);
-ui.showReflection(true);
+assert(element('thoughtSheet').hidden && element('reflectMore').hidden);
+element('dialog').scrollTop=410;
+click('reflect');
+assert.equal(element('dialog').scrollTop,0,'the question is visible from the bottom of the page');
 assert.match(element('question').textContent,/복도.*\?/);
+assert.equal(element('reflect')['aria-expanded'],'true');
+assert(!element('reflectMore').hidden && element('thoughtDetail').hidden);
+assert.equal(element('thoughtDetail').textContent,'');
+click('reflectMore');
+assert.equal(element('reflectMore')['aria-expanded'],'true');
+assert.match(element('thoughtDetail').textContent,/칠판.*종이/);
+ui.refresh();assert(!element('thoughtDetail').hidden,'refresh alone keeps the second reading');
+click('reflectMore');assert(!element('question').hidden && element('thoughtDetail').hidden);
+click('reflectMore');click('reflect');
+assert(element('thoughtSheet').hidden && !element('thoughtDetail').textContent);
+click('reflect');click('reflectMore');
 assert.equal(ui.pose().lamp,game.players.p1.lamp,'reading must preserve the actual flashlight state');
 assert(ui.readingSolo());
 assert.equal(ui.turn(500),0);
 assert.equal(ui.turn(24000),0,'reading a journal in solo does not consume the science or music deadline');
 clues.deskRead=true;ui.refresh();assert.match(element('journalText').textContent,/세 번/);
 assert(element('question').hidden && !element('question').textContent,'new evidence closes the previous question');
+assert(element('thoughtDetail').hidden && !element('thoughtDetail').textContent);
+assert.equal(element('reflectMore')['aria-expanded'],'false');
 clues.broadcastRead=true;ui.refresh();assert.match(element('journalText').textContent,/흰 커튼/);
+click('reflect');click('reflectMore');assert(!element('thoughtDetail').hidden);
 game.book='p2';ui.refresh();assert.doesNotMatch(element('journalText').textContent,/세 번|흰 커튼/);
+assert(element('thoughtSheet').hidden && !element('thoughtDetail').textContent,'passing the book clears both readings');
 ui.showReflection(true);
 assert(element('reflect').hidden && element('question').hidden && !element('question').textContent);
 game.book='p1';game.day=2;game.music.pattern=['라','미','솔'];ui.refresh();
@@ -57,11 +77,12 @@ element('foundNotes').hidden=false;
 ui.inspectPiano();assert.match(element('foundNotes').textContent,/라　·　미　·　솔/);
 clues.chalkNotes=[];ui.inspectPiano();
 assert.match(element('foundNotes').textContent,/□　·　□　·　솔/);
-assert.match(element('pianoInfo').textContent,/창가 쪽 칠판/);
+assert.match(element('pianoInfo').textContent,/두 칸.*분필.*창가 쪽 칠판/);
 clues.chalkNotes=['라','미'];clues.mirrorNote='';ui.inspectPiano();
 assert.match(element('foundNotes').textContent,/라　·　미　·　□/);
-assert.match(element('pianoInfo').textContent,/수도.*거울/);
+assert.match(element('pianoInfo').textContent,/마지막.*수도.*김.*화장실 거울/);
 clues.mirrorNote='솔';game.music.steadyBy='p2';
+ui.inspectPiano();assert.match(element('pianoInfo').textContent,/떨림이 멎었다.*수첩.*세 음/);
 game.book='p2';ui.inspectPiano();
 assert(element('fold').hidden && element('foundNotes').hidden && !element('foundNotes').textContent);
 assert.match(element('pianoInfo').textContent,/수첩을 든 친구/);
@@ -79,6 +100,17 @@ clues.sealFit={turned:true,dy:2,revision:0};ui.inspectPiano();
 assert.equal(element('affix').textContent,'부적 두 조각 맞추기');assert(!element('affix').disabled);
 assert.match(element('pianoInfo').textContent,/어긋/);
 clues.sealFit=null;ui.inspectPiano();assert.match(element('affix').textContent,/뚜껑/);
+const practice=rules.createMusicPractice(100),music=practice.music;
+ui.enter(practice,practice.players.p1);music.startedAt=200;ui.inspectPiano();
+assert.match(element('pianoInfo').textContent,/메트로놈의 추.*건반의 떨림/);
+music.progress=3;ui.inspectLid();
+assert.match(element('sealHint').textContent,/부적 뒷면.*인장.*차례/);
+assert.doesNotMatch(element('sealHint').textContent,/→/);
+music.lastStamp={ok:false,index:0};ui.inspectLid();
+assert.match(element('sealHint').textContent,/먹물.*뒷면.*첫 그림.*다시/);
+ui.inspectLid(true);
+assert.ok(element('sealHint').textContent.includes(rules.sealOrder(practice).map(i=>world.lid.names[i]).join(' → ')));
+ui.enter(game,game.players.p1);
 ui.journal();assert(!element('leftScrap').hidden && !element('rightScrap').hidden);
 const pos=world.spots.washKnock;
 const audio={state:'running',currentTime:0,destination:{},createOscillator:()=>({

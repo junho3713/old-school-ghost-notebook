@@ -303,10 +303,29 @@ body:has(#overlay:not([hidden]) .glassVisit) :is(header,#hud){visibility:hidden}
 }
 .notebook button#reflect:is(:hover,[aria-expanded="true"]) {background:#3f493a;color:#fffce7}
 .notebook ::selection {color:#fffce7;background:#525d48}
-#question {
-  margin:0 0 1rem;padding:.5rem 0 .75rem;border-bottom:1px solid #866e58;
-  color:#643526;background:#d8d3b9;font:700 1rem/1.75 var(--serif);
+#thoughtSheet {
+  margin:0 0 1rem;padding:.8rem 1rem .55rem;border-left:3px solid #894735;
+  color:#632f20;background:linear-gradient(100deg,#ece4c9,#e5dfc5);
+  box-shadow:0 1px 0 #80654c40,0 4px 8px #3f30120e;
+  font:700 1rem/1.75 var(--serif);word-break:keep-all;overflow-wrap:anywhere;
 }
+.notebook button#reflectMore {
+  min-height:44px;display:inline-flex;align-items:center;gap:.52rem;padding:.15rem .25rem .15rem 0;
+  background:transparent;color:#674633;border:0;font:600 .88rem/1.4 var(--sans);
+}
+.notebook button#reflectMore::before {
+  content:'';width:.42rem;height:.42rem;margin:0 .18rem .22rem;
+  border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);
+}
+.notebook button#reflectMore[aria-expanded="true"]::before{transform:translateY(.18rem) rotate(225deg)}
+.notebook button#reflectMore:hover{text-decoration:underline;text-underline-offset:4px}
+.notebook button#reflectMore:focus-visible{outline:2px solid #694434;outline-offset:2px}
+#thoughtDetail{border-top:1px dashed #87644480;padding:.55rem 0 .3rem;color:#3d4435;font-weight:600}
+@media (prefers-reduced-motion:no-preference) {
+  #thoughtSheet:not([hidden]),#thoughtDetail:not([hidden]){animation:inkIn .26s ease-out both}
+  .notebook button#reflectMore::before{transition:transform .2s ease}
+}
+@keyframes inkIn{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
 #toast {width:max-content;word-break:keep-all;overflow-wrap:anywhere}
 #use.inLocker {transform:translateY(7vh)}
 @media(max-width:680px) and (orientation:portrait) {

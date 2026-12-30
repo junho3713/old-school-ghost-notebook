@@ -26,7 +26,8 @@ test('the tap, both light sources and a failed fourth knock each leave a usable 
   assert.match(page(),/화장실.*수도.*형광등.*손전등/);
   use('tap:1');s.lights.restroom=true;assert.match(hint(),/스위치/);
   s.lights.restroom=false;p.lamp=false;assert.match(hint(),/손전등/);
-  p.lamp=true;use('mirrorCode');assert.match(hint(),/03번.*형광등.*손전등/);
+  p.lamp=true;use('mirrorCode');assert.match(hint(),/03번.*빛/);
+  assert.match(R.reflection(s,'p1',true),/형광등.*손전등/);
   p.lamp=false;use('washKnock');assert.match(hint(),/1번/);
   use('washKnock');use('washKnock');assert.match(hint(),/가만히/);
   assert.match(use('washKnock'),/처음부터/);assert.equal(s.mystery.knocks,0);
@@ -62,7 +63,8 @@ test('second-night questions follow local evidence when explored out of order',(
   const {s,aim,use,hint,page}=investigation(2);
   aim('chalkCode');assert.match(hint(),/창가.*칠판/);use('chalkCode');
   assert.equal(s.music.startedAt,0);
-  aim('sealRight');assert.match(hint(),/방송.*오른쪽/);use('sealRight');
+  aim('sealRight');assert.match(hint(),/숙직실.*방송.*원고/);
+  assert.doesNotMatch(hint()+page(),/기계 오른쪽|조정대 오른쪽/);use('sealRight');
   assert.match(page(),/2-B.*책상/);
   aim('sealLeft');assert.match(hint(),/판자.*책상/);
   assert.match(use('sealLeft'),/어긋났다/);

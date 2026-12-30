@@ -38,6 +38,58 @@ test('the first page and optional question do not know future discoveries',()=>{
   assert.match(q(),/약병/);
   assert.doesNotMatch(q(),/거울|수도/);
 });
+test('asking twice stays private, follows the tap and both lights, and never grants a discovery',()=>{
+  const s=start(1,true),c=s.mystery,p=s.players.p1;
+  const read=(who='p1')=>[false,true].map(more=>R.reflection(M.view(s,who),who,more));
+  const initial=structuredClone(s);
+  assert.doesNotMatch(read().join(' '),/03|세 번|심장|피아노|오른쪽|맨 끝/);
+  assert.deepEqual(read('p2'),['','']);
+  assert.deepEqual(s,initial);
+  c.deskRead=true;
+  assert.match(read()[0],/수도/);
+  s.washroom.taps[1]=true;s.lights.restroom=true;
+  assert.match(read()[0],/형광등/);
+  s.lights.restroom=false;p.lamp=false;
+  assert.match(read()[0],/손전등/);
+  p.lamp=true;assert.match(read()[1],/숫자/);
+  assert.doesNotMatch(read().join(' '),/03번/);
+  c.mirrorRead=true;p.lamp=false;
+  assert.match(read()[0],/황동 고리/);
+  assert.match(read()[1],/세 번/);
+  c.knocks=2;c.knockBy='p2';assert.match(read()[0],/동료/);
+  c.knockBy='p1';assert.match(read()[1],/한 번 더/);
+  s.book='p2';assert.deepEqual(read(),['','']);
+  assert.match(read('p2')[0],/동료/);
+  s.phase='lost';assert.deepEqual(read('p2'),['','']);
+  assert.equal(R.reflection(R.createMusicPractice(1000),'p1',true),'');
+});
+test('help tracks the actual cloth, support role and incomplete seal without disclosing the private sequence',()=>{
+  const s=start(1,true),c=s.mystery,m=s.music;
+  const more=()=>R.reflection(s,'p1',true);
+  Object.assign(c,{deskRead:true,keyTaken:true,keyRevealed:true});
+  s.items.heart=true;
+  for(const [where,word] of [['ragStall1',/세면대/],['ragStall2',/물/],['ragRack',/대걸레/]]){
+    c.ragSpot=where;assert.match(more(),word);
+  }
+  s.items.cloth=true;c.chestPin=c.stubDriver=true;
+  assert.match(more(),/짝이.*손전등/);
+  s.science.installed=true;assert.match(more(),/흰 천/);
+  s.day=2;s.science.sealed=true;
+  Object.assign(c,{sealLeft:true,sealRight:true,sealFit:{turned:true,dy:-1}});
+  assert.match(more(),/반 바퀴/);
+  c.sealFit.turned=false;assert.match(more(),/높낮이/);
+  c.sealFit=null;c.chalkNotes=['도','레'];c.mirrorNote='미';
+  Object.assign(m,{startedAt:1000,door:'musicRearDoor'});
+  assert.match(more(),/뒷문/);
+  m.guardBy='p1';assert.match(more(),/짝이 건반/);
+  m.guardBy='p2';assert.match(more(),/악보/);
+  m.progress=3;const text=more();
+  assert.match(text,/인장/);
+  for(const [i] of W.lid.orders.entries()){
+    m.sealCode=i;assert.equal(more(),text);
+  }
+  m.sealed=true;assert.match(more(),/현관/);
+});
 test('each cleaning entry describes the spawned cloth and retires after pickup',()=>{
   for(const [spot,trace] of [['ragRack',/대걸레/],['ragStall1',/세면대에서 제일 가까운/],['ragStall2',/가운데만/]]){
     const s=start();

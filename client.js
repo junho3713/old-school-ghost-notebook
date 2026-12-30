@@ -778,7 +778,7 @@
     return body;
   }
   function captureHint(){
-    return (own().caughtByBell?'발소리를 들켰다. ':'')+'2-B 폐교실 분실물 사물함에 갇혔다. '+(session?'문을 두드리거나 손전등을 깜빡여 보자.':'문을 세 번 두드리자.');
+    return (own().caughtByBell?'발소리를 들켰다. ':'')+'2-B 폐교실 분실물 사물함에 갇혔다. '+RULES.lockerThought(game);
   }
   function releaseHint(){
     return (session?'동료가 문을 열었다.':'잠금쇠가 열렸다.')+
@@ -1273,7 +1273,7 @@
     setText($('deckTrack'),String(tape.track).padStart(3,'0'));
     const found=Boolean(r.letters[2]);
     const hint=found?(game.book===seat?'끝 글자 「'+r.letters[2]+'」. ':'수첩에 끝 글자가 남았다. ')+MYSTERY.rollLead(r):
-      '출석부에서 지워진 번호에 맞춰 보자. 릴을 한 칸 돌리면 한 명씩 넘어간다.';
+      '릴이 한 칸 돌 때마다 한 사람씩 불렀지. 출석부에서 지워진 건 몇 번이었더라.';
     deck.hint=hint.replace(/([12])-([ABC])/g,'$1‑$2');
     tapeHint(performance.now()-deck.started);
     $('deckNotes').hidden=game.book!==seat;
@@ -1396,8 +1396,8 @@
     registerStart=inspected==='rollBook' && newSurname && roll.letters[0]?performance.now():-Infinity;
     const [line,title,note]={
       pullNote:['음악실　/　합주 연습','창가의 추',MYSTERY.pullLead(game)],
-      deskMemo:['1-A　/　김서윤','접힌 당번 쪽지','번호를 본 뒤에는 손전등도 꺼. 황동 고리 안의 칼금만큼 한 박자씩 세 번. 문에 손자국이 둘 생겨도 열쇠가 떨어질 때까지 꼼짝 마.\n\n내가 흰 천을 어디에 뒀는지, 등 뒤 복도 창에 붙어 있던 그 애가 알고 있어.'],
-      broadcastLog:['숙직실　/　교구 대출','숙직 일지','황동 핀은 복도 쪽 실험대 끝에 두었다. 해골 표본에서 먼 쪽이다. 이젤 수리에 쓴 일자드라이버는 창가 작업대에.'],
+      deskMemo:['1-A　/　김서윤','접힌 당번 쪽지','번호를 보고 손전등마저 끄자 문틈이 까맣게 닫혔어. 황동 고리의 칼금만큼 한 박자씩 세 번. 손자국이 둘이나 생겼는데도 난 열쇠가 떨어질 때까지 꼼짝 못 했어.\n\n내가 흰 천을 어디에 뒀는지, 등 뒤 복도 창에 붙어 있던 그 애가 알고 있어.'],
+      broadcastLog:['숙직실　/　교구 대출','숙직 일지','황동 핀은 복도 쪽 실험대에서 분실. 해골 표본을 옮길 때 굴러가는 소리를 들었다고 함. 이젤 수리에 쓴 일자드라이버는 창가 작업대에서 파란 물감이 묻은 채 발견.'],
       rollBook:roll.released?['1-B　/　출석 13번','돌아온 이름']:['1-B　/　결석 13번','출석부의 빈칸']
     }[inspected];
     const register=inspected==='rollBook';
@@ -1521,7 +1521,7 @@
     setText($('spoken'),answer.padEnd(3,'□').split('').join('　'));
     setText($('rollLine'),outcome==='released'?'「네.」　13번 '+r.letters.join('')+', 출석.':
       outcome==='retry'?'「거울 속에서는 끝부터 읽어.」':sent?'대답을 기다린다…':
-      spoken.length===3?'세 글자가 거울에 번졌다. 이대로 부를까?':'명찰의 화살표를 떠올리며 거울 위 글자를 짚으세요.');
+      spoken.length===3?'세 글자가 거울에 번졌다. 이대로 부를까?':'명찰에 번진 화살표… 거울 위 글자도 그쪽부터 짚어 볼까?');
     dlg.classList.toggle('answering',Boolean(outcome));
     dlg.classList.toggle('rejected',outcome==='retry');
     $('rollActions').hidden=Boolean(outcome);
@@ -1629,23 +1629,23 @@
     pianoStatus();
   }
   function pianoHint(m,c){
-    if(c.chalkNotes.length<2)return '앞의 두 칸에 분필 가루가 묻었다. 창가 쪽 칠판에 같은 자국이 있다.';
-    if(!c.mirrorNote)return '마지막 한 칸은 물에 번졌다. 어제 수도를 틀고 닦았던 거울이 떠오른다.';
-    if((session?game.tickAt:soloClock)<m.hushUntil)return '문고리에서 손을 떼자 소리가 끊겼다. 첫 음이 울릴 때까지 기다리자.';
+    if(c.chalkNotes.length<2)return '앞의 두 칸에 하얀 분필 가루가 묻었다. 창가 쪽 칠판에도 이런 자국이 있었던가.';
+    if(!c.mirrorNote)return '마지막 한 칸은 물기에 번졌다. 어제 수도를 틀자 김이 서리던 화장실 거울이 떠오른다.';
+    if((session?game.tickAt:soloClock)<m.hushUntil)return '문고리를 돌린 순간, 소리가 뚝 끊겼다. 첫 음이 다시 울릴까.';
     if(RULES.supportsPianist(m,seat)){
-      if(!game.book)return '건반이 잠잠하다. 악보를 다시 보려면 수첩을 찾아야 한다.';
+      if(!game.book)return '건반은 잠잠한데 악보가 없다. 수첩을 찾아야 다시 읽을 수 있을 텐데.';
       if(game.book!==seat){
         const cue=duetCue();
-        if(cue?.sent)return '받은 음을 건반에서 찾아 누르자.';
-        if(cue?.asked)return '종이에 글씨가 나타나기를 기다리자.';
-        return '건반이 잠잠하다. 수첩을 든 친구에게 한 음씩 물어보자.';
+        if(cue?.sent)return '답장이 왔다. 이 음은 어느 건반이었지?';
+        if(cue?.asked)return '답을 적고 있을까. 아직 종이가 비어 있다.';
+        return '건반이 잠잠하다. 수첩을 든 친구에게 한 음씩 물어볼까.';
       }
-      return '건반이 잠잠하다. 악보에 적힌 순서대로 세 음을 누르자.';
+      return '건반의 떨림이 멎었다. 수첩에 이어 둔 세 음을 차례로 짚어 볼까.';
     }
-    if(game.practice)return '메트로놈의 추를 먼저 고정하세요.';
+    if(game.practice)return '메트로놈의 추를 멈춰 두면 건반의 떨림이 가라앉습니다.';
     if(game.mode!=='coop')return '창가의 추가 흔들릴 때마다 건반이 떨린다.';
     if(peerAway)return '동료의 기척이 끊겼다. 건반이 다시 떨린다.';
-    return '짝이 창가의 추를 잡거나 '+(m.door==='musicRearDoor'?'뒷문':'앞문')+'의 얼굴을 비춰야 한다.';
+    return '짝이 창가의 추를 붙잡거나 '+(m.door==='musicRearDoor'?'뒷문':'앞문')+' 너머의 얼굴을 비춰 주면 떨림이 멎을까.';
   }
   function openLid(){
     const m=game.music;
@@ -1675,8 +1675,8 @@
     if(m.sealed || !m.startedAt || m.progress!==3){closePanel(false);return;}
     setText($('keyTimer'),'인장 '+(m.imprints||0)+'/3　·　4회차 끝까지 '+timeLeft(RULES.finalDeadline(m)));
     setText($('sealHint'),instrument.camera.back?'앞면에 찍을 순서　'+sealSequence():
-      m.lastStamp?.ok===false?'먹물이 번졌다. 뒷면을 확인하고 첫 인장부터 다시 누르자.':
-      m.imprints?WORLD.lid.names[m.lastStamp.index]+' 무늬가 찍혔다. 다음 무늬는 뭐였지?':'부적 뒷면의 그림 순서대로 인장을 누르자.');
+      m.lastStamp?.ok===false?'먹물이 번져 버렸다. 부적 뒷면의 첫 그림부터 다시 짚어 봐야겠다.':
+      m.imprints?WORLD.lid.names[m.lastStamp.index]+' 무늬가 찍혔다. 다음 무늬는 뭐였지?':'부적 뒷면에 나란히 그려진 무늬들. 인장을 찍는 차례일까?');
   }
   function pressStamp(index){
     if(panel!=='sealing' || instrument.camera.back)return;
@@ -1708,13 +1708,19 @@
     wakeAudio();tone(noteHz[n],.10,.72,0,'triangle');tone(noteHz[n]*2.006,.018,.32);
     command('note:'+n);pianoStatus();
   }
-  function showReflection(open){
-    const button=$('reflect'),question=$('question');
-    const text=open?RULES.reflection(game,seat):'';
-    question.hidden=!text;
-    setText(question,text);
-    button.setAttribute('aria-expanded',String(Boolean(text)));
-    setText(button,text?'생각 접기':'생각 정리');
+  function showReflection(open,more=false){
+    // This is a local disclosure, never an entry in the save or a peer event.
+    const thought=open?RULES.reflection(game,seat):'';
+    const detail=thought && more?RULES.reflection(game,seat,true):'';
+    $('thoughtSheet').hidden=$('question').hidden=!thought;
+    setText($('question'),thought);
+    $('reflect').setAttribute('aria-expanded',String(!!thought));
+    setText($('reflect'),thought?'생각 접기':'생각 정리');
+    $('reflectMore').hidden=!thought;
+    $('reflectMore').setAttribute('aria-expanded',String(!!detail));
+    setText($('reflectMore'),detail?'덧붙인 생각 접기':'조금 더 떠올려 보기');
+    $('thoughtDetail').hidden=!detail;
+    setText($('thoughtDetail'),detail);
   }
   function journalText(){
     const {current:notes,optional,archive}=RULES.journalPages(game,seat);
@@ -1726,7 +1732,11 @@
     setText($('extraText'),optional||'');
     if(optional)setText($('extraTitle'),'별지　13번의 이름　'+game.mystery.roll.letters.filter(Boolean).length+' / 3');
     const question=RULES.reflection(game,seat);
-    if(!$('question').hidden && ($('journalText').textContent!==notes || $('question').textContent!==question))showReflection(false);
+    if(!$('question').hidden){
+      if($('journalText').textContent!==notes || $('question').textContent!==question)showReflection(false);
+      else if(!$('thoughtDetail').hidden && $('thoughtDetail').textContent!==RULES.reflection(game,seat,true))
+        showReflection(true);
+    }
     lastPage=game.book===seat?RULES.notes(game,seat):'';
     $('past').hidden=!archive;
     if(!archive)$('past').open=false;
@@ -1752,9 +1762,11 @@
   function journal(){
     if(!game)return;
     clearTimeout(toastTimer);$('toast').textContent='';
-    const reflect='<button id="reflect" data-do="reflect" aria-expanded="false" aria-controls="question" hidden>생각 정리</button>';
+    const reflect='<button id="reflect" data-do="reflect" aria-expanded="false" aria-controls="thoughtSheet" hidden>생각 정리</button>';
     const question='<button type="button" id="pageCue" class="duetMark" data-do="cue" aria-live="polite" hidden></button>'+
-      '<div id="question" role="status" hidden></div>';
+      '<section id="thoughtSheet" aria-label="생각 정리" hidden><div id="question" role="status" hidden></div>'+
+      '<button type="button" id="reflectMore" data-do="reflectMore" aria-expanded="false" aria-controls="thoughtDetail" hidden></button>'+
+      '<div id="thoughtDetail" role="status" hidden></div></section>';
     const past='<details id="past" hidden><summary>접어 둔 기록</summary><div id="oldEntries" class="noteBody"></div></details>';
     const scraps='<div id="sealRubbing" class="sealRubbing" role="img" hidden><i id="leftScrap" aria-hidden="true"></i><i id="rightScrap" aria-hidden="true"></i></div>';
     const extra='<details id="extraCase" hidden><summary id="extraTitle"></summary><div id="extraText" class="noteBody"></div><button id="traceStudy" data-item="wetTrace" hidden>발자국 다시 보기</button><button id="shoeStudy" data-item="rollShoes" hidden>실내화 다시 보기</button></details>';
@@ -2036,7 +2048,12 @@
       case 'musicPractice':startSolo(true);break;
       case 'copy':navigator.clipboard?.writeText(session.code).then(()=>toast('방 코드를 복사했습니다.')).catch(()=>toast('친구에게 화면의 방 코드를 알려주세요.'));break;
       case 'score':$('foundNotes').hidden=!$('foundNotes').hidden;pianoStatus();break;
-      case 'reflect':showReflection($('question').hidden);break;
+      case 'reflect':
+        showReflection($('question').hidden);
+        // The sticky header can open the thought from the end of a long page.
+        if(!$('question').hidden)dlg.scrollTop=0;
+        break;
+      case 'reflectMore':showReflection(!$('question').hidden,$('thoughtDetail').hidden);break;
       case 'give':command('give');break;
       case 'affix':openLid();break;
       case 'flipLid':fitLid(!instrument.camera.back);break;
