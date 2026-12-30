@@ -12,7 +12,8 @@ function loanStub(row,status,options={}){
   const action={open:'떼어 가기',mine:'돌려놓기',peer:'동료 담당',done:'회수 완료'}[state];
   const props=state==='open'?' data-slip="'+row.key+'"':state==='mine'?' data-slip="drop"':' disabled';
   const owner=state==='mine'?(options.coop?'내 담당':'내 쪽지'):'';
-  const detail=compact?'':' · '+place+' · '+hint;
+  const reveal=!compact && state!=='open';
+  const detail=compact?'':(reveal?' · '+place:'')+' · '+hint;
   const label=title+detail+(owner?' · '+owner:'')+' · '+action;
   const ink=pin?`
     <path fill="#ac7233" d="M25 24H90L96 26H108L112 29V35L108 38H96L90 40H25Z"/>
@@ -58,7 +59,7 @@ function loanStub(row,status,options={}){
     '<g transform="rotate(-13 60 32)" stroke="#392b21" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.65">'+
     '<ellipse cx="59" cy="46" rx="52" ry="5" stroke="none" fill="#66401c" opacity=".14"/>'+ink+'</g></svg>';
   return '<button type="button" class="loanStub stub-'+state+(compact?' stubSmall':'')+'"'+props+' aria-label="'+label+'">'+
-    impression+'<span class="stubHead"><strong>'+title+'</strong>'+(compact?'':'<span>'+place+'</span>')+'</span>'+
+    impression+'<span class="stubHead"><strong>'+title+'</strong>'+(reveal?'<span>'+place+'</span>':'')+'</span>'+
     (compact?'':'<span class="stubHint">'+hint+'</span><span class="stubID" aria-hidden="true">'+
       (owner||'№ 03 – '+(pin?'01':'02'))+'</span>')+
     '<span class="stubStamp">'+action+'</span></button>';
@@ -1018,11 +1019,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       s.washKnockAt=now;return '문을 두드렸다.';
     }
     const elapsed=s.washKnockAt===null?Infinity:now-s.washKnockAt;
-    if(elapsed<450)return '';
     // A teammate listening at the door must not disturb or extend this attempt.
     if(m.knockBy && m.knockBy!==p.id)return m.responseAt?'문 안쪽에서 누가 숨을 들이켰다.':'동료가 두드린 소리가 아직 울린다.';
+    if(elapsed<450)return m.knocks && !m.responseAt?'너무 빨랐다. 고리가 돌아온 뒤에 두드리자.':'';
     s.washKnockAt=now;
-    if(!m.bookFound || !m.deskRead){
+    if(!m.bookFound || !(m.deskRead || m.mirrorRead)){
       if(elapsed<5000)disturb(m,now);
       return m.bookFound?'문에 「1-A 청소 당번」이라고 긁어 놓았다.':'문에 새겨진 무늬가 낯익다. 현관에서 본 수첩 표지에도 있었다.';
     }
@@ -1253,8 +1254,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   }
   function loanCard(s){
     const m=s.mystery;
-    const pin=m.chestPin?'황동 핀을 챙겼다.':'과학실　황동 핀 한 점. 해골 표본을 옮긴 날 분실.';
-    const driver=m.stubDriver?'일자드라이버를 챙겼다.':'미술실　일자드라이버 한 점. 이젤 수리 후 미반납.';
+    const pin=m.chestPin?'황동 핀을 챙겼다.':'황동 핀 한 점. 해골 표본을 옮긴 날 분실.';
+    const driver=m.stubDriver?'일자드라이버를 챙겼다.':'일자드라이버 한 점. 이젤 수리 후 미반납.';
     return {key:'loanCard',title:'교구 대출표',from:'보건실　/　03번 약품장',note:pin+' '+driver,
       lead:s.science.installed?'가슴은 닫혔다. 모형의 어깨에 흰 실밥이 남았다.':
         m.chestPin&&m.stubDriver?'심장을 뒤집었을 때 보인 파란색과 같은 색이다.':
@@ -1570,8 +1571,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   function resetMusic(s) {
     Object.assign(s.music,quietMusic());
   }
+  const shadowStart=2.35,shadowTravel=3.25;
   function shadowPosition(door,progress) {
-    const distance=2.35-progress*3.25;
+    const distance=shadowStart-progress*shadowTravel;
     const role=door.id==='musicRearDoor'?'back':'front';
     const opening=world().floors[door.floor].doors.find(d=>d.room==='music' && d.role===role);
     return {x:opening.x+door.normalX*distance,z:opening.z+door.normalZ*distance,progress,held:false};
@@ -1873,7 +1875,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     const held=Boolean(guard || music.steadyBy);
     const roundIndex=music.round-1;
     const advance=held ? -.15 : shadowAdvancePerRound[roundIndex]*1000/rounds[roundIndex];
-    const progress=Math.max(0,Math.min(1,music.shadow.progress+dt*advance));
+    // An unattended shadow waits at the threshold. The four-play deadline
+    // still runs, but walking back through the other door isn't a capture.
+    const ceiling=inMusic.length?1:shadowStart/shadowTravel;
+    const progress=Math.max(0,Math.min(ceiling,music.shadow.progress+dt*advance));
     music.shadow=shadowPosition(S(music.door),progress);music.shadow.held=held;
     if(progress>=1 && inMusic.length) {
       capture(s,inMusic[0],now);resetMusic(s);
@@ -1960,12 +1965,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   function lockerThought(s){
     return s.mode==='solo'?'아까처럼 세 번 두드리면 이 빗장도 열릴까?':'철문을 두드리면 동료에게 닿을까? 틈으로 손전등 불빛도 샌다.';
   }
+  function lastRollPending(s){
+    const roll=s.mystery.roll;
+    return s.music.sealed && !s.practice && !roll.released && roll.letters.every(Boolean);
+  }
   function objective(s,id) {
     if(s.phase==='waiting')return '동료가 접속하기를 기다리고 있습니다.';
     if(s.phase==='won')return '구교사에서 탈출했습니다.';
     if(s.phase==='lost')return '탐사가 끝났습니다.';
     if(s.players[id]?.trapped)return '2-B 사물함 안이다. '+lockerThought(s);
     if(actors(s).some(p=>p.trapped))return '동료가 2-B 폐교실에 갇혔다. 창가에서 철문이 울린다.';
+    if(lastRollPending(s))return '현관이 열렸다. 2층 거울에서 아직 출석을 부른다.';
     if(s.science.sealed && s.music.sealed)return s.mode==='solo'?'봉인이 끝났습니다. 밖으로 나가세요.':'봉인이 끝났습니다. 동료와 함께 밖으로 나가세요.';
     return '단서를 찾아 괴담의 규칙을 파악하세요.';
   }
@@ -2001,7 +2011,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     else if(c.cabinetOpen)entries.push('열린 약품장　유리문 안쪽에서 맥박이 더 크게 들린다.');
     else if(c.keyTaken)entries.push('열쇠 꼬리표　약병 그림 아래 「숙직 일지 참조」');
     else if(c.keyRevealed)entries.push('답이 두 번 들렸다. 문 바로 아래 타일에 무언가 떨어졌다.');
-    if(!c.deskRead)entries.push('','1-A 청소 당번 · 김서윤',
+    if(!c.deskRead && !c.keyRevealed)entries.push('','1-A 청소 당번 · 김서윤',
       '「내 자리엔 늘 분필 가루가 날린다. 오늘은 복도 창에 누가 얼굴을 붙이고 있어서 쪽지를 반으로 접어 책상 위에 놓았다.」');
     const door=c.keyTaken?filed:entries;
     if(c.deskRead){
@@ -2012,7 +2022,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     }
     if(c.mirrorRead)door.push('','거울에 맺힌 글씨　「03번 칸 · 문 아래」'+(c.deskRead?'':'　〈1-A 청소 당번〉'));
     if(c.mirrorRead && c.glassReplies)door.push('유리 안쪽의 손이 멎자 작은 손자국이 뒤늦게 번졌다. 박자가 달랐다.');
-    if(c.keyTaken && c.deskRead)filed.push('','내가 들은 소리　황동 고리가 세 번 울렸다. 안에서 두 번 답한 뒤에야 열쇠가 타일 위로 떨어졌다.');
+    if(c.keyTaken && (c.deskRead || c.mirrorRead))filed.push('','내가 들은 소리　황동 고리가 세 번 울렸다. 안에서 두 번 답한 뒤에야 열쇠가 타일 위로 떨어졌다.');
     if(c.clockRead || c.keyTaken){
       const past=s.bell && s.tickAt>=s.bell.endAt;
       const tag=mystery().keyRecord(s);
@@ -2036,7 +2046,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   function secondNight(s,c,id,filed){
     const m=s.music, chalk=c.chalkNotes,last=c.mirrorNote;
     const entries=['둘째 밤',scoreLine(s,id)];
-    if(m.sealed)entries.push('아래층 현관에서 빗장이 풀리는 소리가 났다.');
+    if(lastRollPending(s))entries.push('현관 빗장이 풀렸다. 피아노가 멎은 뒤에도 거울 속 아이는 손을 들고 있다.');
+    else if(m.sealed)entries.push('아래층 현관에서 빗장이 풀리는 소리가 났다.');
     else if(m.progress===3)entries.push('건반은 잠잠해졌는데 시계는 간다. 뚜껑에 붉은 도장 자국이 번진다.');
     else if(m.startedAt){
       entries.push('네 번째 연주의 마지막 음. 거기서 기록이 끊겼다.');
@@ -2066,7 +2077,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
         '같은 곡을 네 번 적었다. 네 번째 곡의 마지막 마디에서 종이가 찢어졌다.');
       if(c.deskRead || c.broadcastRead){
         filed.push('첫째 밤의 기록');
-        if(c.deskRead)filed.push('서윤이의 당번 쪽지. 어제 거울에 서린 김처럼 종이 한쪽이 축축하다.');
+        if(c.deskRead)filed.push('서윤이의 당번 쪽지. 종이 한쪽이 아직도 축축하다.');
         if(c.broadcastRead)filed.push('숙직 일지의 먹지에 마이크 받침 자국이 둥글게 남아 있다.');
       }
     }
@@ -2131,14 +2142,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       return s.day===1?hint(
         '김 너머로 붉은 획이 어른거린다. 거울 가까이에서 보면 글자로 읽힐까?',
         '세면대 앞에서 거울을 똑바로 보면 획이 겹친다. 칸을 가리키는 숫자 같다.'):
-        hint('어제 번호가 있던 거울에 다른 자국이 비친다. 저 김을 걷어 내면 뭐가 남을까?',
+        hint((c.mirrorRead?'어제 번호가 있던 거울에 다른 자국이 비친다.':'물에 번진 악보처럼 거울에도 자국이 번진다.')+' 저 김을 걷어 내면 뭐가 남을까?',
           '손전등이 닿은 곳에 붉은 자국이 이어진다. 손끝으로 하나씩 닦다 보면 마지막 음이 드러날 것 같다.');
     }
     if(s.day===1){
       if(['warning','ring'].includes(bellPhase(s)))return hint(
         '종소리가 복도에 남아 있는 동안엔 아무도 먼저 발을 떼지 않았다고 했다.',
         '내 발소리만 따라오는 것 같다. 종이 멎을 때까지 복도에선 눈만 움직여야겠다.');
-      if(!c.deskRead)return hint(
+      if(!c.deskRead && !c.mirrorRead && !c.keyRevealed)return hint(
         '서윤이는 1-A 앞줄에 앉았다고 했다. 복도 창가 책상에 아직 접어 둔 쪽지가 있을까?',
         '칠판이 코앞이고 창 너머로 복도가 보이는 자리. 반으로 접힌 종이라면 불빛에 모서리가 뜨겠지.');
       if(!c.keyRevealed){
@@ -2160,9 +2171,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
             '마이크 곁에 펼쳐 둔 숙직 일지라면 열쇠를 누가 맡았는지 적혀 있지 않을까?');
           return mirrorQuestion();
         }
+        if(here!=='restroom' || !nearby(p,S('washKnock')))return hint(
+          '거울에 떠오른 03번. 그 칸의 황동 고리만 빛이 닿지 않았던 것 같다.',
+          '화장실 맨 끝 칸에서 형광등과 손전등을 끄고, 거울 속 손처럼 세 번 천천히 두드려 볼까?');
         if(s.lights.restroom || p.lamp)return hint(
           '03번 칸 문틈으로 빛이 샌다. '+(s.lights.restroom?'형광등이 아직 켜져 있다.':'손에 쥔 불빛 하나가 이렇게 밝았나.'),
-          '서윤이가 두드렸을 때는 형광등도 손전등도 꺼져 있었다. 문 아래 그림자까지 사라질 만큼 캄캄했다.');
+          '형광등을 꺼도 내 그림자가 보인다. 손전등까지 꺼야 문틈이 캄캄해지겠지.');
         return hint('03번 문 앞이다. 황동 고리의 칼금이 한 박자씩 끊어져 있다.',
           '칼금은 셋. 한 박자씩 세 번 두드리고 나면 대답이 끝나도 발을 떼지 않았다고 했다.');
       }
@@ -2199,6 +2213,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       return hint('빛이 고정됐다. 심장 뒷면에서 끊긴 파란 물감 자국이 마음에 걸린다.',
         '모형 가슴에 심장을 대고 드라이버로 핀을 돌리면, 핀 머리의 선과 금속판의 선이 하나로 이어지지 않을까?');
     }
+    if(lastRollPending(s))return hint('세 글자가 다 모였는데, 아직 한 명이 대답하지 않았다.',
+      '그냥 현관으로 나갈 수도 있다. 13번을 한 번 더 부른다면 음악실 앞 전신거울에서 불빛을 거둬 볼까?');
     if(m.sealed)return hint('아래층에서 무거운 빗장이 풀렸다. 처음엔 꿈쩍 않던 문 쪽이다.',
       s.mode==='solo'?'처음 들어온 1층 현관이다. 이제는 바깥 공기가 들어올지도 모른다.':'처음 들어온 1층 현관이다. 둘이 함께 서면 문이 열릴까?');
     const right=()=>hint('마지막 방송을 마친 사람이 숙직실 방송대 곁에 원고를 내려두고 갔다.',
@@ -2267,6 +2283,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     m.sealed=true;m.due=0;m.steadyBy=null;m.guardBy=null;m.guardSince=0;m.shadow=null;
     if(s.practice)s.phase='won';
     addLog(s,'세 인장이 찍히고 피아노 뚜껑에 부적이 붙었다.');
+    if(lastRollPending(s))return '음악실 봉인 완료. 문밖 거울에서 “13번”을 부르는 소리가 난다.';
     return s.practice?'음악실 봉인 연습 완료.':'음악실 봉인 완료. 1층 현관으로 돌아가세요.';
   }
   function interact(s,id,key,action,now) {
@@ -5193,8 +5210,8 @@ function drawCabinetCard(c){
   oval(-86,-2,1.8,2.2,paint);line([-79,-11,-74,-14],'#8396b2',1.6);
   c.restore();
 
-  label('황동 핀 · 과학실',158,229,27,251);
-  label('일자드라이버 · 미술실',441,229,26,258);
+  label('황동 핀 · 분실',158,229,27,251);
+  label('일자드라이버 · 미반납',441,229,26,258);
   note('해골 표본 옮긴 날',158,-.034);
   note('이젤 수리 · 청색 얼룩',441,.019);
   label('심장 뒷면에서 파란 선이 끊겨 있음.',300,313,23,521,blue,serif);
@@ -12379,12 +12396,17 @@ function createWashroomAudio(context, world, destination=context.destination) {
     study.compare=study.compare===side?0:side;
     updateSoles();
   }
-  function sealSequence(){
-    return RULES.sealOrder(game).map(i=>WORLD.lid.names[i]).join(' → ');
+  function sealBackText(id,back,frontText){
+    const el=$(id);
+    if(!back){el.setAttribute('aria-label',frontText);setText(el,frontText);return;}
+    const marks=RULES.sealOrder(game).map(i=>WORLD.lid.names[i]);
+    // The illustration is the clue. Describe it for readers without a view of the lid.
+    el.setAttribute('aria-label','피아노 그림 아래, 왼쪽부터 '+marks.join(', '));
+    setText(el,game.practice?'앞면에 찍을 순서　'+marks.join(' → '):'피아노 그림 아래, 세 무늬가 나란히 찍혀 있다.');
   }
   function sealText(item=MYSTERY.sealRecord(game)){
     setText($('flipSeal'),study.flip?'앞면 보기':'뒷면 보기');
-    setText($('itemLead'),study.flip?'피아노 밑에 그려진 세 무늬　'+sealSequence():item.lead);
+    sealBackText('itemLead',study.flip,item.lead);
   }
   // The notebook, both finders and the piano all refer to one torn sheet.
   // A drag stays local until release. Only the seven notches are sent.
@@ -12982,7 +13004,8 @@ function createWashroomAudio(context, world, destination=context.destination) {
   }
   function pianoHint(m,c){
     if(c.chalkNotes.length<2)return '앞의 두 칸에 하얀 분필 가루가 묻었다. 창가 쪽 칠판에도 이런 자국이 있었던가.';
-    if(!c.mirrorNote)return '마지막 한 칸은 물기에 번졌다. 어제 수도를 틀자 김이 서리던 화장실 거울이 떠오른다.';
+    if(!c.mirrorNote)return c.mirrorRead?'마지막 한 칸은 물기에 번졌다. 어제 수도를 틀자 김이 서리던 화장실 거울이 떠오른다.':
+      '마지막 한 칸은 물기에 번졌다. 서윤이가 쪽지에 적은 화장실 거울이 떠오른다.';
     if((session?game.tickAt:soloClock)<m.hushUntil)return '문고리를 돌린 순간, 소리가 뚝 끊겼다. 첫 음이 다시 울릴까.';
     if(RULES.supportsPianist(m,seat)){
       if(!game.book)return '건반은 잠잠한데 악보가 없다. 수첩을 찾아야 다시 읽을 수 있을 텐데.';
@@ -13026,7 +13049,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
     const m=game.music;
     if(m.sealed || !m.startedAt || m.progress!==3){closePanel(false);return;}
     setText($('keyTimer'),'인장 '+(m.imprints||0)+'/3　·　4회차 끝까지 '+timeLeft(RULES.finalDeadline(m)));
-    setText($('sealHint'),instrument.camera.back?'앞면에 찍을 순서　'+sealSequence():
+    sealBackText('sealHint',instrument.camera.back,
       m.lastStamp?.ok===false?'먹물이 번져 버렸다. 부적 뒷면의 첫 그림부터 다시 짚어 봐야겠다.':
       m.imprints?WORLD.lid.names[m.lastStamp.index]+' 무늬가 찍혔다. 다음 무늬는 뭐였지?':'부적 뒷면에 나란히 그려진 무늬들. 인장을 찍는 차례일까?');
   }
@@ -13650,7 +13673,9 @@ function createWashroomAudio(context, world, destination=context.destination) {
     // Keep the last composited scene behind these two stationary overlays.
     // Inspections can still rotate and animate while the solo clock is stopped.
     if(frameAt && !session && game?.mode==='solo' && (panel==='pause'||panel==='journal'))return;
-    const dt=Math.min(.06,elapsed/1000);
+    // WORLD.move subdivides the path at 16 cm. Keep normal walking speed down
+    // to 10 fps without letting a long stall skip an entire doorway.
+    const dt=Math.min(.1,elapsed/1000);
     if(!session && game?.phase==='active' && panel!=='pause' && !readingSolo())soloClock+=elapsed;
     walk(dt,t);
     advanceSweep(t);
