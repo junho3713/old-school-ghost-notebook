@@ -158,6 +158,7 @@ Render 대시보드에서 **New → Blueprint**를 선택하고 이 저장소를
 | 1-B 출석부와 빨간 연필 | `make_evidence.py`의 `rollBook`과 `redPencil`을 씁니다. 연필의 원점은 심 끝입니다. `register-print.js`가 그린 출석부 위에 `mystery-art.js`가 연필 끝과 같은 좌표로 동그라미 두 개와 화살표를 그립니다. |
 | 현관과 운동장 | `make_foyer.py`의 `yardLamp`는 기초 중앙이 원점입니다. `render.js`에서 `gateLeaves`가 두 문짝을 각 경첩에 연결하고, `departurePose`가 문짝과 카메라, 발자국의 시간을 맞춥니다. `node --test test/verify-exit-client.cjs test/verify-exit-stage.cjs`로 두 결말을 확인합니다. |
 | 2-A 명찰 | `make_evidence.py`의 `name_tag`가 고정부 `tagSpine`과 덮개 `tagLeaf`를 만듭니다. 두 원점은 경첩의 축에 있습니다. 위치와 회전 시간은 `world.js`의 `nameTag`, 덮개 양면의 인쇄는 `mystery-art.js`, 클릭 영역은 `client.js`의 `tagCamera`에서 확인하세요. |
+| 거울 속 탐사자 | `client.js`의 `reflectedPose`가 실제 위치와 시선을 넘깁니다. `render.js`의 `makePortrait`가 세면대와 두 복도 거울에서 `rescuer` 모델과 손전등을 유리 뒤 시점으로 그립니다. 세 거울이 색상·깊이 버퍼를 공유하며, 물기와 글씨는 반사된 인물 위에 그립니다. `node --test test/verify-player-mirrors.cjs test/verify-resume.cjs`로 확인하세요. |
 | 2층 서쪽 전신거울 | `world.js`의 `rollView`와 `rollGlass`가 유리 위 좌표와 클릭 영역을 맞춥니다. `mirror-print.js`의 `drawRollInk`가 글자 순서 변경 시에만 240 × 144 텍스처 영역을 갱신합니다. `render.js`의 `rollReflection`에서 입력 개수와 서버 시각으로 반응을 정합니다. |
 | 반주자 얼굴과 의상, 헤어, 해부 교구 조형 | `make_pianist.py`, `make_uniform.py`, `make_pianist_hair.py`, `accompanist-skin.png`, `make_anatomy.py` |
 | 구교사 구조, 계단, 교실 가구와 방별 소품 | `world.js`에서 위치와 충돌을 지정하고 `render.js`에서 메시와 재질을 생성합니다. |

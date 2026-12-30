@@ -763,6 +763,20 @@
     finally{if(epoch===generation)syncing=false;}
   }
   function pose(){return {x:camera.x,z:camera.z,floor:camera.floor,yaw:camera.yaw,pitch:camera.pitch,lamp:camera.lamp,warp:camera.warp||0,fitting:Boolean(study?.fitting)};}
+  function reflectedPose(view){
+    const p=own();
+    if(game?.phase!=='active'||!p||p.trapped||p.away||instrument||panel==='inspect')return null;
+    const body=pose();
+    if(wiping||calling){
+      // The inspection camera moves, the player's feet do not. Face its
+      // virtual image behind the pane without changing puzzle or network aim.
+      const paneX=wiping?WORLD.washroom.mirror.x:WORLD.spots.rollMirror.targetX;
+      const dx=2*paneX-view.x-body.x,dz=view.z-body.z;
+      body.yaw=Math.atan2(dx,dz);
+      body.pitch=Math.atan2(view.eyeHeight-1.59,Math.hypot(dx,dz));
+    }
+    return body;
+  }
   function captureHint(){
     return (own().caughtByBell?'발소리를 들켰다. ':'')+'2-B 폐교실 분실물 사물함에 갇혔다. '+(session?'문을 두드리거나 손전등을 깜빡여 보자.':'문을 세 번 두드리자.');
   }
@@ -2291,7 +2305,8 @@
     }
     if(!game){camera.yaw=WORLD.title.yaw+Math.sin(t*.00014)*.028;camera.pitch=WORLD.title.pitch+Math.sin(t*.0002)*.004;}
     const view=calling?calling.view:instrument?instrument.camera:wiping?glassCamera():panel==='inspect'?closeUp():own()?.trapped?lockupCamera():camera;
-    renderer.draw(view,game,instrument||wiping||calling||panel==='inspect'?[]:peers(1/frameRate),quality,game?gameTime(t):undefined);
+    renderer.draw({...view,playerPose:reflectedPose(view)},game,
+      instrument||wiping||calling||panel==='inspect'?[]:peers(1/frameRate),quality,game?gameTime(t):undefined);
   }
   function graphicError(message){$('hardError').hidden=false;$('hardError').textContent=message;$('solo').disabled=true;$('party').disabled=true;}
   async function resumeRoom(){

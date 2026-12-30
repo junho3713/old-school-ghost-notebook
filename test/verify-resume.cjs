@@ -13,6 +13,7 @@ function storage(state){
 // Each VM represents a fresh browser tab with the same persistent storage.
 function tab(localStorage,clock=performance){
   const nodes=new Map(),listeners=new Map(),noop=()=>{};
+  let lastView;
   function el(id){
     if(!nodes.has(id))nodes.set(id,{textContent:'',focus:noop,setAttribute:noop,classList:{toggle:noop},
       addEventListener:(k,f)=>listeners.set(id+'-'+k,f),querySelector:()=>el(id+'Child'),querySelectorAll:()=>[]});
@@ -22,7 +23,7 @@ function tab(localStorage,clock=performance){
   const sandbox=vm.createContext({WORLD,RULES,MYSTERY,localStorage,sessionStorage:storage(),document,
     location:{protocol:'file:',search:'?muted=1'},URLSearchParams,performance:clock,devicePixelRatio:1,innerWidth:960,innerHeight:600,
     window:{addEventListener:(k,f)=>listeners.set(k,f)},matchMedia:()=>({matches:false}),
-    createSchoolRenderer:()=>({draw:noop}),requestAnimationFrame:noop,setTimeout:noop,clearTimeout:noop});
+    createSchoolRenderer:()=>({draw(view){lastView=view;}}),requestAnimationFrame:noop,setTimeout:noop,clearTimeout:noop});
   const harness='globalThis.peek=()=>({game,soloClock,panel});globalThis.coop=()=>{game=RULES.create("coop");session={};};globalThis.studyView=closeUp;globalThis.captiveView=lockupCamera;globalThis.turn=look;';
   const glass='globalThis.glassView=glassCamera;globalThis.finishSweep=()=>advanceSweep(performance.now()+1500);';
   const team='globalThis.drawPeers=peers;globalThis.frame=drawFrame;globalThis.playPose=pose;globalThis.castAt=(id,t)=>{seat=id;copyPose(own());setPanel("");castHud(t);};';
@@ -30,6 +31,7 @@ function tab(localStorage,clock=performance){
   vm.runInContext(fs.readFileSync(require.resolve('../slip-ink.js'),'utf8'),sandbox);
   vm.runInContext(client.replace("  window.addEventListener('resize',sceneSize);",harness+glass+team+duet+"  window.addEventListener('resize',sceneSize);"),sandbox);
   return {el,click:id=>el(id).onclick(),hide:()=>listeners.get('pagehide')(),peek:sandbox.peek,coop:sandbox.coop,
+    render(t){lastView=null;sandbox.frame(t);return lastView;},
     view:sandbox.studyView,captiveView:sandbox.captiveView,turn:sandbox.turn,peers:sandbox.drawPeers,
     frame:sandbox.frame,pose:sandbox.playPose,castAt:sandbox.castAt,visit:sandbox.visit,
     key:code=>listeners.get('doc-keydown')({code,key:code,target:{tagName:'BODY',dataset:{}},preventDefault:noop}),
@@ -230,6 +232,48 @@ function atWestMirror(){
   assert.equal(RULES.context(s,p.id).kind,'roll');
   return s;
 }
+test('the mirror sees current movement, gaze and torch between solo simulation updates',()=>{
+  const b=tab(storage(firstGlass()));
+  assert.equal(b.render(0).playerPose,null);
+  b.click('continueSolo');
+  const start=b.render(1000).playerPose;
+  b.turn(9,14,.01);b.click('lightBtn');b.key('KeyD');
+  const moved=b.render(1020).playerPose;
+  assert.deepEqual(moved,b.pose());
+  assert.notEqual(moved.z,start.z);assert.notEqual(moved.yaw,start.yaw);
+  assert.notEqual(moved.pitch,start.pitch);assert(!moved.lamp);assert(start.lamp);
+  assert.equal(b.peek().game.players.p1.z,start.z);
+});
+test('both basin close-ups and the west mirror re-aim only the reflected figure, keeping its feet planted',()=>{
+  for(const s of [firstGlass(1),firstGlass(2),atWestMirror()]){
+    const b=tab(storage(s));b.click('continueSolo');
+    const original=b.pose();
+    b.click('use');
+    const view=b.render(1000),body=view.playerPose;
+    assert(view.glassPose||view.rollInk);
+    if(view.glassPose)assert.deepEqual(view.glassPose,original);
+    for(const k of ['floor','x','z','lamp'])assert.equal(body[k],original[k]);
+    assert.notEqual(view.x,body.x);
+    const pane=body.floor===1?WORLD.washroom.mirror.x:WORLD.spots.rollMirror.targetX;
+    const depth=body.x+view.x-2*pane;
+    assert(Math.abs(body.z-depth/Math.tan(body.yaw)-view.z)<1e-6);
+    assert(Math.abs(1.59+Math.hypot(depth,view.z-body.z)*Math.tan(body.pitch)-view.eyeHeight)<1e-6);
+    b.key('Escape');
+    assert.deepEqual(b.render(1050).playerPose,original);
+  }
+});
+test('the co-op reflection belongs to the local seat and disappears during capture or absence',()=>{
+  for(const state of ['present','trapped','away']){
+    const b=tab(storage());b.coop();
+    const s=b.peek().game;RULES.addPlayer(s,1000);
+    const {floor,x,z,yaw}=WORLD.spots['tap:2'];
+    Object.assign(s.players.p2,{floor,x,z,yaw,trapped:state==='trapped',away:state==='away'});
+    b.castAt('p2',1000);
+    const body=b.render(0).playerPose;
+    if(state==='present')assert.deepEqual(body,b.pose());
+    else assert.equal(body,null);
+  }
+});
 test('the west mirror accepts three distinct notebook positions and keeps the real pose after release',()=>{
   const s=atWestMirror(),[first,middle,last]=s.mystery.roll.letters;
   const disk=storage(s),b=tab(disk);
