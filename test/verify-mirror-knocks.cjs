@@ -72,7 +72,8 @@ test('three simulated impacts and two staggered answers survive a save without e
   assert.equal(at(5400).hand,0);assert(at(5400).left>0);
   assert(at(6000).right>0);assert.equal(at(6300),null);
   R.tick(s,start+7000);act(s);
-  assert.match(R.notes(s,'p1'),/손이 세 번.*손자국 두 개/);
+  assert.match(R.notes(s,'p1'),/손이 멎자.*손자국.*박자/);
+  assert.doesNotMatch(R.notes(s,'p1'),/세 번|두 번|손자국 두 개/);
   assert.equal(M.mirrorBeat(s),null);
   assert.equal(s.washKnockAt,null);assert.equal(s.mystery.knocks,0);
   assert(!s.mystery.responseAt && !s.mystery.keyRevealed);

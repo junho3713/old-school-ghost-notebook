@@ -35,7 +35,8 @@ function edge(y){
 
 test('each half of the seal points to the other room without cutting through its labels',()=>{
   const {labels}=print();
-  for(const [side,text] of [[-1,['마지막','교내 방송','숙직']],[1,['칠판 앞','책상','1998. 10. 13.','2-B']]]){
+  assert(!labels.some(({s})=>/칠판 앞|책상/.test(s)));
+  for(const [side,text] of [[-1,['마지막','교내 방송','숙직']],[1,['판자로','막은 창','1998. 10. 13.','2-B']]]){
     for(const s of text){
       const label=labels.find(l=>l.s===s);
       assert(label,s);

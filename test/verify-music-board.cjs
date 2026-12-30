@@ -32,6 +32,27 @@ function partialScore(s,id){
   else assert.equal(R.scoreLine(v,id),'');
 }
 
+test('the second night records paper traces without replaying the mirror solution from the duty note',()=>{
+  const s=night(),c=s.mystery;
+  c.deskRead=c.broadcastRead=true;
+  const before=R.journalPages(s,'p1');
+  assert.match(before.current,/분필.*음악실 칠판/);
+  assert.match(before.current,/물에 번졌다.*화장실 거울/);
+  assert.match(before.archive,/당번 쪽지/);
+  assert.doesNotMatch(before.current+before.archive,/형광등|손전등|물을 틀|김을 닦|소매로|2-B|판자/);
+  c.sealRight=true;
+  assert.match(R.notes(s,'p1'),/2-B.*판자로 막은 창/);
+  assert.doesNotMatch(M.sealRecord(s).note+M.missingSeal(s)+R.notes(s,'p1'),/칠판 앞 책상/);
+  c.sealLeft=true;c.sealFit={turned:true,dy:2,revision:0};
+  assert.match(R.notes(s,'p1'),/글씨.*거꾸로/);
+  assert.doesNotMatch(R.notes(s,'p1'),/조각을 돌|맞춰 보|순서대로/);
+  assert.match(R.reflection(s,'p1',true),/반 바퀴/);
+  c.sealFit=null;
+  const text=R.notes(s,'p1');
+  assert.match(text,/뒷면.*피아노/);
+  assert.doesNotMatch(text,/무늬가 셋|인장을 찍|순서대로/);
+});
+
 test('the board waits for a present, lit witness in the active second night',()=>{
   const base=night();
   for(const pose of [{floor:1},{z:8.25},{yaw:board.yaw+Math.PI},{pitch:1.25},

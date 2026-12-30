@@ -59,6 +59,8 @@ test('the printed symbols name each mark in actual play order without conflictin
     const ctx=new Proxy({fillText:s=>labels.push(s)},{get:(obj,k)=>obj[k]??(()=>{})});
     draw(ctx,order);
     assert.deepEqual(labels.filter(s=>W.lid.names.includes(s)),order.map(i=>W.lid.names[i]));
+    assert(labels.includes('뚜껑에 남은 세 자국'));
+    assert(!labels.some(s=>/봉인 순서|눌러라/.test(s)));
     assert(!labels.some(s=>/^[1-3]$/.test(s)));
   }
 });

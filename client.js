@@ -844,7 +844,7 @@
     const m=game.mystery,found=m.mirrorNote;
     if(wiping.demo){
       const beat=MYSTERY.mirrorBeat(game,session?game.tickAt:soloClock);
-      const line=!beat?(m.deskRead?'서윤이의 쪽지와 같은 박자다. 불빛을 남기지 말고 대답을 기다리자.':'김이 걷힌 자리에 「1-A 청소 당번」이라고 적혀 있다.'):
+      const line=!beat?(m.deskRead?'손이 사라졌다. 거울 속 문틈에만 빛이 닿지 않는다.':'김이 걷힌 자리에 「1-A 청소 당번」이라고 적혀 있다.'):
         beat.replies===2?'두 번째 손자국. 대답이 끝나도 손은 움직이지 않는다.':
         beat.replies===1?'똑. 유리 안쪽에서 작은 손자국이 답했다.':
         ['거울 틈을 잡은 손. 내 손은 아직 아래에 있다.','똑.','똑, 똑.','똑, 똑, 똑. 손가락이 멎었다.'][beat.knocks];
@@ -917,7 +917,7 @@
     setText($('flipHeart'),study.flip?'앞면 보기':'뒤집기');
     setText($('itemLead'),!study.flip?'뒷면의 금속판을 살펴보자.':!game.mystery.chestPin?
       '테두리에서 끊긴 파란 선. 실험대에 남겨 둔 황동 핀에도 같은 물감이 묻어 있을까?':
-      game.mystery.stubDriver?'가슴에 넣기 전에 일자드라이버로 핀을 돌려 두 자국을 한 줄로 이어야 한다.':
+      game.mystery.stubDriver?'황동 핀 머리에 묻은 물감과 금속판의 선이 꼭 같은 굵기다.':
       '핀의 일자 홈을 돌릴 공구가 필요하다. 이젤을 고칠 때 쓴 건 어디에 뒀지?');
   }
   function openFit(){
@@ -1161,7 +1161,7 @@
     const {mine,peer,rows}=slips;
     const current=rows.find(row=>row.key===mine),mate=rows.find(row=>row.key===peer);
     const complete=rows.every(row=>row.done);
-    const tip=complete?'두 공구를 챙겼다. 심장 뒷면의 파란 자국을 확인하자.':
+    const tip=complete?'두 공구에 묻은 물감이 심장 뒷면과 같은 파란색이다.':
       current?'내 쪽지　2층 '+current.place+' · '+current.title:
       compact?'한 장을 떼어 배치도(M)에 끼우세요.':'교구 대출표　·　2층에서 찾을 공구를 고르세요.';
     setText($('loanTip'),tip+(mate?'　/　동료　'+mate.place+' · '+mate.title:''));
@@ -1396,8 +1396,8 @@
     registerStart=inspected==='rollBook' && newSurname && roll.letters[0]?performance.now():-Infinity;
     const [line,title,note]={
       pullNote:['음악실　/　합주 연습','창가의 추',MYSTERY.pullLead(game)],
-      deskMemo:['1-A　/　김서윤','접힌 당번 쪽지','번호를 보고 손전등마저 끄자 문틈이 까맣게 닫혔어. 황동 고리의 칼금만큼 한 박자씩 세 번. 손자국이 둘이나 생겼는데도 난 열쇠가 떨어질 때까지 꼼짝 못 했어.\n\n내가 흰 천을 어디에 뒀는지, 등 뒤 복도 창에 붙어 있던 그 애가 알고 있어.'],
-      broadcastLog:['숙직실　/　교구 대출','숙직 일지','황동 핀은 복도 쪽 실험대에서 분실. 해골 표본을 옮길 때 굴러가는 소리를 들었다고 함. 이젤 수리에 쓴 일자드라이버는 창가 작업대에서 파란 물감이 묻은 채 발견.'],
+      deskMemo:['1-A　/　김서윤','접힌 당번 쪽지',MYSTERY.papers.deskMemo.margin],
+      broadcastLog:['숙직실　/　야간 순찰','숙직 일지',MYSTERY.papers.broadcastLog.margin],
       rollBook:roll.released?['1-B　/　출석 13번','돌아온 이름']:['1-B　/　결석 13번','출석부의 빈칸']
     }[inspected];
     const register=inspected==='rollBook';

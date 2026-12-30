@@ -23,7 +23,9 @@ function investigation(day=1){
 test('the tap, both light sources and a failed fourth knock each leave a usable lead',()=>{
   const {s,p,use,hint,page}=investigation();
   use('deskMemo');use('broadcastLog');
-  assert.match(page(),/화장실.*수도.*형광등.*손전등/);
+  assert.match(page(),/화장실.*수도.*거울/);
+  assert.match(page(),/형광등이 깜빡/);
+  assert.doesNotMatch(page(),/세 번|두 번|두드|손전등|03번|약품장/);
   use('tap:1');s.lights.restroom=true;assert.match(hint(),/스위치/);
   s.lights.restroom=false;p.lamp=false;assert.match(hint(),/손전등/);
   p.lamp=true;use('mirrorCode');assert.match(hint(),/03번.*빛/);
@@ -33,7 +35,7 @@ test('the tap, both light sources and a failed fourth knock each leave a usable 
   assert.match(use('washKnock'),/처음부터/);assert.equal(s.mystery.knocks,0);
   for(let i=0;i<3;i++)use('washKnock');
   R.tick(s,s.mystery.responseAt);assert.match(hint(),/아래/);
-  assert.match(use('stallKey'),/약품장/);
+  assert.match(use('stallKey'),/약병/);
 });
 test('skipping the night log leaves a path back to the tool register',()=>{
   const {s,p,use,page}=investigation();
@@ -49,7 +51,8 @@ test('skipping the night log leaves a path back to the tool register',()=>{
   assert(M.evidence(s,p.id).some(item=>item.key==='loanCard'));
   assert.match(page(),/고정 공구.*숙직 일지/);
   use('broadcastLog');
-  assert.match(page(),/황동 핀.*복도 쪽 실험대/);assert.match(page(),/이젤.*창가 작업대/);
+  assert.match(page(),/황동 핀.*해골/);assert.match(page(),/이젤.*파란 지문/);
+  assert.doesNotMatch(page(),/복도 쪽 실험대|창가 작업대|드라이버로 핀을 돌려/);
   assert.doesNotMatch(page(),/고정 공구.*숙직 일지/);
 });
 test('an older save with the cabinet already open needs no second key turn',()=>{
@@ -65,10 +68,11 @@ test('second-night questions follow local evidence when explored out of order',(
   assert.equal(s.music.startedAt,0);
   aim('sealRight');assert.match(hint(),/숙직실.*방송.*원고/);
   assert.doesNotMatch(hint()+page(),/기계 오른쪽|조정대 오른쪽/);use('sealRight');
-  assert.match(page(),/2-B.*책상/);
+  assert.match(page(),/2-B.*판자로 막은 창/);
   aim('sealLeft');assert.match(hint(),/판자.*책상/);
   assert.match(use('sealLeft'),/어긋났다/);
-  assert.match(hint(),/찢긴 부적/);assert.match(page(),/조각을 돌리고/);
+  assert.match(hint(),/찢긴 부적/);assert.match(page(),/글씨.*거꾸로/);
+  assert.doesNotMatch(page(),/조각을 돌리고|위아래로 옮겨/);
   assert.match(R.step(s,'p1',null,'align:0:0:0',s.tickAt+50).notice,/맞물렸다/);
   assert.match(hint(),/수도/);assert.match(page(),/라　·　파　·　□/);
 });

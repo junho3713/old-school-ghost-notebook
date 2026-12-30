@@ -38,6 +38,23 @@ test('a partner can copy the warning before finding any pitch without disclosing
   assert.deepEqual(M.view(s,'p2').music.pattern,[]);
   assert.equal(s.music.startedAt,0);
 });
+test('music door scraps warn of the fourth ending without reciting the handoff',()=>{
+  for(const mode of ['coop','solo']){
+    const s=R.create(mode,1000);
+    if(mode==='coop')R.addPlayer(s,1000);
+    s.book='p1';s.mystery.bookFound=true;s.day=2;s.mystery.pullRead=true;
+    const before=R.notes(s,'p1');
+    assert.match(before,/네 번째 곡/);
+    assert.ok(before.includes(M.pullLead(s)));
+    assert.doesNotMatch(before,/고정해|붙잡아|잡아 줘|먼저 악보|맞춰 둬|불을 비춰|순서대로/);
+    if(mode==='coop'){
+      s.music.startedAt=1100;s.music.door='musicRearDoor';
+      assert.match(R.notes(s,'p1'),/뒷문.*창가의 추/);
+      assert.doesNotMatch(R.notes(s,'p2'),/문고리 옆 연습 쪽지/);
+    }else assert.match(before,/창가의 추/);
+  }
+  assert.match(R.notes(R.createMusicPractice(1000),'p1'),/연습용 덧글\n.*메트로놈/);
+});
 test('only the cursed spindle follows the beat, stopping for light, weight, silence and seal',()=>{
   const s=R.createMusicPractice(1000),k='musicDoor';
   assert.notEqual(angle(s,k,150,0),0);

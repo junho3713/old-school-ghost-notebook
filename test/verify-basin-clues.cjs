@@ -32,7 +32,8 @@ for(const day of [1,2])for(const tap of [1,2]){
       assert.match(use(),/1-A/);
       assert.match(R.notes(s,'p1'),/03번 칸 · 문 아래/);
       s.mystery.deskRead=true;
-      assert.match(R.notes(s,'p1'),/세 번/);
+      assert.match(R.notes(s,'p1'),/형광등이 깜빡/);
+      assert.doesNotMatch(R.notes(s,'p1'),/세 번|두드리|두 번/);
     }else{
       assert.equal(R.context(s,p.id).kind,'wipe');
       assert.equal(M.view(s,p.id).mystery.visibleMirror,'');

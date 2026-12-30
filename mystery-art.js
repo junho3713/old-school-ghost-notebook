@@ -1110,8 +1110,8 @@ function makeSchoolPrints(c,cast){
     for(let y=128;y<270;y+=48)line(34,y,350,y,'#8f7e5d',1.5);
     if(k){
       line(111,77,111,272,'#8f7e5d',1.5);
-      for(const [i,pair] of [['교구','심장 모형'],['인계','1-A  당번'],['기타','공구 대출']].entries()){
-        text(pair[0],72,104+i*48,24,ink);text(pair[1],231,104+i*48,30,'#3c4654');
+      for(const [i,pair] of [['21:40','소음 신고'],['22:10','임시 보관'],['기타','공구 대출']].entries()){
+        text(pair[0],72,104+i*48,24,ink,70);text(pair[1],231,104+i*48,30,'#3c4654');
       }
       frame(279,221,60,48,'#933e2b',3);text('확인',309,246,22,'#933e2b');
     }else{
@@ -1207,7 +1207,7 @@ function makeSchoolPrints(c,cast){
       line(x,91,x,103,black,4);
     }
     rect(38,77,22,17,black);line(39,82,59,81,'#d0bf98',2);
-    text('끝 부 터',144,30,21,red,96);
+    text('내 이 름',144,30,21,red,96);
     for(const x of [108,145,182])frame(x-13,50,26,27,black,2);
     circle(182,63,6,red);
     line(194,91,99,96,red,4);line(99,96,114,85,red,4);line(99,96,116,103,red,4);

@@ -4534,7 +4534,7 @@ function createSchoolRenderer(canvas) {
   doorBuilder.asset('lockupDoor');
   doorBuilder.label(0,1.21,.0366,.28,.084,'분 실 물','paper',0);
   const cellDoor=doorBuilder.finish();
-  const cellNotes=['세 번 두드려','빛을 깜빡여','1-B　13번'].map((text,i)=>{
+  const cellNotes=['똑　똑　똑','불빛이 샌다','1-B　13번'].map((text,i)=>{
     const m=meshBuilder();m.set(0,0,Math.PI);
     m.label(0,1.285,.0086,.22,.085,text,i===2?'lockerInk':'scratched',0);
     return m.finish();

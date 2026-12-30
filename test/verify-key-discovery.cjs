@@ -34,7 +34,8 @@ test('only a successful pickup opens the key, and its reverse follows the existi
     const item=M.keyRecord(s);
     assert.deepEqual(M.evidence(s,'p1').find(i=>i.key==='stallKey'),item);
     assert.match(item.backNote,/4:44.*10초.*복도.*방 안/);
-    assert.match(item.backLead,/종이 멎은 뒤.*발자국.*손전등.*E/);
+    assert.match(item.backLead,/종이 멎은 뒤.*발자국.*손전등/);
+    assert.doesNotMatch(item.backNote+item.backLead,/E를|눌러|떼지 마/);
     checkJournal(s,false);
     Object.assign(p,{x:14,z:9.6,yaw:Math.PI/2});R.tick(s,1200);
     const {ringAt,endAt}=s.bell;
@@ -44,7 +45,7 @@ test('only a successful pickup opens the key, and its reverse follows the existi
     R.tick(s,endAt-1);checkJournal(s,false);
     R.tick(s,endAt);checkJournal(s,true);
     const saved=JSON.parse(JSON.stringify(s));
-    assert.match(M.keyRecord(saved).backLead,/종이 멎었다.*발자국.*손전등.*E/);
+    assert.match(M.keyRecord(saved).backLead,/종이 멎었다.*발자국.*손전등/);
     Object.assign(p,face(p,R.dismissalTrail(s,1)),{lamp:true});
     R.step(s,'p1',null,'use',endAt+50);
     assert(s.mystery.roll.trace);assert.match(M.keyRecord(s).backLead,/실내화/);

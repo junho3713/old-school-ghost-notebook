@@ -50,7 +50,9 @@ function play(s,allowed){
 test('the notebook follows the actual handle and changes for the person holding the beam',()=>{
   for(const [door,label] of [['musicDoor','앞문'],['musicRearDoor','뒷문']]){
     const s=musicRoom(door);
-    assert(R.notes(s,'p1').includes(label+' 손잡이'));
+    const passage=R.notes(s,'p1');
+    assert(passage.includes(label+' 틈에서 그 애가 눈을 깜박인다'));
+    assert.doesNotMatch(passage,/손전등|추를 잡|비추면/);
     at(s,'p2',door);aim(s);
     assert.match(R.notes(s,'p1'),/떨림이 잦아들었다/);
     s.book='p2';

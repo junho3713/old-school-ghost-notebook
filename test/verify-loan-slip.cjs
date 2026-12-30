@@ -19,8 +19,9 @@ test('the original loan card must be uncovered, but its slips do not need the no
     assert(M.loanCard(s).note.includes(r.place));
     assert.equal(r.done,false);
   }
-  assert.match(rows[0].hint,/복도 쪽 실험대.*해골/);
-  assert.match(rows[1].hint,/이젤.*창가 작업대/);
+  assert.match(rows[0].hint,/해골.*유리 기구/);
+  assert.match(rows[1].hint,/이젤.*파란 물감/);
+  for(const row of rows)assert.doesNotMatch(row.hint,/복도 쪽|창가 작업대/);
   assert.deepEqual(M.evidence(s,'p2'),[]);
   for(const change of [
     s=>s.mystery.cabinetOpen=false,s=>s.items.heart=false,s=>s.practice=true,

@@ -373,7 +373,8 @@ test('the 03 drawer saves its opening time and the supply diagram remains on the
   assert.equal(c.view().study,'loanCard');c.choose('close');
   c.click('bookBtn');assert.match(c.el('collected').innerHTML,/loanCard/);
   c.examine('loanCard');assert.equal(c.view().study,'loanCard');
-  assert.match(c.el('dialog').innerHTML,/과학실.*복도 쪽.*황동 핀.*미술실.*창가/);
+  assert.match(c.el('dialog').innerHTML,/과학실.*황동 핀.*해골.*미술실.*이젤/);
+  assert.doesNotMatch(c.el('dialog').innerHTML,/복도 쪽 실험대|창가 작업대/);
 });
 test('the notebook heart and the interactive pin share a mark, including after a save and reload',()=>{
   const s=RULES.create('solo',1000);

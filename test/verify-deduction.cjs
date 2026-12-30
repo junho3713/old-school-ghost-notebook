@@ -31,12 +31,55 @@ test('the first page and optional question do not know future discoveries',()=>{
   assert.match(q(),/복도/);
   s.players.p1.lamp=false;s.lights.class1a=true;
   examine(s,'deskMemo');
-  assert.match(n(),/세 번/);
+  assert.match(n(),/김이 서리면/);
+  assert.doesNotMatch(n(),/세 번|두 번|칼금은 셋|손전등|타일을 긁|심장 모형은/);
   assert.doesNotMatch(n(),/03번 칸/);
   assert.match(q(),/수도/);
   Object.assign(s.mystery,{keyTaken:true,keyRevealed:true});
   assert.match(q(),/약병/);
   assert.doesNotMatch(q(),/거울|수도/);
+});
+test('the folded paper is the same before and after the mirror, with the rhythm reserved for the second hint',()=>{
+  for(const mirrorFirst of [true,false]){
+    const s=start(),c=s.mystery;
+    if(mirrorFirst)c.mirrorRead=true;
+    const paper=examine(s,'deskMemo');
+    assert.equal(paper,M.papers.deskMemo.text);
+    const check=()=>{
+      const page=R.journalPages(s,'p1').current;
+      assert.ok(page.includes(paper)&&page.includes(M.papers.deskMemo.margin));
+      assert.doesNotMatch(page,/손전등|두드|세 번|두 번|셋|불을 끄|꼼짝|발을 떼|고리|황동/);
+      assert.equal(page.includes('03번 칸'),c.mirrorRead);
+    };
+    check();
+    c.mirrorRead=true;c.glassReplies=true;
+    assert.equal(examine(s,'deskMemo'),paper);
+    check();
+    s.players.p1.lamp=false;
+    assert.doesNotMatch(R.reflection(s,'p1'),/세 번/);
+    assert.match(R.reflection(s,'p1',true),/세 번/);
+    assert.deepEqual(R.journalPages(s,'p1'),R.journalPages(JSON.parse(JSON.stringify(s)),'p1'));
+  }
+});
+test('the duty log reads like a report even when found before the desk or after the key',()=>{
+  const s=start(1,true),c=s.mystery;
+  const read=()=>examine(s,'broadcastLog','p2');
+  const paper=read();
+  assert.equal(paper,M.papers.broadcastLog.text);
+  const page=R.notes(s,'p1');
+  assert.match(page,/흰 커튼.*유리문/);
+  assert.match(page,/약병 도장/);
+  assert.match(page,/황동 핀.*해골/);
+  assert.match(page,/이젤.*지문/);
+  assert.doesNotMatch(page,/복도 쪽 실험대|미술실|창가 작업대|약품장|빛을 거두지|흰 천을 덮|심장 모형/);
+  assert.doesNotMatch(R.notes(s,'p2'),/흰 커튼|황동 핀/);
+  Object.assign(c,{deskRead:true,keyRevealed:true,keyTaken:true});
+  assert.equal(read(),paper);
+  Object.assign(c,{cabinetOpen:true,chestPin:true,stubDriver:true});
+  Object.assign(s.items,{heart:true,cloth:true});
+  const full=R.notes(s,'p1');
+  assert.doesNotMatch(full,/핀을 돌려|선을 이을 것|천을 덮|손전등을 고정/);
+  assert.match(R.reflection(s,'p1',true),/손전등/);
 });
 test('asking twice stays private, follows the tap and both lights, and never grants a discovery',()=>{
   const s=start(1,true),c=s.mystery,p=s.players.p1;
@@ -91,10 +134,11 @@ test('help tracks the actual cloth, support role and incomplete seal without dis
   m.sealed=true;assert.match(more(),/현관/);
 });
 test('each cleaning entry describes the spawned cloth and retires after pickup',()=>{
-  for(const [spot,trace] of [['ragRack',/대걸레/],['ragStall1',/세면대에서 제일 가까운/],['ragStall2',/가운데만/]]){
+  for(const [spot,trace] of [['ragRack',/대걸레/],['ragStall1',/세면대 물소리/],['ragStall2',/양옆에서/]]){
     const s=start();
     Object.assign(s.mystery,{ragSpot:spot,deskRead:true});
     assert.match(R.notes(s,'p1'),trace);
+    assert.doesNotMatch(R.notes(s,'p1'),/첫 칸|가운데 칸|자루 아래|안쪽 바닥|01번|02번/);
     s.players.p1.lamp=false;s.lights.restroom=true;
     examine(s,spot);
     assert.equal(s.items.cloth,true);

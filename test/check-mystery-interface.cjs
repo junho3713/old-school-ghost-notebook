@@ -57,7 +57,8 @@ assert.equal(ui.pose().lamp,game.players.p1.lamp,'reading must preserve the actu
 assert(ui.readingSolo());
 assert.equal(ui.turn(500),0);
 assert.equal(ui.turn(24000),0,'reading a journal in solo does not consume the science or music deadline');
-clues.deskRead=true;ui.refresh();assert.match(element('journalText').textContent,/세 번/);
+clues.deskRead=true;ui.refresh();assert.match(element('journalText').textContent,/화장실.*수도.*거울/);
+assert.doesNotMatch(element('journalText').textContent,/세 번|두 번|손전등|두드리|03번/);
 assert(element('question').hidden && !element('question').textContent,'new evidence closes the previous question');
 assert(element('thoughtDetail').hidden && !element('thoughtDetail').textContent);
 assert.equal(element('reflectMore')['aria-expanded'],'false');
@@ -193,6 +194,12 @@ pair.lockup.knockAt=3900;ui.bell(3900,false);ui.bell(4600,true);
 assert.equal(shots.length,5,'old and muted events must stay silent');
 const read=rules.create('solo',10);read.book='p1';read.mystery.bookFound=true;
 ui.enter(read,read.players.p1);
+for(const [id,paper] of Object.entries(context.MYSTERY.papers)){
+  ui.inspect({examined:id,notice:paper.text});
+  const html=element('dialog').innerHTML;
+  assert(html.includes(paper.text)&&html.includes(paper.margin));
+  assert.doesNotMatch(html,/세 번|두 번|손전등|형광등을 끄|약품장|작업대|실험대 끝/);
+}
 for(const id of ['deskMemo','broadcastLog','rollBook','rollTag','rollTape']){
   const original=ui.pose();
   ui.inspect({examined:id,notice:'<test>'});

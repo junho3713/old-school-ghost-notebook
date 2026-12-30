@@ -65,7 +65,7 @@ function drawSealBack(c,order){
     line([0,26,9,26,9,9,26,9,26,0],rule,2);
     shape([10,17,17,10,24,17,17,24],rule);c.restore();
   }
-  label('봉인 순서',168,55,38,red,197);
+  label('봉인 기록',168,55,38,red,197);
   for(const x of [43,293]){
     circle(x,55,3.3,red);line([x,55,x+(x<168?25:-25),55],rule,1.6);
   }
@@ -108,8 +108,8 @@ function drawSealBack(c,order){
     line([x,300,x+20,300],ink,3.6);
     line([x+12,292,x+22,300,x+12,308],ink,3.6);
   }
-  label('뚜껑의 인장을 차례로 눌러라',168,401,22,ink,271,'Malgun Gothic, sans-serif');
-  // Two uneven traces of the old tear, staying faint over the instruction.
+  label('뚜껑에 남은 세 자국',168,401,22,ink,271,'Malgun Gothic, sans-serif');
+  // Two uneven traces of the old tear, staying faint over the inscription.
   const fold=[165,1,158,46,177,91,151,137,181,182,164,228,175,274,154,319,178,365,168,410,171,455];
   line(fold,'#66381129',3.2);line(fold.map((v,i)=>v+(i%2?0:2)),'#fff4bd73',1.3);
   for(let i=0;i<1050;i++)rect(rand()*336,rand()*456,rand()*3+.3,rand()*1.7+.2,'#f5dda352');
@@ -161,8 +161,8 @@ function drawSealFace(c){
 
   type('마지막',79,29,19,88);
   type('교내 방송',79,52,24,112);
-  type('칠판 앞',214,29,19,87);
-  type('책상',214,52,24,76);
+  type('판자로',214,29,19,76);
+  type('막은 창',214,52,24,92);
   for(const x of [79,214])for(const s of [-1,1]){
     pen(rule,1.5,x+s*40,30,[x+s*51,30]);disc(x+s*40,30,1.9,rule);
   }
