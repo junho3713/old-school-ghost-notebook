@@ -37,6 +37,30 @@ test('the tap, both light sources and a failed fourth knock each leave a usable 
   R.tick(s,s.mystery.responseAt);assert.match(hint(),/아래/);
   assert.match(use('stallKey'),/약병/);
 });
+test('the mirror alone is a valid lead and no late desk visit is required to leave the stall',()=>{
+  const {s,p,use,hint,page}=investigation();
+  use('tap:1');use('mirrorCode');
+  assert.equal(s.mystery.deskRead,false);
+  p.lamp=false;
+  assert.match(use('washKnock'),/^똑\./);
+  use('washKnock');use('washKnock');
+  R.tick(s,s.mystery.responseAt);
+  assert(s.mystery.keyRevealed);
+  p.lamp=true;use('stallKey');
+  assert.doesNotMatch(page(),/내 자리엔|세 번/);
+  assert.doesNotMatch(hint(),/앞줄|복도 창가/);
+  assert.match(R.journalPages(s,p.id).archive,/세 번/);
+});
+test('reading the desk after the mirror never puts the reader at the stall',()=>{
+  const {p,use,hint,aim}=investigation();
+  use('tap:1');use('mirrorCode');use('deskMemo');
+  for(const lamp of [true,false]){
+    p.lamp=lamp;
+    assert.match(hint(),/거울.*03번/);
+    assert.doesNotMatch(hint(),/문 앞이다|문틈으로 빛이 샌다/);
+  }
+  aim('washKnock');assert.match(hint(),/03번 문 앞이다/);
+});
 test('skipping the night log leaves a path back to the tool register',()=>{
   const {s,p,use,page}=investigation();
   Object.assign(s.mystery,{deskRead:true,keyTaken:true,keyRevealed:true});

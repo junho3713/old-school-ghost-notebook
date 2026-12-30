@@ -62,6 +62,24 @@ test('the notebook follows the actual handle and changes for the person holding 
   }
 });
 
+test('the unguarded shadow waits at the empty doorway without extending the four-play deadline',()=>{
+  for(const door of ['musicDoor','musicRearDoor']){
+    const s=musicRoom(door),m=s.music,end=R.finalDeadline(m);
+    s.players.p1.lamp=true;
+    at(s,'p1','sealLeft').lamp=false;
+    for(let i=0;i<480;i++)R.tick(s,s.tickAt+500);
+    assert(m.shadow.progress>.65 && m.shadow.progress<.8);
+    assert.equal(R.finalDeadline(m),end);
+    const loaded=JSON.parse(JSON.stringify(s));
+    at(loaded,'p1','piano').lamp=false;
+    R.tick(loaded,loaded.tickAt+500);
+    assert.equal(loaded.players.p1.trapped,false);
+    assert(loaded.music.shadow.progress>m.shadow.progress);
+    for(let i=0;i<200&&!loaded.players.p1.trapped;i++)R.tick(loaded,loaded.tickAt+500);
+    assert(loaded.players.p1.trapped);
+    R.tick(s,end);assert(s.players.p1.trapped);
+  }
+});
 test('the pianist loses lamp support immediately on disconnection or capture',()=>{
   const s=musicRoom(),m=s.music,p=at(s,'p2','musicDoor');
   aim(s);

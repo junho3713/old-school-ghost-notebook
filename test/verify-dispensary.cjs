@@ -21,10 +21,10 @@ test('two readers cannot collect the same heart and can still share directions f
   assert(!M.cabinetMoving(s));
   assert(M.evidence(s,'p1').some(r=>r.key==='loanCard'));
   assert.equal(M.evidence(s,'p2').length,0);
-  assert.match(M.loanCard(s).note,/과학실.*해골.*미술실.*이젤/);
-  assert.doesNotMatch(M.loanCard(s).note,/복도 쪽|실험대 끝|창가|작업대/);
+  assert.match(M.loanCard(s).note,/황동 핀.*해골.*일자드라이버.*이젤/);
+  assert.doesNotMatch(M.loanCard(s).note,/과학실|미술실|복도 쪽|실험대 끝|창가|작업대/);
   s.mystery.chestPin=true;
-  assert.doesNotMatch(M.loanCard(s).note,/과학실/);
+  assert.doesNotMatch(M.loanCard(s).note,/해골 표본/);
   s.mystery.stubDriver=true;
   assert.match(M.loanCard(s).lead,/뒤집/);
   s.science.installed=true;assert.match(M.loanCard(s).lead,/실밥/);
@@ -43,7 +43,7 @@ test('the printed loan card records tool wear without giving assembly or sealing
   assert.match(ink,/황동 핀.*해골 표본/);
   assert.match(ink,/일자드라이버.*이젤/);
   assert.match(ink,/파란 선.*실밥/);
-  assert.doesNotMatch(ink,/이어지게|돌린 뒤|덮을 것|창가 작업대|복도 쪽 실험대/);
+  assert.doesNotMatch(ink,/과학실|미술실|이어지게|돌린 뒤|덮을 것|창가 작업대|복도 쪽 실험대/);
 });
 test('03 key rotates, leaves, and the door swings around its fixed hinge before the tray slides out',()=>{
   const src=['chalk-paths','music-board','mystery-art'].map(f=>fs.readFileSync(require.resolve('../'+f+'.js'),'utf8')).join('\n');

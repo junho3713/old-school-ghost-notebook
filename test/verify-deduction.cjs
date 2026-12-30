@@ -173,6 +173,19 @@ test('a new discovery sends one private-content-free update and the book follows
   assert.match(R.notes(s,'p1'),/음악실/);
   assert.doesNotMatch(R.notes(s,'p1'),/현관|당번/);
 });
+test('the final roll is suggested only while all three fragments await an answer',()=>{
+  const s=start(2),roll=s.mystery.roll;
+  s.music.sealed=true;
+  roll.letters=['한','유',''];
+  assert.match(R.objective(s,'p1'),/밖으로/);
+  roll.letters[2]='진';
+  assert.match(R.objective(s,'p1'),/현관.*거울/);
+  assert.match(R.reflection(s,'p1',true),/13번.*거울/);
+  assert.doesNotMatch(R.reflection(s,'p1',true),/한유진|진유한/);
+  roll.released=true;
+  assert.match(R.objective(s,'p1'),/밖으로/);
+  assert.doesNotMatch(R.reflection(s,'p1',true),/13번/);
+});
 test('the score never exposes missing pitches, including when the mirror comes first',()=>{
   for(const first of ['chalk','mirror']){
     const s=start(2),c=s.mystery,score=()=>R.scoreLine(M.view(s,'p1'),'p1');

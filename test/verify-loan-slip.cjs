@@ -16,7 +16,8 @@ test('the original loan card must be uncovered, but its slips do not need the no
   for(const r of rows){
     assert.equal(r.room,W.spots[r.key].room);
     assert.equal(W.spots[r.key].floor,2);
-    assert(M.loanCard(s).note.includes(r.place));
+    assert(!M.loanCard(s).note.includes(r.place));
+    assert(M.loanCard(s).note.includes(r.title));
     assert.equal(r.done,false);
   }
   assert.match(rows[0].hint,/해골.*유리 기구/);

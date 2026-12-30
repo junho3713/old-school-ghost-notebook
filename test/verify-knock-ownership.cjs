@@ -24,7 +24,8 @@ test('a teammate cannot consume a beat or interrupt a pending reply',()=>{
   const s=atDoor(),m=s.mystery;
   s.players.p2.lamp=true;
   assert.equal(knock(s,'p1',2000),'똑.');
-  assert.equal(knock(s,'p1',2449),'');
+  assert.match(knock(s,'p1',2449),/너무 빨랐다/);
+  assert.equal(m.knocks,1);
   knock(s,'p2',2450);
   assert.equal(s.washKnockAt,2000);
   assert.equal(knock(s,'p1',2450),'똑, 똑.');

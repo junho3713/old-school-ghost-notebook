@@ -1027,12 +1027,17 @@
     study.compare=study.compare===side?0:side;
     updateSoles();
   }
-  function sealSequence(){
-    return RULES.sealOrder(game).map(i=>WORLD.lid.names[i]).join(' → ');
+  function sealBackText(id,back,frontText){
+    const el=$(id);
+    if(!back){el.setAttribute('aria-label',frontText);setText(el,frontText);return;}
+    const marks=RULES.sealOrder(game).map(i=>WORLD.lid.names[i]);
+    // The illustration is the clue. Describe it for readers without a view of the lid.
+    el.setAttribute('aria-label','피아노 그림 아래, 왼쪽부터 '+marks.join(', '));
+    setText(el,game.practice?'앞면에 찍을 순서　'+marks.join(' → '):'피아노 그림 아래, 세 무늬가 나란히 찍혀 있다.');
   }
   function sealText(item=MYSTERY.sealRecord(game)){
     setText($('flipSeal'),study.flip?'앞면 보기':'뒷면 보기');
-    setText($('itemLead'),study.flip?'피아노 밑에 그려진 세 무늬　'+sealSequence():item.lead);
+    sealBackText('itemLead',study.flip,item.lead);
   }
   // The notebook, both finders and the piano all refer to one torn sheet.
   // A drag stays local until release. Only the seven notches are sent.
@@ -1630,7 +1635,8 @@
   }
   function pianoHint(m,c){
     if(c.chalkNotes.length<2)return '앞의 두 칸에 하얀 분필 가루가 묻었다. 창가 쪽 칠판에도 이런 자국이 있었던가.';
-    if(!c.mirrorNote)return '마지막 한 칸은 물기에 번졌다. 어제 수도를 틀자 김이 서리던 화장실 거울이 떠오른다.';
+    if(!c.mirrorNote)return c.mirrorRead?'마지막 한 칸은 물기에 번졌다. 어제 수도를 틀자 김이 서리던 화장실 거울이 떠오른다.':
+      '마지막 한 칸은 물기에 번졌다. 서윤이가 쪽지에 적은 화장실 거울이 떠오른다.';
     if((session?game.tickAt:soloClock)<m.hushUntil)return '문고리를 돌린 순간, 소리가 뚝 끊겼다. 첫 음이 다시 울릴까.';
     if(RULES.supportsPianist(m,seat)){
       if(!game.book)return '건반은 잠잠한데 악보가 없다. 수첩을 찾아야 다시 읽을 수 있을 텐데.';
@@ -1674,7 +1680,7 @@
     const m=game.music;
     if(m.sealed || !m.startedAt || m.progress!==3){closePanel(false);return;}
     setText($('keyTimer'),'인장 '+(m.imprints||0)+'/3　·　4회차 끝까지 '+timeLeft(RULES.finalDeadline(m)));
-    setText($('sealHint'),instrument.camera.back?'앞면에 찍을 순서　'+sealSequence():
+    sealBackText('sealHint',instrument.camera.back,
       m.lastStamp?.ok===false?'먹물이 번져 버렸다. 부적 뒷면의 첫 그림부터 다시 짚어 봐야겠다.':
       m.imprints?WORLD.lid.names[m.lastStamp.index]+' 무늬가 찍혔다. 다음 무늬는 뭐였지?':'부적 뒷면에 나란히 그려진 무늬들. 인장을 찍는 차례일까?');
   }
@@ -2298,7 +2304,9 @@
     // Keep the last composited scene behind these two stationary overlays.
     // Inspections can still rotate and animate while the solo clock is stopped.
     if(frameAt && !session && game?.mode==='solo' && (panel==='pause'||panel==='journal'))return;
-    const dt=Math.min(.06,elapsed/1000);
+    // WORLD.move subdivides the path at 16 cm. Keep normal walking speed down
+    // to 10 fps without letting a long stall skip an entire doorway.
+    const dt=Math.min(.1,elapsed/1000);
     if(!session && game?.phase==='active' && panel!=='pause' && !readingSolo())soloClock+=elapsed;
     walk(dt,t);
     advanceSweep(t);

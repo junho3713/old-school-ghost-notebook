@@ -12,7 +12,8 @@ function loanStub(row,status,options={}){
   const action={open:'떼어 가기',mine:'돌려놓기',peer:'동료 담당',done:'회수 완료'}[state];
   const props=state==='open'?' data-slip="'+row.key+'"':state==='mine'?' data-slip="drop"':' disabled';
   const owner=state==='mine'?(options.coop?'내 담당':'내 쪽지'):'';
-  const detail=compact?'':' · '+place+' · '+hint;
+  const reveal=!compact && state!=='open';
+  const detail=compact?'':(reveal?' · '+place:'')+' · '+hint;
   const label=title+detail+(owner?' · '+owner:'')+' · '+action;
   const ink=pin?`
     <path fill="#ac7233" d="M25 24H90L96 26H108L112 29V35L108 38H96L90 40H25Z"/>
@@ -58,7 +59,7 @@ function loanStub(row,status,options={}){
     '<g transform="rotate(-13 60 32)" stroke="#392b21" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.65">'+
     '<ellipse cx="59" cy="46" rx="52" ry="5" stroke="none" fill="#66401c" opacity=".14"/>'+ink+'</g></svg>';
   return '<button type="button" class="loanStub stub-'+state+(compact?' stubSmall':'')+'"'+props+' aria-label="'+label+'">'+
-    impression+'<span class="stubHead"><strong>'+title+'</strong>'+(compact?'':'<span>'+place+'</span>')+'</span>'+
+    impression+'<span class="stubHead"><strong>'+title+'</strong>'+(reveal?'<span>'+place+'</span>':'')+'</span>'+
     (compact?'':'<span class="stubHint">'+hint+'</span><span class="stubID" aria-hidden="true">'+
       (owner||'№ 03 – '+(pin?'01':'02'))+'</span>')+
     '<span class="stubStamp">'+action+'</span></button>';

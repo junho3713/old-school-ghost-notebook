@@ -240,8 +240,9 @@
   function resetMusic(s) {
     Object.assign(s.music,quietMusic());
   }
+  const shadowStart=2.35,shadowTravel=3.25;
   function shadowPosition(door,progress) {
-    const distance=2.35-progress*3.25;
+    const distance=shadowStart-progress*shadowTravel;
     const role=door.id==='musicRearDoor'?'back':'front';
     const opening=world().floors[door.floor].doors.find(d=>d.room==='music' && d.role===role);
     return {x:opening.x+door.normalX*distance,z:opening.z+door.normalZ*distance,progress,held:false};
@@ -543,7 +544,10 @@
     const held=Boolean(guard || music.steadyBy);
     const roundIndex=music.round-1;
     const advance=held ? -.15 : shadowAdvancePerRound[roundIndex]*1000/rounds[roundIndex];
-    const progress=Math.max(0,Math.min(1,music.shadow.progress+dt*advance));
+    // An unattended shadow waits at the threshold. The four-play deadline
+    // still runs, but walking back through the other door isn't a capture.
+    const ceiling=inMusic.length?1:shadowStart/shadowTravel;
+    const progress=Math.max(0,Math.min(ceiling,music.shadow.progress+dt*advance));
     music.shadow=shadowPosition(S(music.door),progress);music.shadow.held=held;
     if(progress>=1 && inMusic.length) {
       capture(s,inMusic[0],now);resetMusic(s);
@@ -630,12 +634,17 @@
   function lockerThought(s){
     return s.mode==='solo'?'아까처럼 세 번 두드리면 이 빗장도 열릴까?':'철문을 두드리면 동료에게 닿을까? 틈으로 손전등 불빛도 샌다.';
   }
+  function lastRollPending(s){
+    const roll=s.mystery.roll;
+    return s.music.sealed && !s.practice && !roll.released && roll.letters.every(Boolean);
+  }
   function objective(s,id) {
     if(s.phase==='waiting')return '동료가 접속하기를 기다리고 있습니다.';
     if(s.phase==='won')return '구교사에서 탈출했습니다.';
     if(s.phase==='lost')return '탐사가 끝났습니다.';
     if(s.players[id]?.trapped)return '2-B 사물함 안이다. '+lockerThought(s);
     if(actors(s).some(p=>p.trapped))return '동료가 2-B 폐교실에 갇혔다. 창가에서 철문이 울린다.';
+    if(lastRollPending(s))return '현관이 열렸다. 2층 거울에서 아직 출석을 부른다.';
     if(s.science.sealed && s.music.sealed)return s.mode==='solo'?'봉인이 끝났습니다. 밖으로 나가세요.':'봉인이 끝났습니다. 동료와 함께 밖으로 나가세요.';
     return '단서를 찾아 괴담의 규칙을 파악하세요.';
   }
@@ -671,7 +680,7 @@
     else if(c.cabinetOpen)entries.push('열린 약품장　유리문 안쪽에서 맥박이 더 크게 들린다.');
     else if(c.keyTaken)entries.push('열쇠 꼬리표　약병 그림 아래 「숙직 일지 참조」');
     else if(c.keyRevealed)entries.push('답이 두 번 들렸다. 문 바로 아래 타일에 무언가 떨어졌다.');
-    if(!c.deskRead)entries.push('','1-A 청소 당번 · 김서윤',
+    if(!c.deskRead && !c.keyRevealed)entries.push('','1-A 청소 당번 · 김서윤',
       '「내 자리엔 늘 분필 가루가 날린다. 오늘은 복도 창에 누가 얼굴을 붙이고 있어서 쪽지를 반으로 접어 책상 위에 놓았다.」');
     const door=c.keyTaken?filed:entries;
     if(c.deskRead){
@@ -682,7 +691,7 @@
     }
     if(c.mirrorRead)door.push('','거울에 맺힌 글씨　「03번 칸 · 문 아래」'+(c.deskRead?'':'　〈1-A 청소 당번〉'));
     if(c.mirrorRead && c.glassReplies)door.push('유리 안쪽의 손이 멎자 작은 손자국이 뒤늦게 번졌다. 박자가 달랐다.');
-    if(c.keyTaken && c.deskRead)filed.push('','내가 들은 소리　황동 고리가 세 번 울렸다. 안에서 두 번 답한 뒤에야 열쇠가 타일 위로 떨어졌다.');
+    if(c.keyTaken && (c.deskRead || c.mirrorRead))filed.push('','내가 들은 소리　황동 고리가 세 번 울렸다. 안에서 두 번 답한 뒤에야 열쇠가 타일 위로 떨어졌다.');
     if(c.clockRead || c.keyTaken){
       const past=s.bell && s.tickAt>=s.bell.endAt;
       const tag=mystery().keyRecord(s);
@@ -706,7 +715,8 @@
   function secondNight(s,c,id,filed){
     const m=s.music, chalk=c.chalkNotes,last=c.mirrorNote;
     const entries=['둘째 밤',scoreLine(s,id)];
-    if(m.sealed)entries.push('아래층 현관에서 빗장이 풀리는 소리가 났다.');
+    if(lastRollPending(s))entries.push('현관 빗장이 풀렸다. 피아노가 멎은 뒤에도 거울 속 아이는 손을 들고 있다.');
+    else if(m.sealed)entries.push('아래층 현관에서 빗장이 풀리는 소리가 났다.');
     else if(m.progress===3)entries.push('건반은 잠잠해졌는데 시계는 간다. 뚜껑에 붉은 도장 자국이 번진다.');
     else if(m.startedAt){
       entries.push('네 번째 연주의 마지막 음. 거기서 기록이 끊겼다.');
@@ -736,7 +746,7 @@
         '같은 곡을 네 번 적었다. 네 번째 곡의 마지막 마디에서 종이가 찢어졌다.');
       if(c.deskRead || c.broadcastRead){
         filed.push('첫째 밤의 기록');
-        if(c.deskRead)filed.push('서윤이의 당번 쪽지. 어제 거울에 서린 김처럼 종이 한쪽이 축축하다.');
+        if(c.deskRead)filed.push('서윤이의 당번 쪽지. 종이 한쪽이 아직도 축축하다.');
         if(c.broadcastRead)filed.push('숙직 일지의 먹지에 마이크 받침 자국이 둥글게 남아 있다.');
       }
     }
@@ -801,14 +811,14 @@
       return s.day===1?hint(
         '김 너머로 붉은 획이 어른거린다. 거울 가까이에서 보면 글자로 읽힐까?',
         '세면대 앞에서 거울을 똑바로 보면 획이 겹친다. 칸을 가리키는 숫자 같다.'):
-        hint('어제 번호가 있던 거울에 다른 자국이 비친다. 저 김을 걷어 내면 뭐가 남을까?',
+        hint((c.mirrorRead?'어제 번호가 있던 거울에 다른 자국이 비친다.':'물에 번진 악보처럼 거울에도 자국이 번진다.')+' 저 김을 걷어 내면 뭐가 남을까?',
           '손전등이 닿은 곳에 붉은 자국이 이어진다. 손끝으로 하나씩 닦다 보면 마지막 음이 드러날 것 같다.');
     }
     if(s.day===1){
       if(['warning','ring'].includes(bellPhase(s)))return hint(
         '종소리가 복도에 남아 있는 동안엔 아무도 먼저 발을 떼지 않았다고 했다.',
         '내 발소리만 따라오는 것 같다. 종이 멎을 때까지 복도에선 눈만 움직여야겠다.');
-      if(!c.deskRead)return hint(
+      if(!c.deskRead && !c.mirrorRead && !c.keyRevealed)return hint(
         '서윤이는 1-A 앞줄에 앉았다고 했다. 복도 창가 책상에 아직 접어 둔 쪽지가 있을까?',
         '칠판이 코앞이고 창 너머로 복도가 보이는 자리. 반으로 접힌 종이라면 불빛에 모서리가 뜨겠지.');
       if(!c.keyRevealed){
@@ -830,9 +840,12 @@
             '마이크 곁에 펼쳐 둔 숙직 일지라면 열쇠를 누가 맡았는지 적혀 있지 않을까?');
           return mirrorQuestion();
         }
+        if(here!=='restroom' || !nearby(p,S('washKnock')))return hint(
+          '거울에 떠오른 03번. 그 칸의 황동 고리만 빛이 닿지 않았던 것 같다.',
+          '화장실 맨 끝 칸에서 형광등과 손전등을 끄고, 거울 속 손처럼 세 번 천천히 두드려 볼까?');
         if(s.lights.restroom || p.lamp)return hint(
           '03번 칸 문틈으로 빛이 샌다. '+(s.lights.restroom?'형광등이 아직 켜져 있다.':'손에 쥔 불빛 하나가 이렇게 밝았나.'),
-          '서윤이가 두드렸을 때는 형광등도 손전등도 꺼져 있었다. 문 아래 그림자까지 사라질 만큼 캄캄했다.');
+          '형광등을 꺼도 내 그림자가 보인다. 손전등까지 꺼야 문틈이 캄캄해지겠지.');
         return hint('03번 문 앞이다. 황동 고리의 칼금이 한 박자씩 끊어져 있다.',
           '칼금은 셋. 한 박자씩 세 번 두드리고 나면 대답이 끝나도 발을 떼지 않았다고 했다.');
       }
@@ -869,6 +882,8 @@
       return hint('빛이 고정됐다. 심장 뒷면에서 끊긴 파란 물감 자국이 마음에 걸린다.',
         '모형 가슴에 심장을 대고 드라이버로 핀을 돌리면, 핀 머리의 선과 금속판의 선이 하나로 이어지지 않을까?');
     }
+    if(lastRollPending(s))return hint('세 글자가 다 모였는데, 아직 한 명이 대답하지 않았다.',
+      '그냥 현관으로 나갈 수도 있다. 13번을 한 번 더 부른다면 음악실 앞 전신거울에서 불빛을 거둬 볼까?');
     if(m.sealed)return hint('아래층에서 무거운 빗장이 풀렸다. 처음엔 꿈쩍 않던 문 쪽이다.',
       s.mode==='solo'?'처음 들어온 1층 현관이다. 이제는 바깥 공기가 들어올지도 모른다.':'처음 들어온 1층 현관이다. 둘이 함께 서면 문이 열릴까?');
     const right=()=>hint('마지막 방송을 마친 사람이 숙직실 방송대 곁에 원고를 내려두고 갔다.',
@@ -937,6 +952,7 @@
     m.sealed=true;m.due=0;m.steadyBy=null;m.guardBy=null;m.guardSince=0;m.shadow=null;
     if(s.practice)s.phase='won';
     addLog(s,'세 인장이 찍히고 피아노 뚜껑에 부적이 붙었다.');
+    if(lastRollPending(s))return '음악실 봉인 완료. 문밖 거울에서 “13번”을 부르는 소리가 난다.';
     return s.practice?'음악실 봉인 연습 완료.':'음악실 봉인 완료. 1층 현관으로 돌아가세요.';
   }
   function interact(s,id,key,action,now) {

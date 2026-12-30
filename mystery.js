@@ -321,11 +321,11 @@
       s.washKnockAt=now;return '문을 두드렸다.';
     }
     const elapsed=s.washKnockAt===null?Infinity:now-s.washKnockAt;
-    if(elapsed<450)return '';
     // A teammate listening at the door must not disturb or extend this attempt.
     if(m.knockBy && m.knockBy!==p.id)return m.responseAt?'문 안쪽에서 누가 숨을 들이켰다.':'동료가 두드린 소리가 아직 울린다.';
+    if(elapsed<450)return m.knocks && !m.responseAt?'너무 빨랐다. 고리가 돌아온 뒤에 두드리자.':'';
     s.washKnockAt=now;
-    if(!m.bookFound || !m.deskRead){
+    if(!m.bookFound || !(m.deskRead || m.mirrorRead)){
       if(elapsed<5000)disturb(m,now);
       return m.bookFound?'문에 「1-A 청소 당번」이라고 긁어 놓았다.':'문에 새겨진 무늬가 낯익다. 현관에서 본 수첩 표지에도 있었다.';
     }
@@ -556,8 +556,8 @@
   }
   function loanCard(s){
     const m=s.mystery;
-    const pin=m.chestPin?'황동 핀을 챙겼다.':'과학실　황동 핀 한 점. 해골 표본을 옮긴 날 분실.';
-    const driver=m.stubDriver?'일자드라이버를 챙겼다.':'미술실　일자드라이버 한 점. 이젤 수리 후 미반납.';
+    const pin=m.chestPin?'황동 핀을 챙겼다.':'황동 핀 한 점. 해골 표본을 옮긴 날 분실.';
+    const driver=m.stubDriver?'일자드라이버를 챙겼다.':'일자드라이버 한 점. 이젤 수리 후 미반납.';
     return {key:'loanCard',title:'교구 대출표',from:'보건실　/　03번 약품장',note:pin+' '+driver,
       lead:s.science.installed?'가슴은 닫혔다. 모형의 어깨에 흰 실밥이 남았다.':
         m.chestPin&&m.stubDriver?'심장을 뒤집었을 때 보인 파란색과 같은 색이다.':

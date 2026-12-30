@@ -85,6 +85,15 @@ test('two muted screens exchange just the current mark by button, keyboard and o
   pianist.visit(s,'p2');assert(pianist.el('keyCue').hidden);
   assert.equal(s.music.cue,null);
 });
+test('a second of walking at 10 fps covers normal distance and one long stall cannot skip the hall',()=>{
+  const s=RULES.create('solo',1000);
+  Object.assign(s.players.p1,{x:15,z:9.1,yaw:Math.PI/2});
+  const b=tab(storage(s));
+  b.click('continueSolo');b.frame(1000);b.key('KeyW');
+  for(let t=1100;t<=2000;t+=100)b.frame(t);
+  assert(Math.abs(b.pose().x-17.75)<.001);
+  b.frame(4000);assert(Math.abs(b.pose().x-18.025)<.001);
+});
 test('muted solo play restores the moving cast and warns before the last chance to aim',()=>{
   const s=RULES.create('solo',1000),p=s.players.p1,m=s.science;
   Object.assign(p,{floor:2,x:26.6,z:5.82,lamp:false,pitch:0});
@@ -363,18 +372,20 @@ test('the 03 drawer saves its opening time and the supply diagram remains on the
   const saved=storage(opened),c=tab(saved);c.click('continueSolo');c.click('use');
   assert(c.peek().game.items.heart);assert.equal(c.view().study,'loanCard');
   assert.match(c.el('loanSlips').innerHTML,/data-slip="stubDriver"/);
+  assert.doesNotMatch(c.el('loanSlips').innerHTML,/과학실|미술실/);
   c.claim('stubDriver');assert.match(c.el('loanTip').textContent,/미술실/);
   c.choose('close');c.hide();
   const back=tab(saved);back.click('continueSolo');back.click('mapBtn');
   assert.match(back.el('loanTip').textContent,/미술실/);
   assert.match(back.el('loanSlips').innerHTML,/stub-mine/);
   back.claim('drop');assert.doesNotMatch(back.el('loanSlips').innerHTML,/stub-mine/);
+  assert.doesNotMatch(back.el('loanSlips').innerHTML,/과학실|미술실/);
   c.click('use');
   assert.equal(c.view().study,'loanCard');c.choose('close');
   c.click('bookBtn');assert.match(c.el('collected').innerHTML,/loanCard/);
   c.examine('loanCard');assert.equal(c.view().study,'loanCard');
-  assert.match(c.el('dialog').innerHTML,/과학실.*황동 핀.*해골.*미술실.*이젤/);
-  assert.doesNotMatch(c.el('dialog').innerHTML,/복도 쪽 실험대|창가 작업대/);
+  assert.match(c.el('dialog').innerHTML,/황동 핀.*해골.*일자드라이버.*이젤/);
+  assert.doesNotMatch(c.el('dialog').innerHTML,/과학실|미술실|복도 쪽 실험대|창가 작업대/);
 });
 test('the notebook heart and the interactive pin share a mark, including after a save and reload',()=>{
   const s=RULES.create('solo',1000);
@@ -564,7 +575,8 @@ test('second-night scraps can be turned, moved, saved and matched with either in
   assert.equal(a.peek().game.mystery.sealFit,null);
   assert.equal(a.view().sealFit.gap,0);
   a.choose('flipSeal');assert(a.view().flip);
-  assert.equal(a.el('itemLead').textContent.split('　').pop(),RULES.sealOrder(s).map(i=>WORLD.lid.names[i]).join(' → '));
+  assert.match(a.el('itemLead').textContent,/세 무늬/);
+  assert.doesNotMatch(a.el('itemLead').textContent,/→|찍을 순서/);
   assert.equal(a.peek().soloClock,s.tickAt);
   const invalid=storage({...s,mystery:{...s.mystery,sealLeft:true,sealFit:{dy:4,turned:true,revision:0}}});
   assert(tab(invalid).el('continueSolo').hidden);
