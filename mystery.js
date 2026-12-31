@@ -288,6 +288,20 @@
       ragStall2:'흰 천 그림 위로 문 하나가 떠오른다. 물방울 사이로 02가 읽힌다.',
       ragRack:'대걸레 그림의 긴 자루를 따라 물이 흘렀다. 끝에 흰 천 모양만 뽀얗다.'}[s.mystery.ragSpot];
   }
+  const fibers={
+    ragRack:{memory:'흰 실에 회색 올이 섞여 있었다.',
+      note:'흰 실에 뻣뻣한 회색 올이 꼬여 있다. 대걸레를 빨고 나면 양동이에 남던 올이다.',
+      margin:'툭. 벽에 기대 둔 나무 자루가 타일에 부딪혔다.'},
+    ragStall1:{memory:'물방울 소리가 한 번 더 났다.',
+      note:'바닥에 끊어진 흰 실이 붙어 있다. 세면대 쪽 타일에 유난히 많다.',
+      margin:'똑. 수도에서 물이 한 방울 떨어지자 바로 옆 칸에서 같은 소리가 났다.'},
+    ragStall2:{memory:'한쪽 빗장만 울리지 않았다.',
+      note:'물방울에 흰 실이 둥글게 말렸다. 손끝으로 건드리자 문턱 너머 물까지 떨린다.',
+      margin:'철컥, 철컥. 양옆의 빗장이 울렸다. 그 사이의 문만 조용하다.'}
+  };
+  function threadVisible(s,p){
+    return s.day===1 && !s.practice && s.mystery.keyTaken && !s.items.cloth && (p.lamp || s.lights.restroom);
+  }
   function targets(s,p){
     const m=s.mystery,room=w().roomAt(p.floor,p.x,p.z)?.id;
     if(!s.practice && records[room])return [records[room]];
@@ -315,6 +329,7 @@
         // Wet glass can always be examined. Only the right light reveals its writing.
         if(s.washroom.taps.some(Boolean))keys.push('mirrorCode');
         if(s.day===1 && m.keyRevealed && !m.keyTaken)keys.push('stallKey');
+        if(threadVisible(s,p))keys.push('looseThread');
         if(s.day===1 && !s.items.cloth && (p.lamp || s.lights.restroom))keys.push(m.ragSpot);
         return keys;
       }
@@ -334,6 +349,7 @@
     if(fragments.includes(key))return ({rollBook:'13번 출석부 펼치기',rollTape:'방송반 녹음기 살펴보기',rollTag:'실내화 주머니 살펴보기'})[key];
     if(key==='rollMirror')return rollReady(s,p)?'13번의 이름 부르기':'전신거울 살피기';
     if(key==='wetTrace')return '마지막 발자국 살펴보기';
+    if(key==='looseThread')return m.threadRead?'실밥 다시 보기':'젖은 실밥 살펴보기';
     if(key==='rollShoes')return '젖은 실내화 살펴보기';
     if(key==='hallClock')return m.clockRead?'시계 밑의 경고 다시 읽기':'멈춘 괘종시계 살피기';
     if(key==='dutyPane'){
@@ -487,6 +503,10 @@
       case 'stallKey':
         if(m.keyRevealed && !m.keyTaken){m.keyTaken=true;return m.broadcastRead?'03번 열쇠다. 숙직 일지의 약병 도장과 똑같은 그림이 새겨져 있다.':'03번 열쇠를 주웠다. 꼬리표에 약병 그림과 「숙직 일지 참조」가 보인다.';}
         return '';
+      case 'looseThread':
+        if(!threadVisible(s,p) || !canRead(s,p,key))return '';
+        m.threadRead=true;
+        return fibers[m.ragSpot].note;
       case 'heartCabinet':
         if(!m.keyTaken)return '약품장에 붙은 대출표에 「03 · 1-A 청소 당번」이 적혀 있다.';
         if(!m.cabinetOpen){
@@ -527,6 +547,7 @@
       case 'mirrorCode':return s.day===1?c.mirrorRead:Boolean(c.mirrorNote);
       case 'chalkCode':return c.chalkNotes.length===2;
       case 'stallKey':return c.keyTaken;
+      case 'looseThread':return Boolean(c.threadRead);
       case 'heartCabinet':return s.items.heart;
       case c.ragSpot:return s.items.cloth;
       default:return Boolean(finds[key] && c[key]);
@@ -666,6 +687,9 @@
     'desk-window':'수도에서 샌 물은 아래로 흐를 텐데, 복도 유리엔 왜 손가락 너비로 자국이 남았을까?',
     'glass-window':'둘 다 유리에 남은 자국이다. 손가락이 먼저 닿은 자리와 나중에 번진 자리가 다르다.',
     'glass-key':'문 아래에 적힌 건 칸 번호였을까, 열쇠 번호였을까?',
+    'desk-thread':'청소 일지에 남은 하얀 올. 당번이 쓰던 천이 어디에 걸려 찢어졌을까?',
+    'key-thread':'가죽표를 꿰맨 실은 갈색이다. 열쇠를 감쌌던 게 따로 있었을까?',
+    'thread-window':'창에 그려진 천 모서리도 이렇게 풀려 있었다. 그 옆 그림을 어디서 봤더라?',
     'key-log':'두 약병 그림이 꼭 맞는다. 그런데 한밤중에 흰 커튼 뒤에서 뛰던 건 누구 심장이지?',
     'clock-key':'발소리가 두 겹이 된 건 복도에서뿐이다. 종이 울릴 때 내가 한 걸음도 떼지 않으면?',
     'heart-log':'침대는 비어 있었다. 일지에 적힌 소리가 유리문 안에서 나던 바로 그 박동일까?',
@@ -695,6 +719,7 @@
       record(c.mirrorRead,'glass','세면대 거울','김이 서린 유리. 「03번 칸 · 문 아래」');
       record(c.clockRead,'clock','괘종시계','4시 44분. 한 발을 내디디자 뒤에서도 한 발.');
       record(c.keyTaken,'key','03번 열쇠','약병이 찍힌 가죽표. 뒤에는 종이 울릴 때 복도에서 겹친 발소리.');
+        record(c.threadRead,'thread','젖은 실밥',fibers[c.ragSpot]?.note);
       record(c.broadcastRead,'log','숙직 일지','흰 커튼과 빈 침대. 약병 도장 옆에 쓰다 지운 김서윤의 이름.');
       record(s.items.heart,'heart','심장 뒷면','금속판 위에서 파란 금이 구멍을 만나 끊겼다.');
       record(c.chestPin,'pin','황동 핀','둥근 머리에 일자 홈, 나사산에 묻은 파란 물감.');
@@ -740,6 +765,6 @@
   }
   root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,traceRecord,keyRecord,sealRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,papers,paneTrace,pullWarning,pullLead,pullLit,
     newRoll,rollNotes,rollLead,rollReady,rollRetry,callName,operateTape,turnTag,cabinetDelay,cabinetMoving,loanCard,loanSlip,takeSlip,mirrorBeat,compareRecords,
-    canMix,switchCircuit};
+    canMix,switchCircuit,fibers,threadVisible};
   if(typeof module!=='undefined' && module.exports)module.exports=root.MYSTERY;
 })(globalThis);

@@ -24,9 +24,25 @@ function listen(){
   };
   const methods=vm.runInNewContext(section('function chainImpact','function switchClip')+
     section('let lastBellCue','let lastLockerCue')+section('function stopTape','function recorder')+
-    '\n({hearLatch,wetFootstep,playTape,stopTape})',ctx);
+    section('const threadCues','function inspect(result')+
+    '\n({hearLatch,wetFootstep,playTape,stopTape,threadSound,stopThreadSound})',ctx);
   return {ctx,game,shots,...methods};
 }
+test('close inspection matches the washroom layout, and its echoes stop with the page',()=>{
+  for(const spot of ['ragRack','ragStall1','ragStall2']){
+    const {ctx,shots,threadSound,stopThreadSound}=listen();
+    ctx.sound=false;threadSound(spot);
+    ctx.sound=true;ctx.document.hidden=true;threadSound(spot);
+    assert.equal(shots.length,0);
+    ctx.document.hidden=false;threadSound(spot);
+    assert(shots.length>0);
+    if(spot==='ragRack')assert(shots.every(s=>s.pan>0));
+    if(spot==='ragStall1')assert(shots.every(s=>s.pan<0) && shots.some(s=>s.delay>.2));
+    if(spot==='ragStall2')assert.deepEqual(shots.filter(s=>s.hz===176).map(s=>s.pan),[-.72,0]);
+    stopThreadSound();assert(shots.every(s=>s.stopped));
+  }
+});
+
 test('the two metallic replies use the exact latch animation times, and closing the recorder cancels both',()=>{
   const {ctx,game,shots,playTape,stopTape}=listen();
   game.mystery.roll.letters[2]='■';

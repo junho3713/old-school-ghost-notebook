@@ -180,7 +180,7 @@
     const forward=Math.sin(p.yaw)*dx+Math.cos(p.yaw)*dz;
     if(horizontal>.22 && forward<0)return -Infinity;
     const alignment=(forward*Math.cos(p.pitch)+dy*Math.sin(p.pitch))/Math.max(.001,distance);
-    const isClue=['hallClock','wetTrace','deskMemo','dutyPane','broadcastLog','paMixer','chalkCode','stallKey','heartCabinet'].includes(key)
+    const isClue=['hallClock','wetTrace','deskMemo','dutyPane','broadcastLog','paMixer','chalkCode','stallKey','looseThread','heartCabinet'].includes(key)
       || key.startsWith('rag') || key.startsWith('roll') || Boolean(mystery().finds[key]);
     const angle=key.startsWith('plug:') ? .977 : (fixture || lightSwitch || isClue || key==='rescue') ? .93 : .77;
     if(alignment<angle || blockedReach(w.floors[p.floor],p,{x,y,z},eyeY,key,s.washroom,s.tickAt))return -Infinity;
@@ -758,6 +758,7 @@
         if(c.mirrorNote)return '악보 앞 두 칸에서 분필 가루가 묻어난다.';
         return '찢긴 악보에 세 칸이 비어 있다.';
       }
+      if(c.threadRead && !s.items.cloth && room(s.players[id])==='restroom')return mystery().fibers[c.ragSpot].memory;
       if(s.science.installed)return '어깨에 걸린 흰 실밥이 떨린다.';
       if(s.items.heart && c.chestPin && c.stubDriver)return '두 공구에 같은 색 물감이 묻었다.';
       if(s.items.heart)return '심장 뒷면의 파란 선이 끊겨 있다.';
@@ -811,7 +812,7 @@
       if(!s.items.cloth)entries.push('','청소 일지　'+cleaningLog[c.ragSpot]);
       if(c.paneRead)(s.items.cloth?filed:entries).push('','1-A 복도 창에 남은 그림',
         s.items.cloth?'세 줄의 물자국 옆에 그려진 흰 천을 찾았다.':mystery().paneTrace(s));
-    }else if(c.keyTaken && !s.items.cloth){
+    }else if(c.keyTaken && !c.threadRead && !s.items.cloth){
       // A mirror-first search can bypass the cleaning log entirely.
       const thread={
         ragRack:'젖은 흰 실밥에 대걸레에서 빠진 회색 올이 엉켜 있다.',
@@ -819,6 +820,10 @@
         ragStall2:'흰 실밥이 끊긴 문턱에 물이 고였다. 양옆 칸에서 빗장이 동시에 울렸다.'
       }[c.ragSpot];
       entries.push('','열쇠가 떨어진 자리　'+thread);
+    }
+    if(c.threadRead){
+      const fiber=mystery().fibers[c.ragSpot];
+      (s.items.cloth?filed:entries).push('','열쇠가 떨어진 자리 · 젖은 실밥',fiber.note,fiber.margin);
     }
     if(c.mirrorRead)door.push('','거울에 맺힌 글씨　「03번 칸 · 문 아래」'+(c.deskRead?'':'　〈1-A 청소 당번〉'));
     if(c.mirrorRead && c.glassReplies)door.push('유리 안쪽의 손이 멎자 작은 손자국이 뒤늦게 번졌다. 박자가 달랐다.');
@@ -974,8 +979,8 @@
           '동료가 먼저 두드렸다. 처음 고리를 잡은 손에만 반응하는 걸까?',
           '동료 쪽에서만 고리 소리가 난다. 형광등 불빛이 새면 그 소리마저 끊길까?');
         if(c.knocks)return hint(
-          '지금까지 '+c.knocks+'번 울렸다. 고리가 돌아올 때마다 칼금을 하나씩 짚어 볼까?',
-          '황동 고리에 칼금은 셋. '+(c.knocks===1?'두 번':'한 번')+' 더 울리면 칼금이 끝난다. 다음 소리는 어느 쪽에서 날까?');
+          '지금까지 '+c.knocks+'번 울렸다. 고리가 돌아올 때마다 안쪽의 칼금이 빛난다.',
+          '아직 어두운 금이 남았다. 전부 빛나면 문 안에서도 대답이 올까?');
         if(!c.mirrorRead){
           if(here==='class1a' && !c.paneRead && !s.items.cloth)return hint(
             '서윤이가 수도 얘기를 적던 책상. 등 뒤 복도 창에 붙어 있던 얼굴은 어디로 갔을까?',
@@ -989,12 +994,12 @@
         if(here!=='restroom' || !nearby(p,S('washKnock')))return hint(
           '거울에 떠오른 03번. 빛이 닿지 않을 때 그 칸의 황동 고리는 어떤 소리를 낼까?',
           c.glassReplies?'형광등도 손전등도 닿지 않는 문틈이라면? 거울 속 손이 세 번 움직이고 멎자 반대편에서 답이 왔었다.':
-            '형광등과 손전등이 닿지 않는 문틈. 고리에 세 번 찍힌 자국은 왜 간격이 똑같을까?');
+            '형광등도 손전등도 닿지 않는 문틈이라면? 거울에는 번호가 적혀 있었다. 문고리엔 어떤 자국이 있을까?');
         if(s.lights.restroom || p.lamp)return hint(
           '03번 칸 문틈으로 빛이 샌다. '+(s.lights.restroom?'형광등 불빛에 놀란 걸까?':'지금 남은 빛은 내 손에서 나오는 걸까?'),
           '형광등과 손전등 중 하나만 켜져 있어도 문 아래엔 그림자가 진다. 캄캄할 때도 그럴까?');
         return hint('03번 문 앞이다. 황동 고리에 남은 칼금은 무슨 박자일까?',
-          '칼금 사이의 간격이 일정하다. 고리가 세 번 울린 뒤에도 이쪽에서 소리를 내야 할까?');
+          '칼금 사이의 간격이 일정하다. 고리가 울릴 때마다 하나씩 짚어 볼까?');
       }
       if(!c.keyTaken)return hint(
         '타일을 긁던 소리가 멎었다. 문 아래로 뭐가 미끄러져 나왔지?',
@@ -1395,7 +1400,7 @@
     if(action==='use' && firstPickup && mystery().recorded(s,key))
       return {notice,examined:scrap && s.mystery.sealFit?'sealPair':key,teleport:false};
     if(action==='use' && readingCard && s.items.heart)return {notice,examined:'loanCard',teleport:false};
-    if(action==='use' && ['deskMemo','broadcastLog','rollBook','rollTag','rollTape','rollShoes'].includes(key)
+    if(action==='use' && ['deskMemo','broadcastLog','rollBook','rollTag','rollTape','rollShoes','looseThread'].includes(key)
       && (p.lamp||s.lights[room(p)]) && (key==='rollTape' || key==='rollTag' ?
         s.mystery.bookFound && s.mystery.roll[key==='rollTape'?'tape':'tag']?.at!=null : mystery().recorded(s,key))){
       return {notice,examined:key,teleport:false};

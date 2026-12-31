@@ -124,6 +124,132 @@ function makeRegister(world,build,paint){
     bind(pencil,p.x,p.y,p.z,p.yaw,p.tilt);
   };
 }
+// Fine cotton on the washroom floor. Control points use centimetres on the
+// tile and, where a strand crosses another, millimetres of lift. Each curved
+// cross-section has a shaded crown, two tapered edges and a contact shadow.
+function makeWashroomFibers(spots,build,{paper,glass}){
+  const ivory='#fff8e5',flax='#e8e2ce',damp='#dad6c4',ash='#656660';
+  function fray(m,base,nx,nz,direction,seed,color){
+    // Each loose filament leaves the bundle at a different length and
+    // angle. Use a kink near the root and a single tapered tip.
+    const reach=.008+.007*Math.sin(seed*2.15)**2;
+    const split=.008*Math.cos(seed*1.73);
+    const s=.00042;
+    const p=(along,side,h)=>[base[0]+nz*along*direction+nx*side,base[1]+h,
+      base[2]-nx*along*direction+nz*side];
+    const root=p(0,-s,0),tip=p(reach,split,.00015);
+    const bend=split*.75+.002*Math.sin(seed);
+    const lo=p(.47*reach,bend-s,.0006),hi=p(.47*reach,bend+s,.0006);
+    m.face([root,p(0,s,0),hi,lo],[0,1,0],color,paper);
+    m.face([lo,hi,tip],[0,1,0],color,paper);
+  }
+  function strand(m,path,radius=2.4,color=ivory){
+    const count=(path.length-1)*4,points=[];
+    for(let i=0;i<=count;i++){
+      const j=Math.min(path.length-2,Math.floor(i/4)),t=i/4-j;
+      const a=path[Math.max(0,j-1)],b=path[j],c=path[j+1],d=path[Math.min(j+2,path.length-1)];
+      points.push([0,1,2].map(k=>{
+        const u=b[k]||0,v=c[k]||0,m0=(v-(a[k]||0))*.5,m1=((d[k]||0)-u)*.5;
+        return u+t*(m0+t*(3*(v-u)-2*m0-m1+t*(2*(u-v)+m0+m1)));
+      }));
+    }
+    let prev;
+    for(let i=0;i<=count;i++){
+      const [px,pz,lift]=points[i],a=points[Math.max(0,i-1)],b=points[Math.min(count,i+1)];
+      const dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz)||1;
+      const nx=-dz/length,nz=dx/length;
+      const seed=px+1.37*pz+i;
+      const r=.00034*radius*Math.min(1,.21+.41*Math.min(i,count-i))*(1+.21*Math.sin(2.3*i));
+      const y=.0016+.00055*Math.max(0,lift)+.00016*Math.sin(1.27*i);
+      const x=px*.01+.00062*Math.sin(seed*3.7),z=pz*.01+.00057*Math.sin(seed*2.76);
+      const p=(side,h)=>[x+nx*r*side,h,z+nz*r*side];
+      const row=[p(-1.3,.0011),p(color===damp?2.9:1.63,.0011),p(-1,y),p(0,y+.83*r),p(1,y)];
+      const normals=[[-nx*.87,.49,-nz*.87],[0,1,0],[nx*.87,.49,nz*.87]];
+      if(i===1 || i===count-1){
+        for(let k=0;k<(radius>1.7?4:2);k++)fray(m,row[3],nx,nz,i===1?-1:1,seed+k,color);
+      }else if(i%5===3 && radius>1.7){
+        fray(m,row[3],nx,nz,i%2?1:-1,seed,color);
+      }
+      if(prev){
+        m.face([prev.row[0],prev.row[1],row[1],row[0]],[0,1,0],'#433f34',paper);
+        for(let k=0;k<2;k++){
+          const j=2+k;
+          m.face([prev.row[j],prev.row[j+1],row[j+1],row[j]],
+            [prev.normals[k],prev.normals[k+1],normals[k+1],normals[k]],color,paper);
+        }
+      }
+      prev={row,normals};
+    }
+  }
+  function water(m,x,z,r){
+    // Leave the original grout and tile visible through each bead. Just
+    // its irregular dark wetting edge and two tiny glints catch the light.
+    const p=(u,v,h)=>[(x+u*r)*.01,h,(z+v*r*.84)*.01];
+    function rim(i){
+      const a=i*Math.PI/7,c=Math.cos(a),s=Math.sin(a);
+      const k=1+.073*Math.cos(3*a+x),inner=k-.21-.13*s;
+      return [p(c*k,s*k,.00055),p(c*inner,s*inner,.0011)];
+    }
+    let prev=rim(0);
+    for(let i=1;i<=14;i++){
+      const next=rim(i);
+      m.face([prev[0],prev[1],next[1],next[0]],[0,1,0],i<8?'#464339':'#716b54',paper);
+      prev=next;
+    }
+    m.face([p(-.72,-.24,.0012),p(-.36,-.66,.0015),p(-.02,-.58,.0019),p(-.39,-.22,.002)],
+      [-.33,.87,-.36],'#fffeeb',glass);
+    m.face([p(.4,.22,.0013),p(.66,.19,.0012),p(.49,.51,.0015)],[.27,.92,.27],'#ebe2cf',glass);
+  }
+  function cotton(m){
+    strand(m,[[-8,.1],[-6.8,.5],[-4,1],[-1,0,3],[1.2,-2.5],[3.8,-2.8],[4,-1.8],[2.8,-1.2]]);
+    strand(m,[[-4,1.1],[-1.7,1.3],[.3,-.8,3],[1.4,-2.4]],1.33,flax);
+    strand(m,[[-11,1.8],[-10,1.1],[-9,1.2]],1.2);
+    strand(m,[[1.1,1.9,3],[-.4,2.6,3],[-2.7,2.3],[-4,4]],2.2);
+    strand(m,[[4.9,3.5],[6.5,2.3],[7.8,2.1]],1.85,flax);
+    strand(m,[[9.3,2.4],[10.2,2],[10.4,1.4]],1.1);
+  }
+  const mop=build(m=>{
+    strand(m,[[-7,-7],[-4,-4],[-1,-4.7],[1,-2.5],[-1,.6],[-.4,4.2],[3.1,6.2],[6.4,6]],3.4,ash);
+    strand(m,[[-6.6,-7.7],[-4.4,-4.5],[-1,-5.3],[1.7,-3],[.1,.4],[.5,4,2],[4,6.3],[6,8]],2.2,'#858578');
+    strand(m,[[-3.7,-3.5],[-1.1,-4.1],[.27,-3.1],[.1,-1.5],[-2,2.6],[-1,3.9]],1.95,'#504f48');
+    strand(m,[[-5,-5.8],[-5.1,-7.2],[-6.6,-8.2]],1.2,'#565e5e');
+    cotton(m);
+    strand(m,[[2,3.6],[-.1,5,3],[-2.6,4.5],[-3.1,3.1]],1.6);
+  });
+  const lint=build(m=>{
+    cotton(m);
+    strand(m,[[-11,-3.7],[-8.6,-4.6],[-6,-3.2],[-4,-3.6]],1.9);
+    strand(m,[[-10,6.6],[-8.3,4.9],[-7.2,5.4]],1.3,flax);
+  });
+  const wet=build(m=>{
+    for(const [x,z,r] of [[-6,-2,.63],[-5,-3,.27],[5.8,3.3,.71],[7.2,4.1,.33],
+      [1.8,4.7,.38],[3.4,-3.1,.44],[4.4,-3.7,.2]])water(m,x,z,r);
+    strand(m,[[-8,.4],[-6,.6],[-2,2.3],[1,1.4],[.4,-1.3],[-2,-1.3],[-3,-2.5]],2.6,damp);
+    strand(m,[[-4,.9],[-2,1.9],[.6,1.1],[.7,-.6]],1.5);
+    strand(m,[[3.4,.5],[6,-.2],[7,.9],[9,.8]],2.1);
+    strand(m,[[-6.2,4.5],[-4.1,5.2],[-3.2,4.4]],1.5,damp);
+    strand(m,[[2.4,-.8],[2.1,-2],[1.2,-2.5]],1.4,damp);
+  });
+  const stray=build(m=>strand(m,[[-5,0],[-3.1,1.4],[-.9,.6],[2,1.6],[5.2,-.5]],2.1));
+  const clump=build(m=>{
+    strand(m,[[-7,3.5],[-5,2.1],[-3,2.3],[-1,1.4],[.4,3]],2.2);
+    strand(m,[[1,-4.5],[3.3,-2.2],[6.5,-1.5]],1.9,flax);
+    strand(m,[[-5.6,-4.9],[-4,-4.6],[-2.7,-3.1]],1.5);
+  });
+  const key=spots.stallKey;
+  function site(mesh,x=key.targetX,z=key.targetZ,yaw=0){return {mesh,x,z,yaw};}
+  function hem(id,mesh,dx,dz,yaw){
+    const s=spots[id];
+    return site(mesh,s.targetX+dx,s.targetZ+dz,yaw);
+  }
+  return {
+    ragRack:[site(mop),site(stray,9.36,3.25,-.39),hem('ragRack',mop,-.41,-.14,1.1)],
+    ragStall1:[site(lint),site(stray,6.28,3.45,.47),site(clump,4.69,2.91,-.85),
+      hem('ragStall1',lint,-.24,.43,1.67)],
+    ragStall2:[site(wet),site(wet,6.47,2.79,-.34),hem('ragStall2',stray,-.29,.39,1.3)]
+  };
+}
+
 function makeInvestigationProps(world,meshBuilder,signTexture,mat,portals){
   const {paper,metal,wood,paint}=mat;
   function build(model){const m=meshBuilder();model(m);return m.finish();}
@@ -383,9 +509,14 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat,portals){
   interior(keyBounds,S.stallKey);
   interior(shoeBounds,S.rollShoes);
   const clothBounds={};
+  const fibers=makeWashroomFibers(S,build,mat);
   for(const id of ['ragRack','ragStall1','ragStall2']){
     const s=S[id];
     clothBounds[id]=interior({x1:s.targetX-.4,x2:s.targetX+.4,z1:s.targetZ-.4,z2:s.targetZ+.4,y1:0,y2:.28},s);
+    for(const patch of fibers[id]){
+      const {x,z}=patch;
+      patch.bounds=interior({x1:x-.16,x2:x+.16,z1:z-.16,z2:z+.16,y1:0,y2:.012},s);
+    }
   }
   const joined=finds.filter(f=>f.day===2);
   function draw(camera,game,bind,now,heart,cloth,inView,register){
@@ -417,6 +548,11 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat,portals){
       if(mystery&&!game.items.cloth && game.day===1){
         const spot=S[mystery.ragSpot];
         if(spot&&(!inView||inView(clothBounds[mystery.ragSpot])))bind(cloth,spot.targetX,.010,spot.targetZ,-.24);
+        if(!game.practice && mystery.keyTaken)for(const patch of fibers[mystery.ragSpot]||[]){
+          const dx=camera.x-patch.x,dz=camera.z-patch.z;
+          if(dx*dx+dz*dz>25)continue;
+          if(!inView||inView(patch.bounds))bind(patch.mesh,patch.x,0,patch.z,patch.yaw);
+        }
       }
     }else if(camera.x<10 && (!inView||inView(boardBounds,rise))){
       musicBoard(game,camera,now,bind,rise);

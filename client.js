@@ -493,6 +493,7 @@
   }
   function setPanel(name) {
     invalidateScene();
+    if(threadCues.length)stopThreadSound();
     if(remoteChain.length && ['home','pause','end','shroud','departure'].includes(name))cancelChain();
     if(name!=='shroud')shroud=null;
     if(panel==='pause' || name==='pause' || readingSolo() || readingSolo(name))lastTime=0;
@@ -796,6 +797,7 @@
       else if(mixer)refreshMixer(packet.action,teleported);
       else if(panel==='piano' && previous.mystery.pa?.usedAt==null && game.mystery.pa?.usedAt!=null)fuseClick();
       else if(result.examined && !panel)inspect(result);
+      else if(panel==='inspect' && inspected==='looseThread' && (teleported || !MYSTERY.threadVisible(game,own())))closePanel(false);
       else if((deck||tagStudy||panel==='inspect' && inspected==='rollBook') && teleported)closePanel(false);
       else if(deck && packet.action.startsWith('tape:'))refreshTape(result.notice);
       else if(result.notice && !(packet.action.startsWith('slip:') && panel && result.notice.startsWith('배치도')) &&
@@ -1544,6 +1546,25 @@
     wakeAudio();mixer.pending=true;
     command('pa:'+mixer.revision+':'+index);
   }
+  // The close-up looks straight at the stall doors. The basin is on the
+  // left and the mop rack on the right. Each sound is also described in ink.
+  const threadCues=[];
+  function stopThreadSound(){
+    for(const stop of threadCues)stop?.();
+    threadCues.length=0;
+  }
+  function threadSound(spot){
+    if(!sound || document.hidden || audioCtx?.state!=='running')return;
+    if(spot==='ragRack'){
+      threadCues.push(tone(136,.056,.16,0,'triangle',.78),tone(453,.018,.09,.011,'sine',.78));
+    }else if(spot==='ragStall1'){
+      for(const [delay,pan] of [[0,-.9],[.28,-.57]]){
+        threadCues.push(tone(1040,.026,.065,delay,'sine',pan),tone(770,.013,.12,delay+.055,'sine',pan));
+      }
+    }else if(spot==='ragStall2'){
+      threadCues.push(...chainImpact(0,.62,-.72),...chainImpact(.24,.85,0));
+    }
+  }
   function inspect(result,newSurname=false){
     if(result.examined==='paMixer'){openMixer();return;}
     if(result.examined==='mirrorKnock'){
@@ -1580,6 +1601,7 @@
       pullNote:['음악실　/　합주 연습','창가의 추',MYSTERY.pullLead(game)],
       deskMemo:['1-A　/　김서윤','접힌 당번 쪽지',MYSTERY.papers.deskMemo.margin],
       broadcastLog:['숙직실　/　야간 순찰','숙직 일지',MYSTERY.papers.broadcastLog.margin],
+      looseThread:['화장실　/　열쇠가 떨어진 자리','젖은 실밥',MYSTERY.fibers[game.mystery.ragSpot]?.margin],
       rollBook:roll.released?['1-B　/　출석 13번','돌아온 이름']:['1-B　/　결석 13번','출석부의 빈칸']
     }[inspected];
     const register=inspected==='rollBook';
@@ -1590,8 +1612,9 @@
     const message='<p>'+escapeHtml(result.notice)+'</p><p class="evidenceBack">'+escapeHtml(note||MYSTERY.rollLead(roll,false))+'</p>';
     const content=register?'<div class="registerNote">'+message+'</div>':message;
     modal('inspect',title,'<div class="evidenceLine">'+line+'</div>'+slip+content+
-      '<div class="row"><button data-do="close">내려놓기</button>'+(game.book===seat?'<button data-do="openNotes">수첩 보기</button>':'')+'</div>',
+      '<div class="row"><button data-do="close">'+(inspected==='looseThread'?'일어서기':'내려놓기')+'</button>'+(game.book===seat?'<button data-do="openNotes">수첩 보기</button>':'')+'</div>',
       register && registerAge()<2530?'evidence followingPencil':'evidence');
+    if(inspected==='looseThread')threadSound(game.mystery.ragSpot);
   }
   function registerAge(){
     const at=game.mystery.roll.registerAt;
@@ -1602,6 +1625,11 @@
     if(tagStudy)return tagCamera();
     const spot=WORLD.spots[inspected],small=innerWidth<=680;
     const cropX=small?1:.61,cropY=small?(deck&&innerHeight<=700?.44:.54):1;
+    if(inspected==='looseThread'){
+      const d=Math.max(.425,.34*innerHeight*cropY/(innerWidth*cropX)),tilt=1.31;
+      return {floor:1,x:spot.targetX,z:spot.targetZ+d*Math.cos(tilt),eyeHeight:spot.targetY+d*Math.sin(tilt),
+        yaw:Math.PI,pitch:-tilt,lamp:camera.lamp,cropX,cropY};
+    }
     if(inspected==='pullNote' && inspectedPull){
       const {x,z,y,face,side}=inspectedPull;
       const d=Math.max(.36,.477*innerHeight*cropY/(innerWidth*cropX));
@@ -2167,7 +2195,7 @@
     const opening=ctx?.target==='heartCabinet' && MYSTERY.cabinetMoving(game,clock);
     $('use').classList.toggle('belowPrint',ctx?.target==='dutyPane'||ctx?.target==='chalkCode');
     $('use').hidden=!ctx?.label || game.phase!=='active'||opening||Boolean(door&&game.mystery.responseAt);
-    if(ctx?.label)setText($('use').querySelector('span'),door?ctx.label+' ('+game.mystery.knocks+'/3)':ctx.label);
+    if(ctx?.label)setText($('use').querySelector('span'),door?ctx.label+' · '+game.mystery.knocks+'번 울림':ctx.label);
     $('aim').classList.toggle('inReach',!$('use').hidden);
   }
   const roomLore={restroom:'서쪽 벽을 따라 세면대가 놓여 있다.',stairs1:'중간 계단참에서 돌아서면 2층으로 이어진다.',stairs2:'중간 계단참에서 돌아서면 1층으로 이어진다.',infirmary:'창가에 침대가 늘어서 있다.',broadcast:'숙직일지를 쓰던 방. 낡은 방송 마이크가 남아 있다.',entrance:'신발장과 벤치가 놓인 출입구.',class1a:'창가에 청소도구가 남아 있다.',class1b:'책걸상이 쓰러지고 종이가 흩어져 있다.',class1c:'칠판에 빗금이 끝없이 그어져 있다.',class2a:'교탁을 향해 줄 맞춘 책상들이 놓여 있다.',east1:'교사 동쪽 끝의 계단.',east2:'교사 동쪽 끝의 계단.',music:'문 너머로 피아노 연주가 들린다.',science:'표본장 너머에 준비실이 딸려 있다.',art:'창가에 이젤과 작업대가 남아 있다.',empty2:'창문이 판자로 막혀 있다.',corridor1:'남쪽 창으로 운동장이 보인다.',corridor2:'음악실에서 동쪽 계단까지 이어진다.'};

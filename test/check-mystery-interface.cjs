@@ -232,4 +232,20 @@ assert.equal(ui.closeUp().registerElapsed,2135);assert.equal(read.tickAt,paused)
 ui.inspect(entry);
 assert.equal(ui.closeUp().registerElapsed,Infinity);
 assert.doesNotMatch(element('dialog').className,/followingPencil/);
+// Approaching with only the folded note is legal. The HUD keeps count
+// of impacts already made without printing the answer next to the button.
+const door=rules.create('solo',1000);
+door.book='p1';door.bookDrop=null;
+Object.assign(door.mystery,{deskRead:true,bookFound:true});
+Object.assign(door.players.p1,{x:pos.x,z:pos.z,floor:pos.floor,yaw:pos.yaw,pitch:-.31,lamp:false});
+for(const count of [1,2,3]){
+  rules.step(door,'p1',null,'use',door.tickAt+650);
+  assert.equal(door.mystery.knocks,count);
+  ui.enter(door,door.players.p1);ui.hud(true);
+  assert.equal(element('use').hidden,count===3);
+  if(count<3){
+    assert.equal(element('useLabel').textContent,'문 두드리기 · '+count+'번 울림');
+    assert.doesNotMatch(rules.reflection(door,'p1',true),/세 번|셋|한 번 더|두 번 더/);
+  }
+}
 console.log('Minimal campaign HUD/map, acquired fragments, notebook holder, three-score reveal, knock/answer/failure gating, duplicate and idle-drip suppression passed.');

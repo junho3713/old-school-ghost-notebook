@@ -63,6 +63,55 @@ test('a mirror-first search has a local thread for every cloth location, with no
   }
 });
 
+test('each broken thread can be examined in place and compared without taking the cloth',()=>{
+  for(const [ragSpot,word] of [['ragRack',/회색/],['ragStall1',/세면대/],['ragStall2',/양옆/]]){
+    const g=school(),{s,p,c,aim,pages,use}=g;
+    c.ragSpot=ragSpot;
+    aim('looseThread');
+    assert(!M.targets(s,p).includes('looseThread'));
+    getKey(g);
+    assert.equal(R.context(s,p.id).target,'looseThread');
+    const pair=state=>M.compareRecords(state,p.id,['key','thread']);
+    assert.equal(pair(s).thought,'');
+    assert(!pages().current.includes('젖은 실밥'));
+    p.lamp=false;
+    assert(!M.targets(s,p).includes('looseThread'));
+    assert.equal(R.step(s,p.id,null,'use',s.tickAt+200,'looseThread').examined,undefined);
+    assert(!c.threadRead);
+    s.lights.restroom=true;
+    const got=R.step(s,p.id,null,'use',s.tickAt+200,'looseThread');
+    assert.equal(got.examined,'looseThread');
+    assert(got.notice && pages().current.includes(got.notice));
+    assert.match(got.notice+M.fibers[ragSpot].margin,word);
+    assert.doesNotMatch(got.notice+M.fibers[ragSpot].margin,/01번|02번|집어|가세요/);
+    assert(!s.items.cloth && !c.deskRead);
+    assert.equal(R.objective(s,p.id),M.fibers[ragSpot].memory);
+    assert.match(pair(s).thought,/가죽표/);
+    assert.deepEqual(pair(JSON.parse(JSON.stringify(s))),pair(s));
+    use(ragSpot);aim('looseThread');
+    assert(s.items.cloth);assert(!M.targets(s,p).includes('looseThread'));
+    assert.notEqual(R.objective(s,p.id),M.fibers[ragSpot].memory);
+    assert(!pages().current.includes('젖은 실밥'));
+    assert(pages().archive.includes(got.notice));
+  }
+});
+test('a partner can study the tile but a stale key pickup never examines it for them',()=>{
+  const g=school('coop'),{s,c}=g;
+  getKey(g);
+  Object.assign(s.players.p2,{x:s.players.p1.x,z:s.players.p1.z,floor:1,lamp:true},
+    face(W.spots.looseThread,W.spots.looseThread));
+  assert.equal(R.context(s,'p2').target,'looseThread');
+  R.step(s,'p2',null,'use',s.tickAt+80,'stallKey');
+  assert(!c.threadRead);
+  const actual=R.step(s,'p2',null,'use',s.tickAt+80,'looseThread');
+  assert.equal(actual.examined,'looseThread');
+  assert.equal(M.compareRecords(M.view(s,'p2'),'p2').pages.length,0);
+  const holder=M.view(s,'p1');
+  assert(R.notes(holder,'p1').includes(actual.notice));
+  assert.equal(s.book,'p1');assert(!s.items.cloth);
+  s.day=2;assert(!M.targets(s,s.players.p1).includes('looseThread'));
+});
+
 test('the latch gives audible feedback and distinguishes waiting from a reply already heard',()=>{
   const game=school(),{s,c,use,ask}=game;
   const third=atLatch(game);

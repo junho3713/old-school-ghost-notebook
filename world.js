@@ -447,6 +447,7 @@ const WORLD = (() => {
   // Aim over the chair at the four PA meters, clear of the sheet on the right.
   spot('paMixer','방송실 차단기',1,29.33,4.40,{x:29.33,z:2.615,targetY:1.175});
   spot('stallKey','녹슨 열쇠',1,8.26,3.77,{x:8.26,z:2.98,targetY:.05});
+  spot('looseThread','젖은 실밥',1,8.26,3.77,{x:8.26,z:2.98,targetY:.006});
   spot('heartCabinet','잠긴 보관함',1,23.24,1.86,{x:24.38,z:1.85,targetY:1.12});
   spot('chalkCode','지워진 악보',2,1.14,1.87,{x:.278,z:2.10,targetY:1.56});
   spot('mirrorCode','김이 서린 거울',1,1.52,3.77,{x:washroom.mirror.x,z:glass.z,targetY:1.70});

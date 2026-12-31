@@ -2201,10 +2201,17 @@ function createSchoolRenderer(canvas) {
               color=mix(color,smear*(1.-.68*lamp*cone),min(1.,1.36*stain*wet));
             }
           }
-          if(stallInk.w>.5 && abs(q.x)<.029 && abs(q.y-1.309)<.022){
+          // Each strike lights one cut. Catch a little of its light in the
+          // other grooves so the rhythm can still be read with the torch off.
+          if(stallInk.w>.5 && abs(q.x)<.045 && abs(q.y-1.309)<.045){
             float x=q.x-.20*(q.y-1.309);
             float i=clamp(floor(x/.016+1.5),0.,2.);
-            if(i<stallInk.w)color+=vec3(.77,.55,.27)*(1.-smoothstep(.001,.0045,abs(x-(i-1.)*.016)));
+            float dx=abs(x-(i-1.)*.016),dy=abs(q.y-1.309);
+            float line=(1.-smoothstep(.0015,.005,dx))*(1.-smoothstep(.015,.022,dy));
+            float lit=step(i+.5,stallInk.w);
+            color+=mix(vec3(.27,.24,.17),vec3(.97,.72,.33),lit)*line;
+            float glow=1.-smoothstep(.002,.024,length(vec2(dx,max(0.,dy-.012))));
+            color+=vec3(.18,.094,.021)*glow*lit;
           }
         }else if(h<.08 && keyGlint>.0 && world.z>2.47){
           vec2 v=(world.xz-vec2(8.26,2.95))*vec2(2.9,2.35);

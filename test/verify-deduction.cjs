@@ -98,9 +98,11 @@ test('asking twice stays private, follows the tap and both lights, and never gra
   assert.doesNotMatch(read().join(' '),/03번/);
   c.mirrorRead=true;p.lamp=false;
   assert.match(read()[0],/황동 고리/);
-  assert.match(read()[1],/세 번/);
+  assert.match(read()[1],/문고리.*자국/);
+  assert.doesNotMatch(read().join(' '),/세 번|셋/);
   c.knocks=2;c.knockBy='p2';assert.match(read()[0],/동료/);
-  c.knockBy='p1';assert.match(read()[1],/한 번 더/);
+  c.knockBy='p1';assert.match(read()[1],/어두운 금/);
+  assert.doesNotMatch(read()[1],/한 번 더|세 번|셋/);
   s.book='p2';assert.deepEqual(read(),['','']);
   assert.match(read('p2')[0],/동료/);
   s.phase='lost';assert.deepEqual(read('p2'),['','']);

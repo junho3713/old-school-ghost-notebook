@@ -48,6 +48,23 @@ test('looking alone cannot trigger the glass and reading it requires the noteboo
   assert.equal(M.mirrorBeat(s).knocks,2);
 });
 
+test('leaving the glass early never supplies an impact count the room has not played',()=>{
+  for(const cancel of [true,false]){
+    const s=room('solo');
+    tap(s,'p1');act(s);
+    const start=s.tickAt;
+    R.tick(s,start+200);
+    assert.equal(M.mirrorBeat(s).knocks,0);
+    const detail=()=>R.reflection(M.view(s,'p1'),'p1',true);
+    assert.match(detail(),/문고리.*자국/);
+    assert.doesNotMatch(detail(),/셋|세 번|3번 더/);
+    if(cancel)tap(s,'p1');
+    R.tick(s,start+7000);
+    assert.equal(/세 번/.test(detail()),!cancel);
+    assert.equal(s.mystery.knocks,0);
+  }
+});
+
 test('three simulated impacts and two staggered answers survive a save without ever unlocking stall 03',()=>{
   const s=room('solo');
   s.mystery.deskRead=true;tap(s,'p1');act(s);
