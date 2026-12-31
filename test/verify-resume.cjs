@@ -44,9 +44,9 @@ function tab(localStorage,clock=performance,reduced=false){
     frame:sandbox.frame,pose:sandbox.playPose,castAt:sandbox.castAt,visit:sandbox.visit,
     key:code=>listeners.get('doc-keydown')({code,key:code,target:{tagName:'BODY',dataset:{}},preventDefault:noop}),
     release:code=>listeners.get('doc-keyup')({code}),
-    pad:(action,key)=>{
+    pads,pad:(action,key,pointerId=12)=>{
       const clientX=pads.findIndex(p=>p.dataset.key===key);
-      const e={pointerId:12,button:0,buttons:1,clientX,clientY:0,preventDefault:noop};
+      const e={pointerId,button:0,buttons:1,clientX,clientY:0,preventDefault:noop};
       if(action==='pointerdown')pads[clientX].onpointerdown(e);
       else listeners.get(action)(e);
     },
@@ -244,6 +244,37 @@ test('a continuous touch can walk, run and strafe, then stop on leaving the cont
   b.pad('pointermove',null);b.frame(1400);assert(Math.abs(b.pose().z-9.375)<.001);
   b.pad('pointermove','KeyA');b.frame(1500);assert(Math.abs(b.pose().z-9.1)<.001);
   b.pad('pointercancel');b.frame(1600);assert(Math.abs(b.pose().z-9.1)<.001);
+});
+test('a thumb can slide off the pad, stop and return directly to sprint even if capture fails',()=>{
+  const s=RULES.create('solo',1000);
+  Object.assign(s.players.p1,{x:15,z:9.1,yaw:Math.PI/2});
+  const b=tab(storage(s));b.click('continueSolo');b.frame(1000);
+  let visible=false;
+  b.el('hud').classList.toggle=(name,on)=>{if(name==='padHeld')visible=on;};
+  b.pads.find(p=>p.dataset.key==='KeyW').setPointerCapture=()=>{throw Error('inactive pointer');};
+  b.pad('pointerdown','KeyW');b.pad('pointermove',null);b.frame(1100);
+  assert.equal(b.pose().x,15);
+  assert.equal(visible,true);
+  b.pad('pointermove','Sprint');b.frame(1200);
+  assert(Math.abs(b.pose().x-15.43)<.001);
+  b.pad('pointerdown','KeyA',42);b.pad('pointercancel',null,42);
+  assert.equal(visible,true,'another finger releasing must not cancel the runner');
+  b.pad('lostpointercapture');b.pad('pointermove','Sprint');b.frame(1300);
+  assert(Math.abs(b.pose().x-15.43)<.001);assert.equal(visible,false);
+  b.pad('pointerdown','KeyW');b.pad('pointermove',null);b.click('mapBtn');
+  assert.equal(visible,false,'opening a panel ends a gesture even outside the keys');
+});
+test('a trapped player can look around on the pad without revealing sprint',()=>{
+  const s=RULES.create('solo',1000);
+  s.players.p1.trapped=true;
+  const b=tab(storage());b.visit(s,'p1');b.frame(1000);
+  const before=b.pose();
+  let visible;
+  b.el('hud').classList.toggle=(name,on)=>{if(name==='padHeld')visible=on;};
+  b.pad('pointerdown','KeyW');b.frame(1050);assert.equal(visible,false);b.pad('pointerup');
+  const after=b.pose();
+  assert(after.pitch>before.pitch);
+  assert.deepEqual([after.x,after.z],[before.x,before.z]);
 });
 test('the physical PA view resumes with the same switches and keeps the protection after closing the panel',()=>{
   const s=RULES.create('solo',1000),p=s.players.p1,t=WORLD.spots.paMixer;

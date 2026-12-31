@@ -554,13 +554,14 @@ body:has(#overlay:not([hidden]) :is(.departure,.departureEnd)) :is(header,.vigne
 #planLatch { font: 600 .88rem/1.45 var(--serif); color: #e6d9a6; margin-left: auto; }
 #panNote { font-size: .8rem; margin: .5rem 0 0; color: #b3c3ae; text-align: right; }
 @media (pointer: coarse) {
-  .touchPad button { width: 48px; height: 48px; padding: 0; }
+  /* Square adjoining corners keep diagonal swipes on a key. */
+  .touchPad button { width: 48px; height: 48px; padding: 0; border-radius: 0; }
   .touchPad button.pressed { background: #bfceaa; color: #17231b; border-color: #dfebcc; }
   .touchPad button.runPad {
     position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%);
     width: 68px; font-size: .82rem; visibility: hidden;
   }
-  #hud:not(:has(#use.inLocker)) .touchPad:has(.pressed) .runPad { visibility: visible; }
+  #hud.padHeld .runPad { visibility: visible; }
   .hudButtons button, .mapDialog .tabbar button, .dialogHead button.fieldTab,
   .mapDialog .close { min-width: 44px; min-height: 44px; }
   #use kbd, .fieldTab kbd { display: none; }
