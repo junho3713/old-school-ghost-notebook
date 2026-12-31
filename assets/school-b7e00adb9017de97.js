@@ -77,6 +77,21 @@ const RUBBING=(()=>{
   const group=(pose,shapes)=>'<g transform="'+pose+'">'+shapes+'</g>';
   const spool=circle(0,0,13)+circle(0,0,9)+repeats(6,i=>group('rotate('+i*60+')',path('M0 -5V-9')));
   const panels={
+    'card-log':{
+      mark:'03',title:'반납란',
+      line:'엄지를 한 번 눌렀다. 먹지를 걷어 보니 내 지문 옆에 작은 지문이 하나 더 있다.',
+      ink:group('rotate(-12 65 56)',
+        path('M13 24H97V89H13ZM18 29H92V84H18ZM18 43H92M18 64H92M40 43V84M24 52L28 56L35 49')+
+        group('translate(27 74)',circle(0,0,5)+path('M-4 2L4 -2'))+
+        path('M48 51H78M48 56H66M48 71H82M48 76H73'))+
+        red(group('rotate(8 87 22)',circle(87,22,16)+circle(87,22,13)+
+          path('M80 17Q76 23 80 27Q86 30 85 20Q84 14 80 17 M90 16Q98 16 92 21Q99 25 90 28')))+
+        '<g stroke="#325684" stroke-width="1.5" opacity=".92">'+
+        ['translate(122 53) rotate(19)','translate(156 70) rotate(-14) scale(.55)'].map(pose=>
+          group(pose,repeats(6,i=>group('scale('+(1-i*.139)+')',
+            path('M-20 12C-26 -8 -18 -31 1 -31C21 -31 26 -8 19 12M-18 18Q-5 41 17 17')))+
+            path('M-2 3Q-4 -5 1 -5Q5 -5 3 4'))).join('')+'</g>'
+    },
     'key-log':{
       mark:'22:10',title:'반납 확인',
       line:'내 이름을 지운 자리에 누가 열쇠를 눌러 두었다. 종이 뒷장까지 패였다.',
@@ -1415,7 +1430,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
         m.threadRead=true;
         return fibers[m.ragSpot].note;
       case 'heartCabinet':
-        if(!m.keyTaken)return '약품장에 붙은 대출표에 「03 · 1-A 청소 당번」이 적혀 있다.';
+        if(!m.keyTaken)return '약병 그림 옆에 「교구 보관　03」. '+(
+          m.mirrorRead?'세면대 거울에 번진 번호와 같다.':
+          m.deskRead?'서윤이가 잃어버린 열쇠가 여기에 맞을까?':
+          m.broadcastRead?'숙직 일지의 인수란에 찍힌 그림과 같다.':
+          '1-A 청소 당번도 이 자물쇠를 열어 봤을까?');
         if(!m.cabinetOpen){
           m.cabinetOpen=true;m.cabinetAt=now;
           return '열쇠를 돌리자 약품장 안에서 무언가 두 번 뛰었다.';
@@ -1477,6 +1496,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   }
   // The finder can inspect the tag immediately. Reopening the notebook
   // still requires holding it, and uses the same record at the current bell phase.
+  const keyReference='「숙직 일지 참조」';
   function keyRecord(s){
     if(s.day!==1 || s.practice || !s.mystery.keyTaken)return null;
     const c=s.mystery,b=s.bell;
@@ -1488,8 +1508,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     else if(c.roll.trace)backLead='종이 멎었다. 종이에 본뜬 발자국에서 젖은 실내화 냄새가 난다.';
     else backLead=Object.values(b.paths||{}).some(path=>path.stoppedAt==null)?
       '종이 멎었다. 복도에 물기가 남아 있다. '+inspect:'종이 멎었다. 이제 복도를 걸어도 된다.';
-    return {key:'stallKey',title:'03번 열쇠',from:'화장실　/　세 번째 칸',
-      note:'낡은 가죽표에 십자가가 그려진 약병과 숫자 03이 찍혀 있다. 아래에 작은 글씨로 「숙직 일지 참조」.',
+    return {key:'stallKey',title:'03번 열쇠',from:'화장실　/　세 번째 칸',reference:keyReference,
+      note:'낡은 가죽표에 십자가가 그려진 약병과 숫자 03이 찍혀 있다. 아래에 작은 글씨로 '+keyReference+'.',
       lead:c.cabinetOpen?'약품장 문을 연 열쇠다. 문에 붙어 있던 교구 보관표에도 같은 그림이 있었다.':
         c.broadcastRead?'일지의 흰 커튼과 이 약병 그림. 둘 다 어디서 본 적이 있다.':'밤새 학교를 지키는 선생님은 어디에서 일지를 썼을까?',
       backNote:'4:44　「종이 울린 10초 동안 복도에선 내 발소리만 두 겹이었다. 방 안에서는 늘 한 사람 몫이었는데.」',
@@ -1534,7 +1554,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     return {key:'loanCard',title:'교구 대출표',from:'보건실　/　03번 약품장',note:pin+' '+driver,
       lead:s.science.installed?'가슴은 닫혔다. 모형의 어깨에 흰 실밥이 남았다.':
         m.chestPin&&m.stubDriver?'심장을 뒤집었을 때 보인 파란색과 같은 색이다.':
-        '두 줄에 걸쳐 파란 지문이 찍혀 있다. 표를 쥔 내 손까지 파랗게 물들었다.'};
+        '드라이버 그림 아래 「이젤 수리 · 청색 얼룩」. 표를 쥔 내 손까지 파랗게 물들었다.'};
   }
   function sealRecord(s){
     if(s?.day!==2 || s.practice)return null;
@@ -1603,6 +1623,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     'heart-linen':'이 천을 덮어 보니 피아노 자수가 심장 바로 위에 놓인다. 천 너머로도 박동이 전해진다.',
     'key-linen':'황동 이빨 사이에 끼인 하얀 올. 천 한 귀퉁이에도 같은 간격으로 이가 빠져 있다.',
     'heart-key':'가죽표의 약병 도장과 유리문 안쪽의 도장. 잉크가 지워진 모서리까지 똑같다.',
+    'card-key':'가죽표와 대출표에 찍힌 03. 이 열쇠를 빌려준 사람은 공구도 같이 적어 뒀을까?',
+    'card-log':'일자드라이버는 미반납인데 반납란에 지장이 찍혔다. 공구를 돌려주지 않고 왜 지장만 찍었지?',
+    'card-heart':'대출표에 적힌 대로 구멍에서 선이 끊겼다. 물감이 마를 때 여기에 뭐가 끼워져 있었을까?',
+    'card-linen':'어깨에 걸린 실밥 한 올. 천 가장자리에 풀린 올도 이만큼 길다.',
+    'card-pin':'해골 표본을 옮긴 날 잃어버린 핀이다. 그런데 왜 뼈에는 없는 파란 금이 그어져 있지?',
+    'card-driver':'이젤을 고칠 때 묻은 물감일까? 손잡이에 굳은 파란 얼룩이 대출표 그림과 꼭 맞는다.',
     'driver-heart':'금속판에 남은 파란 금 위에 드라이버를 놓았다. 손잡이에 묻은 물감은 아직 덜 말랐다.',
     'key-thread':'가죽표를 꿰맨 실은 갈색이다. 열쇠를 감쌌던 게 따로 있었을까?',
     'thread-window':'창에 그려진 천 모서리도 이렇게 풀려 있었다. 그 옆 그림을 어디서 봤더라?',
@@ -1650,10 +1676,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       record(c.paneRead,'window','복도 유리',c.paneRead && paneTrace(s));
       record(c.mirrorRead,'glass','세면대 거울','김이 서린 유리. 「03번 칸 · 문 아래」');
       record(c.clockRead,'clock','괘종시계','4시 44분. '+clockWarning);
-      record(c.keyTaken,'key','03번 열쇠','약병이 찍힌 가죽표. 뒤에는 종이 울릴 때 복도에서 겹친 발소리.');
+      record(c.keyTaken,'key','03번 열쇠','약병 아래 '+keyReference+'. 뒤에는 종이 울릴 때 복도에서 겹친 발소리.');
       record(c.threadRead,'thread','젖은 실밥',c.threadRead && fibers[c.ragSpot]?.note);
       record(s.items.cloth,'linen','흰 천','흰 올이 풀린 자리에 피아노 한 대와 갈라진 꽃잎이 수놓여 있다.');
-      record(c.broadcastRead,'log','숙직 일지','흰 커튼과 빈 침대. 약병 도장 옆에 쓰다 지운 김서윤의 이름.');
+      const card=c.cabinetOpen && s.items.heart;
+      record(c.broadcastRead,'log','숙직 일지','흰 커튼과 빈 침대. 약병 도장 옆에 쓰다 지운 김서윤의 이름.'+
+        (card?' 이젤 수리용 공구 반납란엔 파란 지문 하나.':''));
+      // The original ink remains readable after either tool has been recovered.
+      record(card,'card','교구 대출표','03　황동 핀 분실 · 일자드라이버 미반납. 아래에는 심장 뒷면의 파란 선과 모형 어깨의 흰 실밥.');
       record(s.items.heart,'heart','심장 뒷면','금속판 위에서 파란 금이 구멍을 만나 끊겼다.');
       record(c.chestPin,'pin','황동 핀','둥근 머리에 일자 홈, 나사산에 묻은 파란 물감.');
       record(c.stubDriver,'driver','드라이버','납작한 날과 짧은 손잡이에 같은 파란 물감.');
@@ -2527,6 +2557,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   function firstNight(s,c,filed){
     const entries=['첫째 밤'];
     const {deskMemo,broadcastLog}=mystery().papers;
+    const tag=mystery().keyRecord(s);
     const held=[s.items.cloth&&'흰 천',c.keyTaken&&!c.cabinetOpen&&'03번 열쇠',
       s.items.heart&&!s.science.installed&&'심장 모형',c.stubDriver&&'일자드라이버',
       c.chestPin&&!s.science.installed&&'황동 핀'].filter(Boolean);
@@ -2535,14 +2566,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     if(s.science.installed)entries.push('가슴을 닫자 모형의 어깨에 걸린 흰 실밥이 떨렸다.');
     else if(s.items.heart){
       entries.push('심장 뒷면　둥근 금속판 한쪽에 파란 물감이 말라붙었다. 가운데 구멍에서 자국이 뚝 끊긴다.');
-      if(c.chestPin && c.stubDriver)entries.push('교구 수리표　「나사 머리와 금속판에 걸쳐 그어 둔 파란 금. 어제와 각도가 다름.」');
+      if(c.chestPin && c.stubDriver)entries.push('황동 핀의 둥근 머리에도 파란 금이 있다. 금속판에 남은 선과 굵기가 같다.');
       if(c.cabinetOpen && (!c.chestPin || !c.stubDriver)){
         entries.push('교구 대출표　'+mystery().loanCard(s).note);
-        if(!c.broadcastRead)entries.push('대출표 하단　「고정 공구는 숙직 일지 뒷장에 기입할 것.」');
+        if(tag && !c.broadcastRead)entries.push('03번 열쇠 꼬리표　'+tag.reference+'　공구를 빌려 간 사람도 거기 적혀 있을까?');
       }
     }
     else if(c.cabinetOpen)entries.push('열린 약품장　유리문 안쪽에서 맥박이 더 크게 들린다.');
-    else if(c.keyTaken)entries.push(c.broadcastRead?'열쇠 꼬리표　약병 그림이 숙직 일지의 도장과 꼭 맞는다.':'열쇠 꼬리표　약병 그림 아래 「숙직 일지 참조」');
+    else if(tag)entries.push(c.broadcastRead?'열쇠 꼬리표　약병 그림이 숙직 일지의 도장과 꼭 맞는다.':'열쇠 꼬리표　약병 그림 아래 '+tag.reference);
     else if(c.keyRevealed)entries.push('답이 두 번 들렸다. 문 바로 아래 타일에 무언가 떨어졌다.');
     if(!c.deskRead && !c.keyRevealed && !c.keyTaken)entries.push('','1-A 청소 당번 · 김서윤',
       '「내 자리엔 늘 분필 가루가 날린다. 오늘은 복도 창에 누가 얼굴을 붙이고 있어서 쪽지를 반으로 접어 책상 위에 놓았다.」');
@@ -2565,7 +2596,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     if(c.keyTaken && (c.deskRead || c.mirrorRead))filed.push('','내가 들은 소리　황동 고리가 세 번 울렸다. 안에서 두 번 답한 뒤에야 열쇠가 타일 위로 떨어졌다.');
     if(c.clockRead || c.keyTaken){
       const past=s.bell && s.tickAt>=s.bell.endAt;
-      const tag=mystery().keyRecord(s);
       (past?filed:entries).push('',tag?'하교 방송 · '+(c.clockRead?'괘종시계와 ':'')+'03번 열쇠 꼬리표 뒷면':'하교 방송 · 오후 4시 44분',
         tag?tag.backNote:'시계 밑에 새긴 글씨　'+mystery().clockWarning);
     }
@@ -13985,6 +14015,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
     const slips=MYSTERY.loanSlip(game,seat);
     tray.hidden=!slips;
     const compact=panel==='inspect';
+    if(compact)$('compareCard').hidden=game.book!==seat || game.day!==1;
     const digest=slips&&[compact,slips.mine,slips.peer,...slips.rows.map(r=>r.done)].join(':');
     // Follow a newly accepted personal slip once. Reviewing floor 1 or a
     // partner claiming their own tool must not yank the plan back to floor 2.
@@ -14034,7 +14065,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
     inspected=item.key;resetStudy();
     study.pickup=pickup;
     if(inspected==='sealPair' && game.mystery.sealFit){showScraps(item,pickup);return;}
-    const key=inspected==='stallKey',trace=inspected==='wetTrace',shoe=inspected==='rollShoes';
+    const key=inspected==='stallKey',trace=inspected==='wetTrace',shoe=inspected==='rollShoes',card=inspected==='loanCard';
     if(trace && pickup && !matchMedia('(prefers-reduced-motion: reduce)').matches)study.printAt=performance.now();
     const flip=inspected==='heart'?'<button data-do="flipHeart" id="flipHeart">뒤집기</button>':
       inspected==='sealPair'?'<button data-do="flipSeal" id="flipSeal">뒷면 보기</button>'+
@@ -14046,13 +14077,15 @@ function createWashroomAudio(context, world, destination=context.destination) {
     clearTimeout(toastTimer);$('toast').textContent='';
     modal('inspect',item.title,'<div class="evidenceLine">'+escapeHtml(item.from)+'</div>'+
       '<p id="itemNote">'+escapeHtml(item.note)+'</p><p class="evidenceBack" id="itemLead">'+escapeHtml(item.lead)+'</p>'+
-      (inspected==='loanCard'?loanTray():'<div class="turnHint"'+(shoe?' id="soleHint"':'')+'>'+(key?'스페이스바로 뒤집고 드래그로 돌려 보세요.':'물건을 드래그하거나 방향키로 돌려 보세요.')+'</div>')+
+      (card?loanTray():'<div class="turnHint"'+(shoe?' id="soleHint"':'')+'>'+(key?'스페이스바로 뒤집고 드래그로 돌려 보세요.':'물건을 드래그하거나 방향키로 돌려 보세요.')+'</div>')+
       '<div class="row">'+tag+'<button data-do="turnLeft" aria-label="왼쪽으로 돌리기">↶</button>'+
       '<button data-do="turnRight" aria-label="오른쪽으로 돌리기">↷</button>'+
-      '<button data-do="resetItem">원위치</button>'+flip+back+'</div>','evidence specimen'+(key?' keyStudy':trace||shoe?' traceStudy':inspected==='sealPair'?' matchedSeal':''));
+      '<button data-do="resetItem">원위치</button>'+flip+back+'</div>',
+      'evidence specimen'+(card?' cardStudy':key?' keyStudy':trace||shoe?' traceStudy':inspected==='sealPair'?' matchedSeal':''),
+      card?'<button data-do="compareCard" id="compareCard" hidden>수첩과 대조</button>':'');
     if(trace)traceText(item);
     if(shoe)updateSoles();
-    if(inspected==='loanCard')refreshSlips();
+    if(card)refreshSlips();
     dlg.scrollTop=0;
   }
   function stopTape(){
@@ -14360,7 +14393,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
   function closeUp(){
     if(tagStudy)return tagCamera();
     const spot=WORLD.spots[inspected],small=innerWidth<=680;
-    const cropX=small?1:.61,cropY=small?(deck&&innerHeight<=700?.44:.54):1;
+    const cropX=small?1:.61,cropY=small?(inspected==='loanCard'?.46:deck&&innerHeight<=700?.44:.54):1;
     if(inspected==='hallClock')return clockCamera(spot,cropX,cropY);
     if(inspected==='looseThread'){
       const d=Math.max(.425,.34*innerHeight*cropY/(innerWidth*cropX)),tilt=1.31;
@@ -15203,6 +15236,14 @@ function createWashroomAudio(context, world, destination=context.destination) {
       case 'reconnect':resumeRoom();break;
       case 'fieldMap':openMap();break;
       case 'fieldNotes':journal();break;
+      case 'compareCard':
+        if(panel==='inspect' && inspected==='loanCard' && game.book===seat && game.day===1){
+          journal();
+          pickRecord('card');
+          $('comparison').open=true;
+          $('recordChoices').querySelector('[data-clue="card"]')?.focus();
+        }
+        break;
       case 'erasePair':pickRecord();break;
       case 'playGlass':flipGlassPage();break;
       case 'tiltClock':tiltClock();break;
