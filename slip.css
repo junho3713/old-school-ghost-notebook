@@ -68,6 +68,21 @@
   font:600 .91rem/1.6 var(--sans);word-break:keep-all;overflow-wrap:anywhere;
 }
 .evidence #loanTip{color:#5b3528}
+.cardStudy .dialogHead{gap:.55rem}
+.cardStudy .dialogHead h2{margin-right:auto}
+.cardStudy #compareCard{
+  flex:none;min-height:42px;padding:.5rem .65rem;color:#f7eed9;background:#34483d;
+  font:600 .87rem var(--sans);
+}
+.cardStudy #compareCard:hover,.cardStudy #compareCard:focus-visible{background:#7b3d2e}
+@media(max-width:680px){
+  /* The remaining 46% is the close-up viewport in closeUp(). */
+  #dialog.cardStudy{height:54%;padding:.75rem 1rem}
+  .cardStudy .dialogHead h2{font-size:clamp(1.08rem,5.3vw,1.32rem)}
+  .cardStudy .dialogHead{gap:.4rem}
+  .cardStudy .dialogBody p{margin:.45rem 0}
+  .cardStudy #compareCard,.cardStudy .close{min-height:44px;min-width:44px}
+}
 .mapDialog #loanTray{margin-top:1.1rem;padding-top:.9rem;border-top:1px dashed #c8c7a850}
 .mapDialog #loanTip{color:#e5d7b2}
 .mapDialog #loanSlips{margin-bottom:0}

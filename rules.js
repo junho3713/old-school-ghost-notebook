@@ -812,6 +812,7 @@
   function firstNight(s,c,filed){
     const entries=['첫째 밤'];
     const {deskMemo,broadcastLog}=mystery().papers;
+    const tag=mystery().keyRecord(s);
     const held=[s.items.cloth&&'흰 천',c.keyTaken&&!c.cabinetOpen&&'03번 열쇠',
       s.items.heart&&!s.science.installed&&'심장 모형',c.stubDriver&&'일자드라이버',
       c.chestPin&&!s.science.installed&&'황동 핀'].filter(Boolean);
@@ -820,14 +821,14 @@
     if(s.science.installed)entries.push('가슴을 닫자 모형의 어깨에 걸린 흰 실밥이 떨렸다.');
     else if(s.items.heart){
       entries.push('심장 뒷면　둥근 금속판 한쪽에 파란 물감이 말라붙었다. 가운데 구멍에서 자국이 뚝 끊긴다.');
-      if(c.chestPin && c.stubDriver)entries.push('교구 수리표　「나사 머리와 금속판에 걸쳐 그어 둔 파란 금. 어제와 각도가 다름.」');
+      if(c.chestPin && c.stubDriver)entries.push('황동 핀의 둥근 머리에도 파란 금이 있다. 금속판에 남은 선과 굵기가 같다.');
       if(c.cabinetOpen && (!c.chestPin || !c.stubDriver)){
         entries.push('교구 대출표　'+mystery().loanCard(s).note);
-        if(!c.broadcastRead)entries.push('대출표 하단　「고정 공구는 숙직 일지 뒷장에 기입할 것.」');
+        if(tag && !c.broadcastRead)entries.push('03번 열쇠 꼬리표　'+tag.reference+'　공구를 빌려 간 사람도 거기 적혀 있을까?');
       }
     }
     else if(c.cabinetOpen)entries.push('열린 약품장　유리문 안쪽에서 맥박이 더 크게 들린다.');
-    else if(c.keyTaken)entries.push(c.broadcastRead?'열쇠 꼬리표　약병 그림이 숙직 일지의 도장과 꼭 맞는다.':'열쇠 꼬리표　약병 그림 아래 「숙직 일지 참조」');
+    else if(tag)entries.push(c.broadcastRead?'열쇠 꼬리표　약병 그림이 숙직 일지의 도장과 꼭 맞는다.':'열쇠 꼬리표　약병 그림 아래 '+tag.reference);
     else if(c.keyRevealed)entries.push('답이 두 번 들렸다. 문 바로 아래 타일에 무언가 떨어졌다.');
     if(!c.deskRead && !c.keyRevealed && !c.keyTaken)entries.push('','1-A 청소 당번 · 김서윤',
       '「내 자리엔 늘 분필 가루가 날린다. 오늘은 복도 창에 누가 얼굴을 붙이고 있어서 쪽지를 반으로 접어 책상 위에 놓았다.」');
@@ -850,7 +851,6 @@
     if(c.keyTaken && (c.deskRead || c.mirrorRead))filed.push('','내가 들은 소리　황동 고리가 세 번 울렸다. 안에서 두 번 답한 뒤에야 열쇠가 타일 위로 떨어졌다.');
     if(c.clockRead || c.keyTaken){
       const past=s.bell && s.tickAt>=s.bell.endAt;
-      const tag=mystery().keyRecord(s);
       (past?filed:entries).push('',tag?'하교 방송 · '+(c.clockRead?'괘종시계와 ':'')+'03번 열쇠 꼬리표 뒷면':'하교 방송 · 오후 4시 44분',
         tag?tag.backNote:'시계 밑에 새긴 글씨　'+mystery().clockWarning);
     }

@@ -9,6 +9,21 @@ const RUBBING=(()=>{
   const group=(pose,shapes)=>'<g transform="'+pose+'">'+shapes+'</g>';
   const spool=circle(0,0,13)+circle(0,0,9)+repeats(6,i=>group('rotate('+i*60+')',path('M0 -5V-9')));
   const panels={
+    'card-log':{
+      mark:'03',title:'반납란',
+      line:'엄지를 한 번 눌렀다. 먹지를 걷어 보니 내 지문 옆에 작은 지문이 하나 더 있다.',
+      ink:group('rotate(-12 65 56)',
+        path('M13 24H97V89H13ZM18 29H92V84H18ZM18 43H92M18 64H92M40 43V84M24 52L28 56L35 49')+
+        group('translate(27 74)',circle(0,0,5)+path('M-4 2L4 -2'))+
+        path('M48 51H78M48 56H66M48 71H82M48 76H73'))+
+        red(group('rotate(8 87 22)',circle(87,22,16)+circle(87,22,13)+
+          path('M80 17Q76 23 80 27Q86 30 85 20Q84 14 80 17 M90 16Q98 16 92 21Q99 25 90 28')))+
+        '<g stroke="#325684" stroke-width="1.5" opacity=".92">'+
+        ['translate(122 53) rotate(19)','translate(156 70) rotate(-14) scale(.55)'].map(pose=>
+          group(pose,repeats(6,i=>group('scale('+(1-i*.139)+')',
+            path('M-20 12C-26 -8 -18 -31 1 -31C21 -31 26 -8 19 12M-18 18Q-5 41 17 17')))+
+            path('M-2 3Q-4 -5 1 -5Q5 -5 3 4'))).join('')+'</g>'
+    },
     'key-log':{
       mark:'22:10',title:'반납 확인',
       line:'내 이름을 지운 자리에 누가 열쇠를 눌러 두었다. 종이 뒷장까지 패였다.',

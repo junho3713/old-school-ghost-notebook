@@ -24,6 +24,29 @@ test('only a page already seen by the party can take part in a comparison',()=>{
   s.practice=true;
   assert.equal(M.compareRecords(s,'p2').pages.length,0);
 });
+test('the original loan card follows the book, independent of the tool checklist',()=>{
+  const s=campaign(),c=s.mystery;
+  c.keyTaken=c.cabinetOpen=c.broadcastRead=true;
+  const card=()=>M.compareRecords(s,s.book,['card']);
+  assert.deepEqual(card().selected,[]);
+  s.items.heart=true;
+  const original=card().selected[0].text;
+  assert.match(original,/황동 핀.*분실.*일자드라이버.*미반납/);
+  assert.doesNotMatch(original,/과학실|미술실|실험대|작업대/);
+  assert.deepEqual(card().pages.filter(p=>p.linked).map(p=>p.key).sort(),['heart','key','log']);
+  s.book='p2';
+  assert.deepEqual(M.compareRecords(s,'p1',['card','log']).pages,[]);
+  s.items.cloth=c.chestPin=c.stubDriver=true;
+  assert.doesNotMatch(M.loanCard(s).note,/분실|미반납/);
+  assert.equal(card().selected[0].text,original);
+  for(const other of ['heart','key','log','pin','driver','linen']){
+    const pair=M.compareRecords(s,'p2',['card',other]);
+    assert.equal(pair.selected.length,2);
+    assert.doesNotMatch(pair.thought,/겹치는 자국이 없다/);
+  }
+  s.day=2;
+  assert.deepEqual(card().selected,[]);
+});
 test('reconstructing a comparison never consults unearned answers or overwrites progression',()=>{
   const s=campaign(),c=s.mystery,r=c.roll;
   Object.assign(c,{keyTaken:true,clockRead:true,mirrorRead:true});

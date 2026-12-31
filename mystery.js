@@ -519,7 +519,11 @@
         m.threadRead=true;
         return fibers[m.ragSpot].note;
       case 'heartCabinet':
-        if(!m.keyTaken)return '약품장에 붙은 대출표에 「03 · 1-A 청소 당번」이 적혀 있다.';
+        if(!m.keyTaken)return '약병 그림 옆에 「교구 보관　03」. '+(
+          m.mirrorRead?'세면대 거울에 번진 번호와 같다.':
+          m.deskRead?'서윤이가 잃어버린 열쇠가 여기에 맞을까?':
+          m.broadcastRead?'숙직 일지의 인수란에 찍힌 그림과 같다.':
+          '1-A 청소 당번도 이 자물쇠를 열어 봤을까?');
         if(!m.cabinetOpen){
           m.cabinetOpen=true;m.cabinetAt=now;
           return '열쇠를 돌리자 약품장 안에서 무언가 두 번 뛰었다.';
@@ -581,6 +585,7 @@
   }
   // The finder can inspect the tag immediately. Reopening the notebook
   // still requires holding it, and uses the same record at the current bell phase.
+  const keyReference='「숙직 일지 참조」';
   function keyRecord(s){
     if(s.day!==1 || s.practice || !s.mystery.keyTaken)return null;
     const c=s.mystery,b=s.bell;
@@ -592,8 +597,8 @@
     else if(c.roll.trace)backLead='종이 멎었다. 종이에 본뜬 발자국에서 젖은 실내화 냄새가 난다.';
     else backLead=Object.values(b.paths||{}).some(path=>path.stoppedAt==null)?
       '종이 멎었다. 복도에 물기가 남아 있다. '+inspect:'종이 멎었다. 이제 복도를 걸어도 된다.';
-    return {key:'stallKey',title:'03번 열쇠',from:'화장실　/　세 번째 칸',
-      note:'낡은 가죽표에 십자가가 그려진 약병과 숫자 03이 찍혀 있다. 아래에 작은 글씨로 「숙직 일지 참조」.',
+    return {key:'stallKey',title:'03번 열쇠',from:'화장실　/　세 번째 칸',reference:keyReference,
+      note:'낡은 가죽표에 십자가가 그려진 약병과 숫자 03이 찍혀 있다. 아래에 작은 글씨로 '+keyReference+'.',
       lead:c.cabinetOpen?'약품장 문을 연 열쇠다. 문에 붙어 있던 교구 보관표에도 같은 그림이 있었다.':
         c.broadcastRead?'일지의 흰 커튼과 이 약병 그림. 둘 다 어디서 본 적이 있다.':'밤새 학교를 지키는 선생님은 어디에서 일지를 썼을까?',
       backNote:'4:44　「종이 울린 10초 동안 복도에선 내 발소리만 두 겹이었다. 방 안에서는 늘 한 사람 몫이었는데.」',
@@ -638,7 +643,7 @@
     return {key:'loanCard',title:'교구 대출표',from:'보건실　/　03번 약품장',note:pin+' '+driver,
       lead:s.science.installed?'가슴은 닫혔다. 모형의 어깨에 흰 실밥이 남았다.':
         m.chestPin&&m.stubDriver?'심장을 뒤집었을 때 보인 파란색과 같은 색이다.':
-        '두 줄에 걸쳐 파란 지문이 찍혀 있다. 표를 쥔 내 손까지 파랗게 물들었다.'};
+        '드라이버 그림 아래 「이젤 수리 · 청색 얼룩」. 표를 쥔 내 손까지 파랗게 물들었다.'};
   }
   function sealRecord(s){
     if(s?.day!==2 || s.practice)return null;
@@ -707,6 +712,12 @@
     'heart-linen':'이 천을 덮어 보니 피아노 자수가 심장 바로 위에 놓인다. 천 너머로도 박동이 전해진다.',
     'key-linen':'황동 이빨 사이에 끼인 하얀 올. 천 한 귀퉁이에도 같은 간격으로 이가 빠져 있다.',
     'heart-key':'가죽표의 약병 도장과 유리문 안쪽의 도장. 잉크가 지워진 모서리까지 똑같다.',
+    'card-key':'가죽표와 대출표에 찍힌 03. 이 열쇠를 빌려준 사람은 공구도 같이 적어 뒀을까?',
+    'card-log':'일자드라이버는 미반납인데 반납란에 지장이 찍혔다. 공구를 돌려주지 않고 왜 지장만 찍었지?',
+    'card-heart':'대출표에 적힌 대로 구멍에서 선이 끊겼다. 물감이 마를 때 여기에 뭐가 끼워져 있었을까?',
+    'card-linen':'어깨에 걸린 실밥 한 올. 천 가장자리에 풀린 올도 이만큼 길다.',
+    'card-pin':'해골 표본을 옮긴 날 잃어버린 핀이다. 그런데 왜 뼈에는 없는 파란 금이 그어져 있지?',
+    'card-driver':'이젤을 고칠 때 묻은 물감일까? 손잡이에 굳은 파란 얼룩이 대출표 그림과 꼭 맞는다.',
     'driver-heart':'금속판에 남은 파란 금 위에 드라이버를 놓았다. 손잡이에 묻은 물감은 아직 덜 말랐다.',
     'key-thread':'가죽표를 꿰맨 실은 갈색이다. 열쇠를 감쌌던 게 따로 있었을까?',
     'thread-window':'창에 그려진 천 모서리도 이렇게 풀려 있었다. 그 옆 그림을 어디서 봤더라?',
@@ -754,10 +765,14 @@
       record(c.paneRead,'window','복도 유리',c.paneRead && paneTrace(s));
       record(c.mirrorRead,'glass','세면대 거울','김이 서린 유리. 「03번 칸 · 문 아래」');
       record(c.clockRead,'clock','괘종시계','4시 44분. '+clockWarning);
-      record(c.keyTaken,'key','03번 열쇠','약병이 찍힌 가죽표. 뒤에는 종이 울릴 때 복도에서 겹친 발소리.');
+      record(c.keyTaken,'key','03번 열쇠','약병 아래 '+keyReference+'. 뒤에는 종이 울릴 때 복도에서 겹친 발소리.');
       record(c.threadRead,'thread','젖은 실밥',c.threadRead && fibers[c.ragSpot]?.note);
       record(s.items.cloth,'linen','흰 천','흰 올이 풀린 자리에 피아노 한 대와 갈라진 꽃잎이 수놓여 있다.');
-      record(c.broadcastRead,'log','숙직 일지','흰 커튼과 빈 침대. 약병 도장 옆에 쓰다 지운 김서윤의 이름.');
+      const card=c.cabinetOpen && s.items.heart;
+      record(c.broadcastRead,'log','숙직 일지','흰 커튼과 빈 침대. 약병 도장 옆에 쓰다 지운 김서윤의 이름.'+
+        (card?' 이젤 수리용 공구 반납란엔 파란 지문 하나.':''));
+      // The original ink remains readable after either tool has been recovered.
+      record(card,'card','교구 대출표','03　황동 핀 분실 · 일자드라이버 미반납. 아래에는 심장 뒷면의 파란 선과 모형 어깨의 흰 실밥.');
       record(s.items.heart,'heart','심장 뒷면','금속판 위에서 파란 금이 구멍을 만나 끊겼다.');
       record(c.chestPin,'pin','황동 핀','둥근 머리에 일자 홈, 나사산에 묻은 파란 물감.');
       record(c.stubDriver,'driver','드라이버','납작한 날과 짧은 손잡이에 같은 파란 물감.');

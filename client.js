@@ -1320,6 +1320,7 @@
     const slips=MYSTERY.loanSlip(game,seat);
     tray.hidden=!slips;
     const compact=panel==='inspect';
+    if(compact)$('compareCard').hidden=game.book!==seat || game.day!==1;
     const digest=slips&&[compact,slips.mine,slips.peer,...slips.rows.map(r=>r.done)].join(':');
     // Follow a newly accepted personal slip once. Reviewing floor 1 or a
     // partner claiming their own tool must not yank the plan back to floor 2.
@@ -1369,7 +1370,7 @@
     inspected=item.key;resetStudy();
     study.pickup=pickup;
     if(inspected==='sealPair' && game.mystery.sealFit){showScraps(item,pickup);return;}
-    const key=inspected==='stallKey',trace=inspected==='wetTrace',shoe=inspected==='rollShoes';
+    const key=inspected==='stallKey',trace=inspected==='wetTrace',shoe=inspected==='rollShoes',card=inspected==='loanCard';
     if(trace && pickup && !matchMedia('(prefers-reduced-motion: reduce)').matches)study.printAt=performance.now();
     const flip=inspected==='heart'?'<button data-do="flipHeart" id="flipHeart">뒤집기</button>':
       inspected==='sealPair'?'<button data-do="flipSeal" id="flipSeal">뒷면 보기</button>'+
@@ -1381,13 +1382,15 @@
     clearTimeout(toastTimer);$('toast').textContent='';
     modal('inspect',item.title,'<div class="evidenceLine">'+escapeHtml(item.from)+'</div>'+
       '<p id="itemNote">'+escapeHtml(item.note)+'</p><p class="evidenceBack" id="itemLead">'+escapeHtml(item.lead)+'</p>'+
-      (inspected==='loanCard'?loanTray():'<div class="turnHint"'+(shoe?' id="soleHint"':'')+'>'+(key?'스페이스바로 뒤집고 드래그로 돌려 보세요.':'물건을 드래그하거나 방향키로 돌려 보세요.')+'</div>')+
+      (card?loanTray():'<div class="turnHint"'+(shoe?' id="soleHint"':'')+'>'+(key?'스페이스바로 뒤집고 드래그로 돌려 보세요.':'물건을 드래그하거나 방향키로 돌려 보세요.')+'</div>')+
       '<div class="row">'+tag+'<button data-do="turnLeft" aria-label="왼쪽으로 돌리기">↶</button>'+
       '<button data-do="turnRight" aria-label="오른쪽으로 돌리기">↷</button>'+
-      '<button data-do="resetItem">원위치</button>'+flip+back+'</div>','evidence specimen'+(key?' keyStudy':trace||shoe?' traceStudy':inspected==='sealPair'?' matchedSeal':''));
+      '<button data-do="resetItem">원위치</button>'+flip+back+'</div>',
+      'evidence specimen'+(card?' cardStudy':key?' keyStudy':trace||shoe?' traceStudy':inspected==='sealPair'?' matchedSeal':''),
+      card?'<button data-do="compareCard" id="compareCard" hidden>수첩과 대조</button>':'');
     if(trace)traceText(item);
     if(shoe)updateSoles();
-    if(inspected==='loanCard')refreshSlips();
+    if(card)refreshSlips();
     dlg.scrollTop=0;
   }
   function stopTape(){
@@ -1695,7 +1698,7 @@
   function closeUp(){
     if(tagStudy)return tagCamera();
     const spot=WORLD.spots[inspected],small=innerWidth<=680;
-    const cropX=small?1:.61,cropY=small?(deck&&innerHeight<=700?.44:.54):1;
+    const cropX=small?1:.61,cropY=small?(inspected==='loanCard'?.46:deck&&innerHeight<=700?.44:.54):1;
     if(inspected==='hallClock')return clockCamera(spot,cropX,cropY);
     if(inspected==='looseThread'){
       const d=Math.max(.425,.34*innerHeight*cropY/(innerWidth*cropX)),tilt=1.31;
@@ -2538,6 +2541,14 @@
       case 'reconnect':resumeRoom();break;
       case 'fieldMap':openMap();break;
       case 'fieldNotes':journal();break;
+      case 'compareCard':
+        if(panel==='inspect' && inspected==='loanCard' && game.book===seat && game.day===1){
+          journal();
+          pickRecord('card');
+          $('comparison').open=true;
+          $('recordChoices').querySelector('[data-clue="card"]')?.focus();
+        }
+        break;
       case 'erasePair':pickRecord();break;
       case 'playGlass':flipGlassPage();break;
       case 'tiltClock':tiltClock();break;

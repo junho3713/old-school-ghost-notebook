@@ -61,6 +61,22 @@ test('reading the desk after the mirror never puts the reader at the stall',()=>
   }
   aim('washKnock');assert.match(hint(),/03번 문 앞이다/);
 });
+test('the locked cabinet quotes its outer label and recalls only previously seen clues',()=>{
+  const {s,p,use}=investigation(),c=s.mystery;
+  const inspect=()=>use('heartCabinet');
+  c.bookFound=false;s.book=null;
+  assert.match(inspect(),/수첩/);
+  c.bookFound=true;s.book=p.id;
+  assert.match(inspect(),/「교구 보관　03」.*1-A 청소 당번/);
+  c.broadcastRead=true;
+  assert.match(inspect(),/숙직 일지.*인수란/);
+  c.deskRead=true;
+  assert.match(inspect(),/서윤이가 잃어버린/);
+  c.mirrorRead=true;
+  assert.match(inspect(),/거울.*번호/);
+  assert(!c.cabinetOpen && !s.items.heart);
+  assert(!M.compareRecords(s,p.id).pages.some(p=>p.key==='card'));
+});
 test('skipping the night log leaves a path back to the tool register',()=>{
   const {s,p,use,page}=investigation();
   Object.assign(s.mystery,{deskRead:true,keyTaken:true,keyRevealed:true});
@@ -73,11 +89,23 @@ test('skipping the night log leaves a path back to the tool register',()=>{
   R.step(s,p.id,null,'use',opened+1400);
   assert(s.items.heart);
   assert(M.evidence(s,p.id).some(item=>item.key==='loanCard'));
-  assert.match(page(),/고정 공구.*숙직 일지/);
+  const tag=M.keyRecord(s);
+  assert.equal(tag.reference,'「숙직 일지 참조」');
+  assert(tag.note.includes(tag.reference));
+  assert(page().includes('03번 열쇠 꼬리표　'+tag.reference));
+  assert.doesNotMatch(page(),/대출표 하단|일지 뒷장|공구 대출 기록|파란 지문/);
+  const keyPair=M.compareRecords(s,p.id,['card','key']);
+  assert.match(keyPair.thought,/03.*공구/);
+  assert(keyPair.selected.find(r=>r.key==='key').text.includes(tag.reference));
+  assert.equal(M.compareRecords(s,p.id,['card','log']).thought,'');
   use('broadcastLog');
   assert.match(page(),/황동 핀.*해골/);assert.match(page(),/이젤.*파란 지문/);
   assert.doesNotMatch(page(),/복도 쪽 실험대|창가 작업대|드라이버로 핀을 돌려/);
-  assert.doesNotMatch(page(),/고정 공구.*숙직 일지/);
+  assert(!page().includes(tag.reference));
+  assert.match(M.compareRecords(s,p.id,['card','log']).thought,/미반납.*지장/);
+  s.mystery.chestPin=s.mystery.stubDriver=true;
+  assert.doesNotMatch(page(),/교구 수리표|어제와 각도/);
+  assert.match(page(),/황동 핀.*파란 금/);
 });
 test('an older save with the cabinet already open needs no second key turn',()=>{
   const {s,use}=investigation();

@@ -34,6 +34,11 @@ test('each impression requires two matching records already in this reader’s p
     }
   }
   for(const key of ['desk-glass','key-log','register-tape','mirror-tag','linen-thread'])check(key);
+  c.cabinetOpen=true;
+  assert.equal(M.compareRecords(s,'p1',['card','log']).selected.length,1);
+  s.items.heart=true;
+  check('card-log');
+  assert.match(draw('card-log').host.innerHTML,/지문 옆에 작은 지문/);
   s.day=2;c.pullRead=true;
   assert(!M.compareRecords(s,'p1',['handle']).pages.some(p=>p.key==='pa'));
   c.pa={mask:4};check('handle-pa');
