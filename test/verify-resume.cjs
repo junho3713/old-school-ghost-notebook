@@ -12,12 +12,12 @@ function storage(state){
     read:()=>JSON.parse(data.get(slot)??'null')};
 }
 // Each VM represents a fresh browser tab with the same persistent storage.
-function tab(localStorage,clock=performance){
+function tab(localStorage,clock=performance,reduced=false){
   const nodes=new Map(),listeners=new Map(),noop=()=>{};
   let lastView;
   function el(id){
     if(!nodes.has(id))nodes.set(id,{textContent:'',focus:noop,setAttribute:noop,classList:{toggle:noop},
-      style:{setProperty:noop},getBoundingClientRect:()=>({top:500,bottom:68}),
+      style:{setProperty:noop},appendChild(node){node.parentNode=this;},getBoundingClientRect:()=>({top:500,bottom:68}),
       addEventListener:(k,f)=>listeners.set(id+'-'+k,f),querySelector:()=>el(id+'Child'),
       querySelectorAll:q=>q==='[data-line]'?[0,1,2,3].map(line=>Object.assign(el('circuit'+line),{dataset:{line}})):[]});
     return nodes.get(id);
@@ -27,7 +27,7 @@ function tab(localStorage,clock=performance){
     elementFromPoint:x=>({closest:()=>pads[x]}),querySelectorAll:q=>q==='[data-key]'?pads:[]};
   const sandbox=vm.createContext({WORLD,RULES,MYSTERY,localStorage,sessionStorage:storage(),document,
     location:{protocol:'file:',search:'?muted=1'},URLSearchParams,performance:clock,devicePixelRatio:1,innerWidth:960,innerHeight:600,
-    window:{addEventListener:(k,f)=>listeners.set(k,f)},matchMedia:()=>({matches:false}),
+    window:{addEventListener:(k,f)=>listeners.set(k,f)},matchMedia:q=>({matches:reduced && q.includes('prefers-reduced-motion')}),
     createSchoolRenderer:()=>({draw(view){lastView=view;}}),requestAnimationFrame:noop,setTimeout:noop,clearTimeout:noop});
   const harness='globalThis.peek=()=>({game,soloClock,panel});globalThis.coop=()=>{game=RULES.create("coop");session={};};globalThis.studyView=closeUp;globalThis.captiveView=lockupCamera;globalThis.turn=look;';
   const glass='globalThis.glassView=glassCamera;globalThis.finishSweep=()=>advanceSweep(performance.now()+1500);'+
@@ -366,6 +366,42 @@ test('the muted first-night mirror changes its caption on the game clock and rea
   const a=tab(disk);a.click('continueSolo');a.click('use');
   assert.equal(a.peek().panel,'');assert.match(a.el('toast').textContent,/03번 칸/);
   assert.equal(a.peek().game.mystery.mirrorKnockAt,start);
+});
+test('the pencil copy can be paused, scrubbed and recalled across the map without touching the actual stall',()=>{
+  const s=firstGlass();
+  Object.assign(s.mystery,{mirrorRead:true,glassReplies:true});
+  let t=1000;
+  const b=tab(storage(s),{now:()=>t});
+  b.click('continueSolo');b.key('KeyN');
+  const before=JSON.stringify(b.peek().game),start=b.peek().soloClock;
+  const paper=b.el('glassMemo'),seek=b.el('glassSeek'),line=b.el('glassCaption');
+  assert(!paper.hidden);assert.match(paper.innerHTML,/거울에 남은 손자국/);
+  paper.open=true;paper.ontoggle();
+  b.frame(t+=950);assert.equal(line.textContent,'똑.');
+  b.frame(t+=700);assert.equal(line.textContent,'똑, 똑.');
+  b.choose('playGlass');b.frame(t+=5500);assert.equal(line.textContent,'똑, 똑.');
+  seek.oninput({target:{value:'3800'}});assert.match(line.textContent,/작은 손/);
+  b.key('KeyM');assert.equal(b.peek().panel,'map');assert.equal(paper.innerHTML,'');
+  b.key('KeyN');assert.equal(paper.open,true);assert.equal(seek.value,'3800');
+  b.choose('playGlass');b.frame(t+=1400);
+  assert.match(line.textContent,/대답이 왔다/);assert.equal(seek.value,'5000');
+  assert.equal(b.el('playGlass').textContent,'다시 보기');
+  b.choose('playGlass');assert.equal(seek.value,'0');
+  assert.equal(b.peek().soloClock,start);assert.equal(JSON.stringify(b.peek().game),before);
+  b.peek().game.book='p2';b.frame(t+=50);assert(paper.hidden);assert.equal(paper.innerHTML,'');
+});
+test('an archived drawing opens at its final still with reduced motion and does not resume on its own',()=>{
+  const s=firstGlass();
+  Object.assign(s.mystery,{mirrorRead:true,glassReplies:true,keyRevealed:true,keyTaken:true});
+  const b=tab(storage(s),{now:()=>1000},true);b.click('continueSolo');b.key('KeyN');
+  const paper=b.el('glassMemo'),past=b.el('past');
+  assert.equal(paper.parentNode,past);assert(!past.hidden);
+  past.open=paper.open=true;paper.ontoggle();
+  assert.equal(b.el('glassSeek').value,'5000');assert.match(b.el('glassCaption').textContent,/대답이 왔다/);
+  b.choose('playGlass');b.frame(2000);
+  assert.equal(b.el('glassCaption').textContent,'똑.');
+  past.open=false;b.frame(3000);assert.equal(b.el('playGlass').textContent,'이어 보기');
+  past.open=true;b.frame(6000);assert.equal(b.el('glassSeek').value,'1000');
 });
 test('the first-night mirror stays at the basin without running water, torch, notebook or darkness',()=>{
   for(const change of [

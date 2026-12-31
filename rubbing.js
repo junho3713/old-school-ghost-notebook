@@ -112,5 +112,32 @@ const RUBBING=(()=>{
       finish();
     };
   }
-  return {sheet,has:key=>Object.hasOwn(panels,key)};
+  // Charcoal sketch of the mirror. Keep the fixed paper and the moving
+  // fingertip separate, so seeking only changes a few attributes.
+  function glass(){
+    const rim=path('M22 9L393 7L396 134L23 136ZM28 14L388 12L390 128L28 131ZM17 136L400 134L393 141L23 142Z')+
+      path('M29 38L51 14M32 50L67 14M34 56L53 37M32 107L57 83M365 127L389 100M358 123L369 110M227 12L229 129M232 12L234 129');
+    const glassShade=group('translate(28 15)',repeats(36,i=>{
+      const x=10*i,y=2+i*17%9;
+      return '<path d="M'+x+' 0l-2 '+y+'m2 '+(111-y)+'l2 -'+(i*41%9+1)+'"/>';
+    }));
+    const split=path('M385 38L362 35L343 48L334 44L315 57M343 48L352 56L349 72M362 35L369 28L366 12M362 35L358 20M228 104L207 102L197 117L177 112L167 130');
+    const basin=path('M75 154Q76 145 89 145L101 144V139M90 147H57L59 141M298 143V150L310 151M293 150Q281 145 277 154M54 154H148M256 155H349');
+    const fingerprint=path('M-10 61C-12 48 -20 44 -22 33C-20 29 -17 30 -14 34L-10 37L-15 19Q-16 13 -10 15L-4 30L-5 6Q-3 1 1 6L4 28L7 10Q10 5 13 11L12 29L18 20Q23 19 22 25L18 40Q17 50 5 59Z');
+    const taps=repeats(3,i=>'<g class="graphite tap'+i+'" transform="translate('+(75+44*i)+' '+(43-i*2)+') rotate('+(i*6-8)+')"><text>똑</text>'+path('M-1 5Q9 7 21 3M22 -18L26 -22M25 -11L31 -12')+'</g>');
+    const finger='<g class="glassFinger"><path fill="#817862" fill-opacity=".42" d="M57 130L81 96Q89 84 97 82L111 68Q119 62 123 68Q125 72 116 82L114 86C126 87 125 94 128 95C137 95 136 102 138 103Q148 103 146 113L132 129Z"/>'+
+      path('M106 99L115 86M114 108L126 94M125 116L136 103M112 72Q115 70 120 74M65 128L85 104M69 129L90 106M77 128L92 110M133 129L143 112')+'</g>';
+    const palm=(i,x,y,scale)=>'<g transform="translate('+x+' '+y+') scale('+scale+' 1)" class="glassPalm print'+i+'">'+
+      group('rotate(-17)',fingerprint+path('M-10 39Q-6 46 6 48M12 34Q4 39 5 47M-4 56V70M1 64V76M-4 75V77M18 49L18 57'))+'</g>';
+    return '<summary>거울에 남은 손자국</summary><div class="glassPaper">'+
+      '<svg viewBox="0 0 416 160" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">'+
+      '<g transform="rotate(-.6 207 81)"><path fill="#c7c7ae" stroke="none" d="M27 14H388V129H27Z"/>'+
+      '<g opacity=".47" stroke-width=".9">'+glassShade+split+'</g>'+finger+rim+basin+taps+
+      '<g class="inkImpact">'+path('M104 60L98 52M117 56L117 47M131 59L138 52M135 70L145 69M129 79L135 84')+'</g>'+
+      palm(0,268,29,1)+palm(1,343,41,-1)+'</g></svg>'+
+      '<p id="glassCaption" role="status"></p><div class="glassControls">'+
+      '<button type="button" data-do="playGlass" id="playGlass">다시 보기</button>'+
+      '<input type="range" min="0" max="5000" step="50" value="0" id="glassSeek" aria-label="손자국 기록 되짚기"></div></div>';
+  }
+  return {sheet,glass,has:key=>Object.hasOwn(panels,key)};
 })();

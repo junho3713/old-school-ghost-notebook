@@ -211,7 +211,17 @@
     const m=s?.mystery;
     if(!Number.isFinite(m?.mirrorKnockAt) || !m.mirrorRead || !m.bookFound ||
        s.phase!=='active' || !mirrorWet(s))return null;
-    const age=clock-m.mirrorKnockAt;
+    return glassPattern(clock-m.mirrorKnockAt);
+  }
+  // Only a finished observation leaves an impression on the paper. Re-reading
+  // does not need running water, and never sends a knock to the real door.
+  function mirrorMemory(s,id,age=0){
+    const m=s?.mystery,p=s?.players?.[id];
+    if(!p || p.away || p.trapped || s.book!==id || s.practice || s.day!==1 ||
+       s.phase!=='active' || !m?.bookFound || !m.mirrorRead || m.glassReplies!==true)return null;
+    return glassPattern(age);
+  }
+  function glassPattern(age){
     if(!(age>=0 && age<6300))return null;
     const ease=(a,b)=>{
       const t=Math.max(0,Math.min(1,(age-a)/(b-a)));
@@ -799,6 +809,6 @@
   }
   root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,traceRecord,keyRecord,sealRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,papers,paneTrace,pullWarning,pullLead,pullLit,
     newRoll,rollNotes,rollLead,rollReady,rollRetry,callName,operateTape,turnTag,cabinetDelay,cabinetMoving,loanCard,loanSlip,takeSlip,mirrorBeat,compareRecords,
-    canMix,switchCircuit,fibers,threadVisible,clockWarning};
+    canMix,switchCircuit,fibers,threadVisible,clockWarning,mirrorMemory};
   if(typeof module!=='undefined' && module.exports)module.exports=root.MYSTERY;
 })(globalThis);

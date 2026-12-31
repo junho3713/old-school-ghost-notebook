@@ -492,6 +492,7 @@
     pianoTrack.update(game.music,session ? game.tickAt : soloClock,t,inside,distance,.68*direction,transmission);
   }
   function setPanel(name) {
+    if(panel==='journal')clearGlassPage();
     invalidateScene();
     if(threadCues.length)stopThreadSound();
     if(remoteChain.length && ['home','pause','end','shroud','departure'].includes(name))cancelChain();
@@ -2040,6 +2041,80 @@
     else pencil=[...pencil.slice(-1),key];
     drawComparison();
   }
+  // This page has its own clock. It cannot restart the basin scene or send
+  // input to the stall, and inspecting it does not advance a solo save.
+  let glassPage=null;
+  const tracingEnd=5000;
+  function clearGlassPage(){
+    if(!glassPage)return;
+    const paper=glassPage.paper;
+    glassPage=null;paper.ontoggle=null;paper.open=false;paper.hidden=true;paper.innerHTML='';
+  }
+  function paintGlassPage(){
+    const state=glassPage;
+    if(!state)return;
+    const {paper,ms}=state;
+    const frame=MYSTERY.mirrorMemory(game,seat,ms);
+    if(!frame){clearGlassPage();return;}
+    const {knocks,replies,strike}=frame;
+    paper.setAttribute('data-taps',knocks);
+    paper.setAttribute('data-pairs',replies);
+    paper.style.setProperty('--hit',state.reduced?'0':strike.toFixed(2));
+    const line=['김이 찬 거울. 이쪽에서 손 하나가 올라온다.','똑.','똑, 똑.','똑, 똑, 똑. 손이 멎었다.'][knocks];
+    const call=!replies?line:replies===1?'…톡. 반대편에 작은 손이 찍혔다.':'…톡, 톡. 손을 뗀 뒤에야 대답이 왔다.';
+    setText($('glassCaption'),call);
+    const seek=$('glassSeek');
+    seek.value=String(ms);
+    seek.setAttribute('aria-valuetext',replies?line+' '+call:line);
+    setText($('playGlass'),state.playing?'잠시 멈춤':ms>=tracingEnd?'다시 보기':'이어 보기');
+  }
+  function flipGlassPage(){
+    if(!glassPage?.paper.open || panel!=='journal')return;
+    const state=glassPage;
+    if(state.ms>=tracingEnd)state.ms=0;
+    state.playing=!state.playing;
+    state.last=performance.now();
+    paintGlassPage();
+  }
+  function advanceGlassPage(t){
+    const state=glassPage;
+    if(!state?.playing || !state.paper.open)return;
+    if(state.archived && !$('past').open){state.playing=false;paintGlassPage();return;}
+    if(state.last==null){state.last=t;return;}
+    const delta=t-state.last;
+    if(delta<40)return;
+    state.ms=Math.min(tracingEnd,state.ms+delta);
+    state.last=t;
+    if(state.ms===tracingEnd)state.playing=false;
+    paintGlassPage();
+  }
+  function glassRecord(){
+    if(!MYSTERY.mirrorMemory(game,seat)){clearGlassPage();return;}
+    const paper=$('glassMemo');
+    if(!glassPage){
+      const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const state=glassPage={paper,reduced,ms:reduced?tracingEnd:0,playing:false,last:null,archived:false};
+      paper.innerHTML=RUBBING.glass();
+      paper.hidden=false;
+      paper.ontoggle=()=>{
+        if(glassPage!==state)return;
+        state.playing=paper.open && state.ms===0 && !reduced;
+        state.last=performance.now();
+        paintGlassPage();
+      };
+      $('glassSeek').oninput=event=>{
+        if(glassPage!==state)return;
+        state.playing=false;
+        state.ms=Number(event.target.value);
+        paintGlassPage();
+      };
+      paintGlassPage();
+    }
+    if(!glassPage.archived && game.mystery.keyTaken){
+      glassPage.archived=true;
+      $('past').appendChild(paper);
+    }
+  }
   function journalText(previous){
     const {current:notes,optional,archive}=RULES.journalPages(game,seat);
     drawComparison(previous);
@@ -2060,6 +2135,7 @@
     $('past').hidden=!archive;
     if(!archive)$('past').open=false;
     setText($('oldEntries'),archive);
+    glassRecord();
     $('bookBtn').classList.toggle('newPage',false);
     $('reflect').hidden=!question;
     setText($('journalText'),notes);
@@ -2101,7 +2177,8 @@
     const compare='<details id="comparison" hidden><summary>단서 대조</summary>'+
       '<div id="recordChoices" role="group" aria-label="대조할 기록 두 개"></div>'+
       '<div id="recordPair"></div><p id="pencilThought" role="status"></p><div id="rubSheet" hidden></div>'+
-      '<button id="erasePair" data-do="erasePair" hidden>선택 지우기</button></details>';
+      '<button id="erasePair" data-do="erasePair" hidden>선택 지우기</button></details>'+
+      '<details id="glassMemo" hidden></details>';
     modal('journal','괴담 수첩',question+tray+compare+scraps+'<div class="noteBody" id="journalText" aria-live="polite"></div>'+extra+past+'<div class="row"><button id="giveBook" data-do="give">곁의 동료에게 건네기</button></div>','notebook',(game.practice?'':fieldTab(true))+reflect);
     dlg.scrollTop=0;
     showReflection(false);
@@ -2113,6 +2190,11 @@
       $('past').open=back.past;
       $('extraCase').open=back.extra;
       $('comparison').open=back.compare && !$('comparison').hidden;
+      if(glassPage && back.glass){
+        glassPage.ms=back.glass.ms;
+        glassPage.paper.open=back.glass.open;
+        paintGlassPage();
+      }
       dlg.scrollTop=back.y;
     }
   }
@@ -2329,6 +2411,7 @@
       readingPlace=panel==='journal'?{y:dlg.scrollTop,past:$('past').open,extra:$('extraCase').open,
         question:$('question').textContent,detail:$('thoughtDetail').textContent,notes:$('journalText').textContent,
         compare:$('comparison').open,pencil,book:game.book,day:game.day,
+        glass:glassPage?{ms:glassPage.ms,open:glassPage.paper.open}:null,
         rubbing:{pair:$('rubSheet').pair,marks:$('rubSheet').marks}}:null;
       const loan=campaign && MYSTERY.loanSlip(game,seat);
       mapFloor=loan?.mine?2:game?camera.floor:2;
@@ -2425,6 +2508,7 @@
       case 'fieldMap':openMap();break;
       case 'fieldNotes':journal();break;
       case 'erasePair':pickRecord();break;
+      case 'playGlass':flipGlassPage();break;
       case 'tiltClock':tiltClock();break;
       case 'cue':passNote();break;
       case 'skipDeparture':if(panel==='departure')showConclusion();break;
@@ -2609,6 +2693,7 @@
   });
   window.addEventListener('blur',()=>{keys.clear();resetPad();drag=null;if(game?.mode==='solo' && isPlaying())pause();});
   document.addEventListener('visibilitychange',()=>{
+    if(glassPage)glassPage.last=null;
     lastTime=0;invalidateScene();
     if(departure)departure.last=null;
     if(shroud)shroud.last=null;
@@ -2637,7 +2722,7 @@
       return;
     }
     if(e.key==='Escape'){if(!game&&panel==='home')return;e.preventDefault();if(panel)closePanel(false);else pause();return;}
-    if(e.target.tagName==='INPUT')return;
+    if(e.target.tagName==='INPUT' && !(e.target.id==='glassSeek' && ['KeyN','KeyM'].includes(e.code)))return;
     if(e.altKey||e.metaKey||e.ctrlKey)return;
     if(e.code==='KeyQ' && !e.repeat){passNote();return;}
     if((e.key==='Enter'||e.key===' ') && e.target.dataset.room){e.preventDefault();selectedRoom=e.target.dataset.room;openMap(false);return;}
@@ -2785,6 +2870,7 @@
       }
     }
     // Keep the last composited scene behind stationary solo overlays.
+    if(panel==='journal' && glassPage?.playing)advanceGlassPage(t);
     // Inspections can still rotate and animate while the solo clock is stopped.
     if(frameAt && !session && game?.mode==='solo' && (panel==='pause'||panel==='journal'||panel==='map'))return;
     // WORLD.move subdivides the path at 16 cm. Keep normal walking speed down

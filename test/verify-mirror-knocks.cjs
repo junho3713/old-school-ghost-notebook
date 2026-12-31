@@ -99,6 +99,52 @@ test('three simulated impacts and two staggered answers survive a save without e
   assert.equal(M.mirrorBeat({...s,day:2},start+1000),null);
 });
 
+test('only the final answer records the exact glass rhythm, even after turning off the tap and taking the key',()=>{
+  const s=room('solo');
+  tap(s,'p1');assert.equal(act(s).examined,'mirrorKnock');
+  const start=s.tickAt;
+  R.tick(s,start+4329);
+  assert.equal(M.mirrorMemory(s,'p1',5000),null);
+  R.tick(s,start+4330);
+  assert.equal(s.mystery.glassReplies,true);
+  const ages=[0,700,949,950,1649,1650,2349,2350,3719,3720,3810,4329,4330,4420,5000];
+  const frames=ages.map(age=>M.mirrorBeat(s,start+age));
+  assert.deepEqual(M.mirrorMemory(s,'p1'),frames[0]);
+  tap(s,'p1');R.tick(s,s.tickAt+100);
+  assert.equal(s.mystery.mirrorKnockAt,null);
+  Object.assign(s.mystery,{keyRevealed:true,keyTaken:true});
+  const restored=save(s),before=structuredClone(restored);
+  for(const [i,age] of ages.entries()){
+    const frame=M.mirrorMemory(restored,'p1',age);
+    assert.deepEqual(frame,frames[i]);
+    assert.equal(frame.knocks,[950,1650,2350].filter(t=>age>=t).length);
+    assert.equal(frame.replies,[3720,4330].filter(t=>age>=t).length);
+  }
+  assert.deepEqual(restored,before);
+});
+
+test('the recorded hand follows the notebook and stays private in ineligible or older saves',()=>{
+  const s=room(),{p1,p2}=s.players;
+  tap(s,'p1');assert.equal(act(s,'p2').examined,'mirrorKnock');
+  R.tick(s,s.tickAt+7000);
+  const replay=id=>M.mirrorMemory(save(M.view(s,id)),id,4420);
+  const frame=replay('p1');
+  assert.equal(frame.replies,2);assert.equal(replay('p2'),null);
+  p1.yaw=Math.atan2(p2.x-p1.x,p2.z-p1.z);p1.pitch=-.27;
+  R.step(s,'p1',null,'give',s.tickAt+80);
+  assert.equal(s.book,'p2');
+  assert.equal(replay('p1'),null);assert.deepEqual(replay('p2'),frame);
+  for(const change of [
+    v=>v.day=2,v=>v.practice=true,v=>v.phase='won',v=>v.book=null,
+    v=>v.players.p2.away=true,v=>v.players.p2.trapped=true,v=>delete v.players.p2,
+    v=>v.mystery.bookFound=false,v=>v.mystery.mirrorRead=false,
+    v=>delete v.mystery.glassReplies,v=>v.mystery.glassReplies=1
+  ]){
+    const v=save(M.view(s,'p2'));change(v);
+    assert.equal(M.mirrorMemory(v,'p2',4420),null,String(change));
+  }
+});
+
 test('the last tap and room switch cancel the shared encounter but leave the recorded clue',()=>{
   for(const light of [false,true]){
     const s=room();tap(s,'p1');tap(s,'p2');act(s);
