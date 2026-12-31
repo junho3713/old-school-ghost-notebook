@@ -15299,6 +15299,9 @@ function createWashroomAudio(context, world, destination=context.destination) {
   document.addEventListener('pointerlockchange',()=>{drag=null;if(!document.pointerLockElement && isPlaying())pause();});
   const padKeys=document.querySelectorAll('[data-key]');
   function paintPad(){
+    // Lifting the thumb ends the gesture. Missing a key only stops movement,
+    // so the thumb can still slide back onto Sprint without a second tap.
+    $('hud').classList.toggle('padHeld',padPointers.size>0 && !own()?.trapped);
     padKeys.forEach(b=>b.classList.toggle('pressed',held(b.dataset.key)));
   }
   function resetPad(){
@@ -15308,7 +15311,9 @@ function createWashroomAudio(context, world, destination=context.destination) {
   padKeys.forEach(b=>{
     b.onpointerdown=e=>{
       if(!isPlaying() || e.button!==0)return;
-      e.preventDefault();b.setPointerCapture?.(e.pointerId);
+      e.preventDefault();
+      // Window listeners still handle steering if capture is unavailable.
+      try{b.setPointerCapture?.(e.pointerId);}catch{}
       padPointers.set(e.pointerId,b.dataset.key);paintPad();
     };
   });
