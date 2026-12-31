@@ -247,7 +247,13 @@
   function resetMusic(s) {
     Object.assign(s.music,quietMusic());
   }
-  const shadowStart=2.35,shadowTravel=3.25;
+  const shadowStart=2.35,shadowTravel=3.25,shadowThreshold=shadowStart/shadowTravel;
+  // A held shadow retreats. Once the keys stop, its last pose remains in
+  // the snapshot while the fourth performance still limits the seal.
+  function shadowInside(m){
+    return Boolean(m.startedAt && !m.sealed && m.progress<3 && !m.guardBy && !m.steadyBy &&
+      m.shadow && m.shadow.progress>shadowThreshold);
+  }
   function shadowPosition(door,progress) {
     const distance=shadowStart-progress*shadowTravel;
     const role=door.id==='musicRearDoor'?'back':'front';
@@ -647,7 +653,7 @@
     const advance=held ? -.15 : shadowAdvancePerRound[roundIndex]*1000/rounds[roundIndex];
     // An unattended shadow waits at the threshold. The four-play deadline
     // still runs, but walking back through the other door isn't a capture.
-    const ceiling=inMusic.length?1:shadowStart/shadowTravel;
+    const ceiling=inMusic.length?1:shadowThreshold;
     const progress=Math.max(0,Math.min(ceiling,music.shadow.progress+dt*advance));
     music.shadow=shadowPosition(S(music.door),progress);music.shadow.held=held;
     if(progress>=1 && inMusic.length) {
@@ -1419,7 +1425,7 @@
     const spot=S(key);
     return spot && room(p)===spot.room && Number.isFinite(targetScore(s,p,key,spot));
   }
-  const rules={create,createMusicPractice,addPlayer,context,objective,lockerThought,notes,journalPages,scoreLine,reflection,supportsPianist,duet,finalDeadline,bellPhase,dismissalTrail,followingSteps,followingPace,step,tick,pitches,canInspect,pinMark,pinSupported,sealOrder};
+  const rules={create,createMusicPractice,addPlayer,context,objective,lockerThought,notes,journalPages,scoreLine,reflection,supportsPianist,duet,finalDeadline,shadowInside,bellPhase,dismissalTrail,followingSteps,followingPace,step,tick,pitches,canInspect,pinMark,pinSupported,sealOrder};
   root.RULES=rules;
   if(typeof module!=='undefined' && module.exports) module.exports=rules;
 })(globalThis);

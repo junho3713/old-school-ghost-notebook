@@ -31,7 +31,7 @@ function tab(localStorage,clock=performance){
     createSchoolRenderer:()=>({draw(view){lastView=view;}}),requestAnimationFrame:noop,setTimeout:noop,clearTimeout:noop});
   const harness='globalThis.peek=()=>({game,soloClock,panel});globalThis.coop=()=>{game=RULES.create("coop");session={};};globalThis.studyView=closeUp;globalThis.captiveView=lockupCamera;globalThis.turn=look;';
   const glass='globalThis.glassView=glassCamera;globalThis.finishSweep=()=>advanceSweep(performance.now()+1500);'+
-    'globalThis.hazard=(s,t)=>{game=s;seat="p1";session={};copyPose(own());bellHud(t);};';
+    'globalThis.hazard=(s,t,failed=0)=>{game=s;seat="p1";session=s.mode==="coop"?{}:null;netFail=failed;copyPose(own());bellHud(t);};';
   const team='globalThis.drawPeers=peers;globalThis.frame=drawFrame;globalThis.playPose=pose;globalThis.castAt=(id,t)=>{seat=id;copyPose(own());setPanel("");castHud(t);};';
   const duet='globalThis.visit=(s,id)=>{seat=id;game=s;soloClock=s.tickAt;copyPose(own());setPanel("");if(id==="p2")piano();hud(true);};';
   sandbox.paMixerView=paMixerView;
@@ -109,6 +109,62 @@ test('the real cooperative bell remains legible while a partner is reading in a 
   b.hazard(s,s.bell.ringAt);assert.match(b.el('readingTime').textContent,/10초/);
   b.hazard(s,s.bell.endAt);assert.match(b.el('readingCall').textContent,/멎었다/);
   b.hazard(s,s.bell.endAt+3000);assert(b.el('readingBell').hidden);
+});
+test('a frozen solo notebook never displays a live room alert',()=>{
+  const b=tab(storage()),s=RULES.create('solo',1000);
+  s.mystery.keyTaken=true;Object.assign(s.players.p1,{floor:1,x:14,z:9.6});
+  RULES.tick(s,1100);
+  b.visit(s,'p1');b.click('bookBtn');b.hazard(s,s.bell.ringAt);
+  assert.equal(b.peek().panel,'journal');assert(b.el('readingBell').hidden);
+});
+test('a reader at risk in science sees the cast before the distant bell or a rescue request',()=>{
+  const b=tab(storage()),s=RULES.create('coop',1000);
+  RULES.addPlayer(s,1000);s.book='p1';s.bookDrop=null;s.mystery.bookFound=true;
+  Object.assign(s.players.p1,{floor:2,x:19.5,z:3.74,lamp:false});
+  RULES.tick(s,1000);
+  Object.assign(s.players.p2,{floor:1,x:14,z:9.6});
+  s.mystery.keyTaken=true;
+  RULES.tick(s,16300);RULES.tick(s,19900);
+  assert.equal(s.science.pursuing,'p1');assert.equal(RULES.bellPhase(s),'ring');
+  b.visit(s,'p1');b.click('bookBtn');b.hazard(s,19900);
+  assert(!b.el('readingBell').hidden);assert.match(b.el('readingCall').textContent,/모형이 내 쪽/);
+  assert.doesNotMatch(b.el('readingTime').textContent,/초/,'a pursuit can stall behind a table');
+  const p=s.players.p2;
+  RULES.step(s,p.id,{...p,x:p.x+.40},'',20020);
+  assert(p.trapped);b.hazard(s,20020);assert.match(b.el('readingCall').textContent,/모형/);
+  Object.assign(s.players.p1,{floor:1,x:14,z:9.6});RULES.tick(s,20150);b.hazard(s,20150);
+  assert.match(b.el('readingCall').textContent,/움직이지/);
+  RULES.tick(s,s.bell.endAt);b.hazard(s,s.tickAt);
+  assert.match(b.el('readingTime').textContent,/사물함/);
+  RULES.step(s,'p2',null,'knock',s.tickAt+400);b.hazard(s,s.tickAt);
+  assert.match(b.el('readingCall').textContent,/신호/);
+  p.away=true;b.hazard(s,s.tickAt+2000);assert.match(b.el('readingCall').textContent,/갇혀/);
+  p.trapped=false;b.hazard(s,s.tickAt+4000);assert(b.el('readingBell').hidden);
+});
+test('mending during a duet tracks the actual final deadline and warns when the shadow crosses the threshold',()=>{
+  const {face}=require('./verify-school-ritual.cjs');
+  const b=tab(storage()),s=RULES.create('coop',1000),door=WORLD.spots.musicDoor;
+  RULES.addPlayer(s,1000);s.day=2;s.book='p1';s.bookDrop=null;s.science.sealed=true;
+  Object.assign(s.mystery,{bookFound:true,sealLeft:true,sealRight:true,sealFit:{turned:true,dy:1,revision:0}});
+  Object.assign(s.players.p1,{floor:2,x:door.x,z:door.z},face(door,door));
+  RULES.step(s,'p1',null,'use',1200);
+  const m=s.music,end=RULES.finalDeadline(m);
+  assert(end>m.due);b.visit(s,'p1');b.click('bookBtn');b.hazard(s,s.tickAt);
+  b.examine('sealPair');assert(b.view().sealFit);b.hazard(s,s.tickAt);
+  const time=b.el('readingTime'),call=b.el('readingCall');
+  assert(!b.el('readingBell').hidden);assert.match(time.textContent,/4회 종료까지/);
+  assert(!time.textContent.endsWith(' 0분 00초'));
+  assert(!b.el('paperStatus').textContent.includes('0분 00초'));
+  b.hazard(s,s.tickAt,1);assert.match(time.textContent,/연결 지연/);
+  b.hazard(s,s.tickAt);assert.match(time.textContent,/4회 종료까지/);
+  RULES.tick(s,m.due+40);assert.equal(m.round,2);assert.equal(RULES.finalDeadline(m),end);
+  m.shadow.progress=.85;b.hazard(s,s.tickAt);assert.match(call.textContent,/문턱/);
+  m.guardBy='p2';b.hazard(s,s.tickAt);assert.match(call.textContent,/비추고/);
+  m.guardBy=null;m.steadyBy='p2';b.hazard(s,s.tickAt);assert.match(call.textContent,/추를/);
+  m.steadyBy=null;m.progress=3;m.imprints=1;
+  RULES.tick(s,end-12500);b.hazard(s,s.tickAt);
+  assert.match(time.textContent,/0분 13초/);assert.match(call.textContent,/인장 1\/3/);
+  m.sealed=true;b.hazard(s,s.tickAt);assert(b.el('readingBell').hidden);
 });
 test('two muted screens exchange just the current mark by button, keyboard and open journal',()=>{
   const {face}=require('./verify-school-ritual.cjs');

@@ -193,17 +193,22 @@ body:has(#overlay:not([hidden]) .rollDialog) :is(header,#hud>:not(#bellCue),.vig
 }
 #bellCue[data-phase="ring"] {--signal:#ff9c82}
 #bellCue[data-phase="clear"] {--signal:#bdd7bc}
-/* This small strip stays outside the inert HUD while a partner can still
-   trigger the real bell. Leave the reticle and paper actions untouched. */
+/* Live threats stay outside the inert HUD while someone is reading. */
 #readingBell {
   position:fixed; z-index:8; top:env(safe-area-inset-top,0px); left:50%; transform:translateX(-50%);
+  width:max-content;max-width:100vw;
   display:flex; align-items:baseline; gap:.9em; padding:.38rem .9rem; background:#121714f5;
   border-bottom:1px solid #92734f; color:#ffce94; font:600 clamp(.74rem,3.45vw,.88rem) var(--sans);
   font-variant-numeric:tabular-nums; white-space:nowrap; pointer-events:none;
 }
-#readingBell[data-phase="ring"] {color:#ffa991}
+#readingBell:is([data-phase="ring"],[data-phase="danger"]) {color:#ffa991;border-color:#b26451}
+#readingBell[data-phase="music"] {color:#dcceab}
 #readingBell[data-phase="clear"] {color:#b9d5bd}
 #readingBell strong {font-family:var(--serif);color:#f3efdb}
+@media(max-width:420px) {
+  #readingBell {padding-inline:.52rem;gap:.65em;font-size:clamp(.71rem,3.3vw,.84rem)}
+  #readingBell strong {white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+}
 @media(min-width:681px){
   body:has(#dialog.evidence) #readingBell {left:30.5%}
 }
@@ -396,6 +401,16 @@ body:has(#overlay:not([hidden]) .glassVisit) :is(header,#hud){visibility:hidden}
   .mending .row #rotatePaper,.mending .row button:last-child {grid-column:auto}
   .mending .turnHint {font-size:.77rem;line-height:1.4}
   .mending #paperStatus {margin-top:.32rem}
+}
+@media(max-width:680px) and (max-height:780px) {
+  #dialog.mending {padding:.52rem .85rem}
+  #dialog.mending .dialogHead {padding-bottom:.22rem;margin-bottom:.26rem}
+  #dialog.mending .dialogBody p {margin:.28rem 0;font-size:.9rem;line-height:1.38}
+  #dialog.mending .row {margin-top:.4rem}
+  #dialog.mending .turnHint span {display:none}
+}
+@media(max-width:680px) and (max-height:680px) {
+  #dialog.mending .evidenceLine {display:none}
 }
 .sealRubbing i::after {
   content: "封";

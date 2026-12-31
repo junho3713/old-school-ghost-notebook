@@ -626,7 +626,7 @@
     departure=null;
     if(session)post('leave',{...session}).catch(()=>{});
     try{sessionStorage.removeItem('old-school-session');}catch{}
-    generation++;session=null;syncing=false;pending=[];retryPacket=null;seq=0;peerAway=false;game=null;seat='p1';camera={...WORLD.title};pianoTrack?.leave();
+    generation++;session=null;syncing=false;pending=[];retryPacket=null;seq=0;peerAway=false;netFail=0;game=null;seat='p1';camera={...WORLD.title};pianoTrack?.leave();
     clearTimeout(dayTimer);$('dayNotice').hidden=true;themeTrack?.reset();modelCell='';nextDrip=0;
     setPanel('home');$('toast').textContent='';sceneSize();showSlot();
   }
@@ -1180,7 +1180,7 @@
     const back=pickup || game.book!==seat?'<button data-do="close">내려놓기</button>':'<button data-do="openNotes">수첩으로</button>';
     modal('inspect',item.title,'<div class="evidenceLine">'+escapeHtml(item.from)+'</div>'+
       '<p>'+escapeHtml(item.note)+'</p><p class="evidenceBack" id="itemLead" aria-live="polite">'+escapeHtml(item.lead)+'</p>'+
-      '<div class="turnHint">오른쪽 조각을 눌러 돌리고 위아래로 끌어 보세요. 키보드는 스페이스바와 ↑ ↓를 사용하세요.</div>'+
+      '<div class="turnHint">오른쪽 조각을 눌러 돌리고 위아래로 끌어 보세요.<span> 키보드는 스페이스바와 ↑ ↓를 사용하세요.</span></div>'+
       '<div class="row"><button data-do="rotatePaper" id="rotatePaper">반 바퀴 돌리기</button>'+
       '<button data-do="raisePaper" id="raisePaper">↑ 올리기</button><button data-do="lowerPaper" id="lowerPaper">↓ 내리기</button>'+
       back+'</div><div id="paperStatus" role="status"></div>','evidence specimen mending');
@@ -1190,8 +1190,8 @@
     const f=study.scraps;
     $('raisePaper').disabled=f.dy<=-3;
     $('lowerPaper').disabled=f.dy>=3;
-    const timer=session && game.music.startedAt && !game.music.sealed?'　·　남은 시간 '+timeLeft(RULES.finalDeadline(game)):'';
-    setText($('paperStatus'),(session?'두 사람이 같은 조각을 움직입니다.':'')+timer);
+    // The running clock is above the paper so it stays in view when scrolling.
+    setText($('paperStatus'),session?'두 사람이 같은 조각을 움직입니다.':'');
   }
   function paperPose(){
     if(study.heldPaper)return study.heldPaper;
@@ -1816,8 +1816,8 @@
       closePanel(false);toast('거울이 흐려졌다. 불빛을 끄고 유리를 바라보자.');
     }
   }
-  function timeLeft(until){
-    const seconds=Math.max(0,Math.ceil((until-(session?game.tickAt:soloClock))/1000));
+  function timeLeft(until,now=session?game.tickAt:soloClock){
+    const seconds=Math.max(0,Math.ceil((until-now)/1000));
     return Math.floor(seconds/60)+'분 '+String(seconds%60).padStart(2,'0')+'초';
   }
   // The camera moves only for the close-up. Keep the player's real pose for
@@ -1889,6 +1889,7 @@
     connectShot(source,gain);source.start();
   }
   function pianoHint(m,c){
+    if(RULES.shadowInside(m))return '그림자가 문턱을 넘었다. 건반 옆까지 발소리가 들린다.';
     if(c.chalkNotes.length<2)return '앞의 두 칸에 하얀 분필 가루가 묻었다. 창가 쪽 칠판에도 이런 자국이 있었던가.';
     if(!c.mirrorNote)return c.mirrorRead?'마지막 한 칸은 물기에 번졌다. 어제 수도를 틀자 김이 서리던 화장실 거울이 떠오른다.':
       c.deskRead?'마지막 한 칸은 물기에 번졌다. 서윤이가 쪽지에 적은 화장실 거울이 떠오른다.':
@@ -2167,12 +2168,52 @@
       game.mystery.roll.trace?'종이 울리던 날과 똑같은 자국이다.':'마지막 한 발만 마르지 않는다.';
     setText($('castSound'),note);
   }
+  // Consult the player's position, never the close-up camera. A reader in
+  // a safe room can hear the bell while someone else is already being chased.
+  function readingWarning(clock,phase){
+    const strip=$('readingBell');
+    const reader=own();
+    if(game.phase!=='active' || reader.trapped || !panel ||
+       !(panel==='glass' || session && ['inspect','map','journal','pause'].includes(panel))){
+      strip.hidden=true;return;
+    }
+    function show(state,detail,call){
+      strip.hidden=false;
+      strip.setAttribute('data-phase',state);
+      // Only the call is an alert. Updating the clock must not speak every second.
+      setText($('readingTime'),detail);
+      setText($('readingCall'),call);
+    }
+    if(session && netFail)return show('danger','연결 지연','서버 응답을 기다리고 있다.');
+    const room=WORLD.roomAt(reader.floor,reader.x,reader.z)?.id;
+    const g=game.science,m=game.music;
+    if(game.day===1 && room==='science' && !g.sealed && !g.watched && g.due && g.pursuing &&
+       (clock>=g.due-4000 || g.strikeAt!=null && clock>=g.strikeAt-4000)){
+      return show('danger','과학실',g.pursuing===seat?'모형이 내 쪽으로 온다.':'모형이 동료를 노린다.');
+    }
+    if(phase && phase!=='clear'){
+      return show(phase,$('bellDetail').textContent,room==='corridor'+reader.floor?'발을 움직이지 마.':'복도로 나가지 마.');
+    }
+    const partner=Object.values(game.players).find(p=>p.id!==seat);
+    if(partner?.trapped){
+      const e=game.lockup,age=clock-(e?.knockAt??-Infinity);
+      const knock=e?.id===partner.id && e.freedAt==null && !partner.away && age>=0 && age<1450;
+      return show('danger','2-B 사물함',knock?'똑, 똑. 동료의 신호다.':'동료가 갇혀 있다.');
+    }
+    if(phase==='clear')return show(phase,'방송 종료','종이 멎었다.');
+    if(game.day===2 && m.due && !m.sealed){
+      const end=RULES.finalDeadline(m),inside=RULES.shadowInside(m);
+      const call=m.progress===3?'인장 '+(m.imprints||0)+'/3':clock<m.hushUntil?'문고리 너머의 정적':
+        m.guardBy?'문틈을 비추고 있다.':m.steadyBy?'추를 잡고 있다.':
+        inside?'그림자가 문턱을 넘었다.':'그림자가 다가온다.';
+      return show(inside || end-clock<=15000?'danger':'music','4회 종료까지 '+timeLeft(end,clock),call);
+    }
+    strip.hidden=true;
+  }
   function bellHud(clock){
     const phase=RULES.bellPhase(game,clock),cue=$('bellCue');
-    const strip=$('readingBell');
-    strip.hidden=!(session && phase && panel && !own().trapped && ['inspect','map','journal','pause','glass'].includes(panel));
     cue.hidden=!phase||own().trapped;
-    if(cue.hidden)return;
+    if(cue.hidden){readingWarning(clock,phase);return;}
     cue.setAttribute('data-phase',phase);
     const warning=phase==='warning',clear=phase==='clear';
     const seconds=Math.ceil(((warning?game.bell.ringAt:game.bell.endAt)-clock)/1000);
@@ -2190,11 +2231,7 @@
       call='발은 그대로. '+where+' 바닥에 물소리가 난다.';
     }else if(hall)call='종이 멎을 때까지 움직이지 마.';
     setText($('bellCall'),call);
-    if(!strip.hidden){
-      strip.setAttribute('data-phase',phase);
-      setText($('readingTime'),$('bellDetail').textContent);
-      setText($('readingCall'),clear?'종이 멎었다.':hall?'발을 움직이지 마.':'복도로 나가지 마.');
-    }
+    readingWarning(clock,phase);
   }
   function lockerHint(clock){
     const e=game.lockup;
