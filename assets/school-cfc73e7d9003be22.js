@@ -5753,6 +5753,18 @@ function lockerVisit(game,clock,cell){
     nod:.077-.42*near+.013*breath-.20*recoil,
     iris:.19*(1-gaze)-.12*gaze+.15*ease(2370,2440)-.08*tip};
 }
+// A short lid closure with a longer release, at unequal intervals. Game time
+// keeps both views of one student in phase even when only the glass is visible.
+function investigatorLife(clock,id){
+  const millis=(clock+(id==='p2'?1120:0))%18100;
+  const t=millis<4200?millis-1970:millis<8500?millis-6010:
+          millis<12300?millis-10250:millis-15090;
+  const u=Math.max(0,Math.min(1,t<80?t/80:(210-t)/110));
+  const phase=clock*.001+(id==='p2'?3.08:0);
+  const breath=Math.sin(phase*1.54+.21*Math.sin(phase*.51));
+  return [u*u*(3-2*u),breath,Math.sin(phase*1.54-.36),Math.sin(phase*2.2)];
+}
+
 function createSchoolRenderer(canvas) {
   const gl = canvas.getContext('webgl', {alpha:false, antialias:true, powerPreference:'low-power'});
   if (!gl) throw new Error('WebGL을 시작할 수 없습니다. 브라우저의 그래픽 가속 설정을 확인해 주세요.');
@@ -5811,7 +5823,35 @@ function createSchoolRenderer(canvas) {
   const ext=gl.getExtension('ANGLE_instanced_arrays');
   const batches=typeof ext?.drawElementsInstancedANGLE==='function' &&
     typeof ext.vertexAttribDivisorANGLE==='function'?ext:null;
+  // The same movement is evaluated for the partner and for each virtual eye.
+  // Keep the feet, torch hand, lens axis and the actual camera fixed.
+  const studentPose=`
+    uniform mediump vec4 studentLife;
+    void animateStudent(inout vec3 p,vec2 uv,bool head){
+      float chest=smoothstep(1.,1.365,p.y)*(1.-smoothstep(.13,.24,abs(p.x)));
+      float breath=studentLife.y*chest;
+      p.y+=.0018*breath;
+      p.z+=.0016*breath*(1.-smoothstep(1.35,1.57,p.y));
+      if(head){
+        p.z+=.0009*studentLife.z*smoothstep(1.44,1.59,p.y);
+        float x=abs(p.x)/.000511,y=521.+(1.468-p.y+.0018*breath)/.000484;
+        if(uv.x>3.5){
+          float tip=smoothstep(161.,290.,y)*smoothstep(.071,.108,p.z);
+          p.x+=.0013*studentLife.w*tip;
+          p.z+=.0011*studentLife.z*tip;
+        }else if(uv.x<1.1 && p.z>.068 && x>27. && x<103.){
+          // The lid follows the curve of the globe. The skin above it follows
+          // the descending crease, while the canthi remain stationary.
+          float r=(x-65.)/35.;
+          float arc=max(0.,1.-r*r);
+          float travel=studentLife.x*arc*(1.-smoothstep(0.,17.,abs(y-279.-7.*r*r)));
+          p.y-=.0017*travel;
+          p.z+=.0008*travel;
+        }
+      }
+    }`;
   const vert = `
+    ${studentPose}
     attribute vec3 pos, norm, col;
     attribute vec2 uv, surface;
     ${batches?'attribute vec4 placement, finishAndHeight;':''}
@@ -5903,7 +5943,8 @@ function createSchoolRenderer(canvas) {
         float nod=clamp(asin(clamp(wristTilt.y,-1.,1.)),-.49,.54);
         mat2 tilt=turnY(nod*smoothstep(1.42,1.472,pos.y));
         vec2 neck=vec2(1.49,.012);
-        localPos.yz=neck+tilt*(pos.yz-neck);
+        animateStudent(localPos,uv,true);
+        localPos.yz=neck+tilt*(localPos.yz-neck);
         localNormal.yz=tilt*norm.yz;
         vec2 toEye=normalize(eye.xz-offset.xz);
         figurePoint.w=dot(toEye,vec2(spin.x,-spin.y));
@@ -6006,6 +6047,7 @@ function createSchoolRenderer(canvas) {
           localPos=vec3(0.,basinShape.z,-.0174)+basinShape.w*(pos+flight);
         }
       }
+      if(surface.x< -4.4 && surface.x> -4.9 && surface.y==0.)animateStudent(localPos,uv,false);
       vec2 mapping=uv;
       vec3 colour=col;
       ${batches?`
@@ -6048,16 +6090,50 @@ function createSchoolRenderer(canvas) {
   // In profile, the near eyelid and lip must remain visible all the way
   // to the silhouette, where the frontal projection has almost no area.
   const portraitSample=`
+    uniform mediump vec4 studentLife;
+    // A narrow travelling fold covers the iris. Read upper-lid skin from
+    // directly above each eye on the same plate, retaining its skin tone.
+    vec3 eyelid(sampler2D plate,vec3 openEye,vec2 pixel,float r){
+      float blink=studentLife.x;
+      if(abs(r)>1.24 || pixel.y<264. || pixel.y>310.)return openEye;
+      float tip=clamp(r,-1.,1.);
+      float edge=291.-3.*tip;
+      float arc=max(0.,1.-tip*tip);
+      float upper=edge-13.*arc,lower=edge+7.5*arc;
+      float crease=mix(upper,lower-2.8*arc,blink);
+      float glint=1.-smoothstep(.45,2.2,length(vec2(31.*r+2.,pixel.y-285.)));
+      openEye+=vec3(.19,.21,.22)*glint*(1.-blink);
+      if(blink<.001)return openEye;
+      float y=pixel.y;
+      float mask=(1.-smoothstep(.93,1.19,abs(r)))*smoothstep(upper-7.,upper-.6,y);
+      mask*=1.-smoothstep(crease,crease+1.8,y);
+      float sourceY=upper-5.+clamp((y-crease)*.23,-5.,0.);
+      vec3 lid=texture2D(plate,vec2(pixel.x,sourceY)/vec2(2022.,778.)).rgb;
+      float lash=(1.-smoothstep(.26,2.38,abs(y-crease)))*(.52+.48*arc);
+      float fold=1.-smoothstep(.8,4.3,abs(y-crease+11.*arc));
+      lid=lid*(.97+.065*arc)*(1.-.61*lash-.1*fold);
+      float lowerFold=(1.-smoothstep(lower,lower+4.,y))*smoothstep(crease,crease+1.,y);
+      vec3 bottom=mix(openEye,lid*.77,lowerFold*smoothstep(.79,1.,blink)*(1.-smoothstep(.92,1.11,abs(r))));
+      return mix(bottom,lid,mask*smoothstep(0.,.21,blink));
+    }
+    // Rest-space cloth detail follows the jacket even when the wearer moves.
+    vec3 studentCloth(sampler2D plate,vec2 p,float m){
+      vec2 grain=p*vec2(1.11,1.);
+      vec2 weave=vec2(grain.x+.28*grain.y,grain.y-.33*grain.x);
+      vec2 chart=vec2(1276.,707.)+vec2(106.,53.)*sin(weave*27.);
+      vec3 serge=texture2D(plate,chart/vec2(2022.,778.)).rgb;
+      float fiber=clamp(dot(serge,vec3(.33))-.17,-.08,.08);
+      if(m< -4.76)return vec3(1.03,.96,.94)*(1.+1.3*fiber);
+      if(m< -4.66)return vec3(.91,.95,1.)*(1.+1.8*fiber);
+      if(m< -4.55)return vec3(1.04,1.06,1.1)*(1.+.88*fiber);
+      return vec3(.91,.94,.99)*(1.+2.25*fiber);
+    }
     vec3 portraitSkin(sampler2D plate,vec2 uv,vec4 point){
       float x=point.x/.000511,y=point.y,z=point.z/.000484;
       float yaw=point.w;
-      if(y>96. && y<300. && uv.y*778.<y-14.)
-        return texture2D(plate,uv).rgb;
-      if(y>258. && y<385. && abs(x)>138. && abs(z)<52.){
-        vec2 helix=vec2(x>0.?819.-z:1712.+z,y)/vec2(2022.,778.);
-        return mix(texture2D(plate,uv).rgb,texture2D(plate,helix).rgb,
-                   smoothstep(.45,.86,abs(yaw)));
-      }
+      // The ear and each raised lock carry an unbroken Blender chart.
+      bool lock=uv.x>3.5;
+      if(!lock && uv.x>1.5)return texture2D(plate,uv-vec2(2.,0.)).rgb;
       float neck=smoothstep(500.,586.,y);
       float ty=y+37.*pow(max(0.,1.-y/125.),2.);
       float inset=clamp((185.-y)/95.,0.,1.)*max(0.,abs(x)-94.)*.32;
@@ -6067,25 +6143,64 @@ function createSchoolRenderer(canvas) {
       float sy=ty-(7.*lips+3.*smoothstep(440.,506.,y))*smoothstep(130.,212.,z);
       float eye=smoothstep(226.,270.,y)*(1.-smoothstep(301.,338.,y));
       float sx=z*.978 + eye*smoothstep(123.,171.,z)*13.;
+      // Match the iris on both plates before the camera crosses the cheek.
+      // Depth alone traces the same side-eye colour twice on the curved lid.
+      float socket=eye*smoothstep(126.,166.,z)*smoothstep(8.,31.,abs(x));
+      // At grazing angles the bridge occludes the inner corner. Carry the
+      // foreshortened iris out onto the visible slope of the globe.
+      float iris=64.+21.*smoothstep(.89,.999,abs(yaw));
+      sx=mix(sx,205.+(iris-abs(x))*.68,socket);
       sx+=lips*8.*smoothstep(127.,201.,z);
       if(sy>394.)sx=min(sx,247.-11.*smoothstep(417.,428.,sy));
       sx-=smoothstep(177.,260.,z)*(1.-smoothstep(182.,246.,y))*18.;
-      float nearSide=abs(yaw)>.60 && z>145.?yaw:x;
-      float maxY=509.-14.*smoothstep(118.,165.,z);
+      // Continue a little way down the neck on each profile. A clamped
+      // row here would stretch skin grain into long lines under the ear.
+      float jaw=smoothstep(86.,164.,z);
+      float maxY=mix(536.,495.,jaw);
+      sy-=.45*(1.-jaw)*max(0.,sy-474.);
       sx+=smoothstep(463.,502.,y)*max(0.,-sx-58.)*.9;
-      vec2 side=vec2(nearSide>0.?819.-sx:1712.+sx,min(sy,maxY));
+      vec2 side=vec2(x>0.?819.-sx:1712.+sx,min(sy,maxY));
       vec2 back=vec2(1274.-x*.92,min(ty+3.,509.));
       float split=129.+19.*(1.-smoothstep(184.,258.,y))+42.*smoothstep(439.,510.,y);
       float frontal=smoothstep(split-38.,split+38.,z);
-      float turn=smoothstep(.765,.972,abs(yaw));
+      float turn=smoothstep(.765,.985,abs(yaw));
       frontal*=1.-turn*(1.-smoothstep(483.,523.,y));
       frontal=mix(frontal,1.,neck);
       frontal*=1.-.77*smoothstep(478.,516.,y)*(1.-smoothstep(516.,555.,y))*(1.-smoothstep(121.,199.,z));
       float rear=(1.-smoothstep(-109.,-48.,z))*(1.-smoothstep(508.,557.,y));
       vec2 size=vec2(2022.,778.);
-      vec3 top=mix(texture2D(plate,side/size).rgb,texture2D(plate,back/size).rgb,rear);
-      float underChin=smoothstep(496.,525.,y)*(1.-smoothstep(525.,581.,y))*smoothstep(48.,124.,z);
-      return mix(top,texture2D(plate,front/size).rgb,frontal)*(1.-.21*underChin);
+      // Sample each chart with its own continuous derivatives. Switching
+      // UVs in one lookup would draw a blurred vertical seam on the throat.
+      vec3 profile=mix(texture2D(plate,vec2(1712.+sx,side.y)/size).rgb,
+                       texture2D(plate,vec2(819.-sx,side.y)/size).rgb,
+                       smoothstep(-12.,12.,x));
+      // Remove the photographed ear on the underlying temple. Its rim is
+      // a separate surface, and the crease must stay shaded during turns.
+      if(y>243. && y<400. && abs(z)<65.){
+        float d=length(vec2((z-.26*(y-321.))/39.,(y-321.)/64.));
+        float shadow=(1.-smoothstep(.82,1.16,d))*(1.-smoothstep(20.,44.,z));
+        float dir=x>0.?-1.:1., centre=x>0.?819.:1712.;
+        vec2 hair=vec2(centre+dir*(.45*z-62.),y);
+        vec2 skin=vec2(centre+dir*(.45*z-15.),402.+.55*(y-350.));
+        vec3 base=mix(texture2D(plate,hair/size).rgb,texture2D(plate,skin/size).rgb,
+                      smoothstep(319.,345.,y+.53*z));
+        profile=mix(profile,base*.87,shadow);
+      }
+      vec3 top=mix(profile,texture2D(plate,back/size).rgb,rear);
+      vec3 straight=texture2D(plate,front/size).rgb;
+      if(y>263. && y<311. && z>135.){
+        straight=eyelid(plate,straight,front,(abs(x)-64.)/31.);
+        top=eyelid(plate,top,side,(205.-sx)/23.);
+      }
+      vec3 surface=mix(top,straight,frontal);
+      if(lock){
+        vec3 strand=texture2D(plate,uv-vec2(4.,0.)).rgb;
+        // Let adjacent tufts pick up the local flow of dark scalp hair.
+        float ink=1.-smoothstep(.16,.35,surface.r);
+        return mix(strand,surface,.54*ink);
+      }
+      float underChin=smoothstep(475.,522.,y)*(1.-smoothstep(522.,597.,y))*smoothstep(40.,115.,z);
+      return surface*(1.-.16*underChin);
     }`;
   const frag = `
     #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -6620,10 +6735,12 @@ function createSchoolRenderer(canvas) {
             }
           }
         }
-        silver=withInvestigators(silver,coords);
         float grain=texture2D(tex,(vec2(.018)+fract(coords*vec2(5.,2.))*.96)/4.).r;
         float edge=min(min(coords.x,1.-coords.x)*2.8,min(coords.y,1.-coords.y));
-        silver=mix(silver,vec3(.32,.35,.31),.18+min(.24,t*.016));
+        // The far wall is hazier than a face held up to the glass.
+        vec3 haze=vec3(.32,.35,.31);
+        silver=mix(silver,haze,(.08+min(.24,t*.016))/.9);
+        silver=mix(withInvestigators(silver,coords),haze,.10);
         silver=mix(vec3(.26,.24,.17)*grain,silver,smoothstep(.004,.012+(1.-grain)*.085,edge));
         vec3 reflected=silver*(.90+.10*grain)*(.23+.75*fixture.w+.27*torchOnGlass())+lensGlow(r);
         // Keep a complete inscription above each basin, clear of the centre rail.
@@ -6907,8 +7024,12 @@ function createSchoolRenderer(canvas) {
         gl_FragColor=vec4(reflection,1.);return;
       }
       vec3 base=tint;
-      if(abs(m+4.25)<.05){
+      bool face=abs(m+4.25)<.05;
+      bool uniformCloth=m< -4.4 && m> -4.9;
+      if(face){
         base*=portraitSkin(foyerInk,coords,figurePoint);
+      }else if(uniformCloth){
+        base*=studentCloth(foyerInk,coords,m);
       }else if(m<-.5) {
         vec4 ink=m<-8.5?texture2D(contactMap,coords):m<-7.5?texture2D(mirrorInk,coords):
                  m<-3.5?texture2D(foyerInk,coords):texture2D(labels,coords);
@@ -7124,6 +7245,15 @@ function createSchoolRenderer(canvas) {
       }
       illumination+=vec3(1.,.925,.776)*lamp*cone*(.39+.61*max(0.,dot(n,-toSurface)))*2.18/(1.+dist2*.075);
       illumination+=partnerLight(n);
+      if(face){
+        // A broad diffuse lobe keeps direct flashlight highlights below
+        // clipping, with a softer falloff along cheekbones and under the jaw.
+        float light=dot(illumination,vec3(.26,.62,.12));
+        float edge=1.-max(0.,dot(n,-toSurface));
+        vec3 wrap=mix(illumination,vec3(light),.13);
+        illumination=wrap*(1.-.21*smoothstep(1.30,2.85,light));
+        illumination+=vec3(.092,.109,.126)*edge*edge*min(1.,light);
+      }
       if(linen && style.y> -17.5){
         illumination+=vec3(.21,.32,.44)*lamp*max(0.,dot(n,vec3(.81,.54,.18)));
       }
@@ -7406,6 +7536,7 @@ function createSchoolRenderer(canvas) {
   if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
   gl.useProgram(program);
   const uniforms={};
+  uniforms.studentLife=gl.getUniformLocation(program,'studentLife');
   uniforms.pendulumTurn=gl.getUniformLocation(program,'pendulumTurn');
   for(const name of ['wristTilt','partnerPos','partnerAim','castCentre','castAxes','castPose'])uniforms[name]=gl.getUniformLocation(program,name);
   uniforms.study=gl.getUniformLocation(program,'study');
@@ -7911,8 +8042,14 @@ function createSchoolRenderer(canvas) {
   if(SCHOOL_PROPS.investigatorUV && SCHOOL_PROPS.investigatorJPEG && typeof Image!=='undefined'){
     portraitPending=true;
     const map=decodeBlock(SCHOOL_PROPS.investigatorUV);
-    for(let i=0;i<map.byteLength;i+=6)
-      investigatorUV.set(map.getUint16(i,true),[map.getUint16(i+2,true)/65535,1-map.getUint16(i+4,true)/65535]);
+    const parts=SCHOOL_PROPS.investigatorParts||[];
+    let part=0;
+    for(let i=0;i<map.byteLength;i+=6){
+      const id=map.getUint16(i,true);
+      while(part<parts.length && parts[part][1]<=id)part++;
+      const layer=part<parts.length && parts[part][0]<=id?parts[part][2]:0;
+      investigatorUV.set(id,[layer*2+map.getUint16(i+2,true)/65535,1-map.getUint16(i+4,true)/65535]);
+    }
     const photo=new Image(),block=SCHOOL_PROPS.investigatorJPEG;
     const url=typeof block==='string'?null:URL.createObjectURL(new Blob([block],{type:'image/jpeg'}));
     photo.onload=()=>{
@@ -8141,6 +8278,13 @@ function createSchoolRenderer(canvas) {
         if(name==='grand'){
           if(hex==='#e6ddc5')joint=-20-Math.round(p[0]/WORLD.keybed.step+25.5);
           if(hex==='#2d2c2a')joint=-90;
+        }
+        if(name==='rescuer' && investigatorTexture && mat===FABRIC && !joint &&
+           p[1]>.84 && hex!=='#c7b78d'){
+          const fabric=hex==='#e1dcc8'||hex==='#dfd7bb'?-4.6:
+            hex==='#482d29'||hex==='#916744'?-4.7:hex==='#592637'?-4.8:-4.5;
+          corner(p,normal,tint,fabric,0,[p[0]+.52*p[2],p[1]-.29*p[2]],.22+.78*ao);
+          return;
         }
         corner(p,normal,tint,mat,joint,null,.17+.83*ao,hex==='#a07349');
       }
@@ -10581,6 +10725,7 @@ function createSchoolRenderer(canvas) {
   // axis, the inspection camera moves, or the torch is below the real view.
   function makePortrait(){
     const vs=`
+      ${studentPose}
       attribute vec3 pos,norm,col;
       attribute vec2 surface,uv;
       varying mediump vec3 portraitUV;
@@ -10597,7 +10742,9 @@ function createSchoolRenderer(canvas) {
       void main(){
         vec3 v=pos,n=norm;
         bool head=surface.y< -18.5;
-        portraitUV=vec3(uv,head?1.:0.);
+        bool suit=surface.x< -4.4 && surface.x> -4.9;
+        portraitUV=vec3(uv,head?1.:suit?surface.x:0.);
+        if(head||suit)animateStudent(v,uv,head);
         vec2 across=turn(pose.x+pose.z)*vec2(1.,0.);
         headPoint=vec4(pos.x,521.+(1.468-pos.y)/.000484,pos.z,
                        dot(normalize(eye.xz-offset.xz),across));
@@ -10645,6 +10792,7 @@ function createSchoolRenderer(canvas) {
       void main(){
         vec3 c=colour;
         if(portraitUV.z>.5)c*=portraitSkin(facePlate,portraitUV.xy,headPoint);
+        if(portraitUV.z< -4.4)c*=studentCloth(facePlate,portraitUV.xy,portraitUV.z);
         gl_FragColor=vec4(c,1.);
       }`;
     const pass=gl.createProgram();
@@ -10656,10 +10804,11 @@ function createSchoolRenderer(canvas) {
     gl.linkProgram(pass);
     if(!gl.getProgramParameter(pass,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(pass));
     const loc={};
-    for(const name of ['eye','offset','pose','pane','extent'])loc[name]=gl.getUniformLocation(pass,name);
+    for(const name of ['eye','offset','pose','pane','extent','studentLife'])loc[name]=gl.getUniformLocation(pass,name);
     // Use the long axis for the width of the basins or the height of the
     // corridor glass. Both rooms share one colour and depth allocation.
-    const scale=canvas.width>=960 && gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)>=1536?1.5:1;
+    const limit=Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),gl.getParameter(gl.MAX_TEXTURE_SIZE));
+    const scale=canvas.width>=1152 && limit>=2048?2:canvas.width>=700 && limit>=1536?1.5:1;
     const w=1024*scale,h=448*scale,texture=gl.createTexture(),depth=gl.createRenderbuffer(),target=gl.createFramebuffer();
     gl.useProgram(pass);gl.uniform1i(gl.getUniformLocation(pass,'facePlate'),7);gl.useProgram(program);
     gl.activeTexture(gl.TEXTURE0+7);
@@ -10681,7 +10830,8 @@ function createSchoolRenderer(canvas) {
       gl.deleteProgram(pass);
       return false;
     }
-    function drawActor(p,turn,step){
+    function drawActor(p,turn,step,clock){
+      gl.uniform4f(loc.studentLife,...investigatorLife(clock,p.id));
       gl.uniform3f(loc.offset,p.x,WORLD.relativeHeight(p.floor,p.x,p.z),p.z);
       gl.uniform4f(loc.pose,p.yaw||0,p.fitting?-.72:p.pitch||0,turn,step);
       actors.peer??=actor('peer');
@@ -10691,7 +10841,7 @@ function createSchoolRenderer(canvas) {
         drawGeometry(actors.lens);
       }
     }
-    return function(pane,camera,peers,turn,width,height){
+    return function(pane,camera,peers,turn,width,height,clock){
       const gap=camera.x-pane.x;
       gl.bindFramebuffer(gl.FRAMEBUFFER,target);gl.viewport(0,0,w,h);
       gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -10703,8 +10853,8 @@ function createSchoolRenderer(canvas) {
       gl.uniform4f(loc.pane,gap,pane.z,(pane.low+pane.high)*.5,pane.wash?0:1);
       gl.uniform2f(loc.extent,pane.half,(pane.high-pane.low)*.5);
       const step=camera.glassPose||camera.rollInk?0:Math.max(-1,Math.min(1,((camera.eyeHeight||1.59)-1.59)*40));
-      drawActor(camera.playerPose,turn,step);
-      for(const p of peers||[])if(p&&!p.away&&!p.trapped&&nearPane(p,pane))drawActor(p,0,0);
+      drawActor(camera.playerPose,turn,step,clock);
+      for(const p of peers||[])if(p&&!p.away&&!p.trapped&&nearPane(p,pane))drawActor(p,0,0,clock);
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);
       gl.clearColor(.055,.092,.113,1);gl.viewport(0,canvas.height-height,width,height);
       gl.useProgram(program);
@@ -10727,7 +10877,7 @@ function createSchoolRenderer(canvas) {
     gl.uniform4f(uniforms.reflectedLens,x,y,z,Math.max(0,Math.min(1,(cosine-.90)*11)));
   }
   let portraitPass;
-  function drawMirrors(camera,peers,nearStairs,beat,rollPose,width,height){
+  function drawMirrors(camera,peers,nearStairs,beat,rollPose,width,height,clock){
     for(const pane of mirrors){
       const base=(pane.floor-1)*rise;
       if((pane.floor!==camera.floor&&!nearStairs)||camera.x<=pane.x||!inView(pane.bounds,base))continue;
@@ -10738,7 +10888,7 @@ function createSchoolRenderer(canvas) {
         // This is visual only. Never rotate the real player or puzzle camera.
         const turn=pane.wash && beat?Math.sign(pane.z-self.z)*(.91*beat.hand+.11*beat.strike):0;
         portraitPass??=makePortrait();
-        if(portraitPass)image=portraitPass(pane,camera,peers,turn,width,height);
+        if(portraitPass)image=portraitPass(pane,camera,peers,turn,width,height,clock);
       }
       if(image){
         let opacity=.97*Math.min(1,(18-camera.x)/4);
@@ -10920,7 +11070,7 @@ function createSchoolRenderer(canvas) {
     if(viewWashroom)drawThirdStall(game,clock);
     if(nearStairs){bind(plans[other].opaque,0,(other-1)*rise);drawPlacements(other);}
     bind(plans[floor].opaque,0,floorBase);drawPlacements(floor);bind(stairsMesh);
-    drawMirrors(camera,peers,nearStairs,beat,rollPose,width,height);
+    drawMirrors(camera,peers,nearStairs,beat,rollPose,width,height,clock);
     if(game?.day===1 && !game.practice && game.mystery?.paneAt!=null &&
        floor===1 && viewRoom?.id==='class1a' && inView(paneBounds))
       drawDutyPane(game.mystery,clock);
@@ -11014,6 +11164,7 @@ function createSchoolRenderer(canvas) {
       if(!inView({x1:peer.x-.96,x2:peer.x+.96,z1:peer.z-.96,z2:peer.z+.96,
         y1:-.14,y2:2.08,portal:portals[peer.floor].get(roomId)},ground,true))continue;
       const tilt=peer.fitting?-.72:(peer.pitch||0);
+      gl.uniform4f(uniforms.studentLife,...investigatorLife(clock,peer.id));
       gl.uniform2f(uniforms.wristTilt,Math.cos(tilt),Math.sin(tilt));
       actors.peer??=actor('peer');
       if(investigatorTexture){
@@ -12135,7 +12286,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
   function reflectedPose(view){
     const p=own();
     if(game?.phase!=='active'||!p||p.trapped||p.away||instrument||panel==='inspect')return null;
-    const body=pose();
+    const body={...pose(),id:seat};
     if(wiping||calling){
       // The inspection camera moves, the player's feet do not. Face its
       // virtual image behind the pane without changing puzzle or network aim.
