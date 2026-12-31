@@ -148,6 +148,36 @@ const WORLD = (() => {
     switchback('central',11.86,14.34,16.82,true),
     switchback('east',51.39,53.37,55.35,false)
   ];
+  // Two desk taps on track 13, then the same interval through the party wall.
+  // Use the recorded syllable, not the current reel position or a timer.
+  // This also works with old saves and the redacted letters of a co-op peer.
+  const eastLatch={
+    replyMs:[2340,2770],
+    ready(s){
+      return s?.phase==='active' && !s.practice && !s.eastOpen &&
+        Boolean(s.mystery?.bookFound && s.mystery.roll?.letters?.[2]);
+    },
+    pose(s,floor,now=s?.tickAt??0){
+      const roll=s?.mystery?.roll,touch=s?.eastLatch;
+      const loose=floor===1 && (this.ready(s) || (s?.eastOpen && roll?.letters?.[2]));
+      const age=touch?.at==null?Infinity:Math.max(0,now-touch.at);
+      // Distances in metres. The two impacts lower the shackle in stages.
+      // The spring motion is cosmetic and never delays an interaction.
+      const kick=t=>t>=0 && t<540 ? Math.sin(t*.043)*Math.exp(-t/150):0;
+      let drop=0;
+      if(loose){
+        const elapsed=roll?.eastEchoAt==null?Infinity:now-roll.eastEchoAt;
+        for(const delay of this.replyMs){
+          const t=elapsed-delay;
+          const lowered=roll.eastReplayed?1:Math.max(0,Math.min(1,t/82));
+          drop+=.044*lowered+.037*kick(t);
+        }
+      }
+      if(!s?.eastOpen && touch?.floor===floor)drop+=.065*kick(age);
+      const fall=s?.eastOpen?Math.min(1,age/360)**2:0;
+      return {drop,fall};
+    }
+  };
   const regions = [
     [
       ['restroom', '화장실', 0,0,11.25,north],
@@ -539,7 +569,10 @@ const WORLD = (() => {
   spot('dutyPane','유리창의 손자국',1,35.65,6.20,{x:dutyPane.x,z:dutyPane.z-.091,targetY:1.56});
   spots.dutyPane.readAfter=3300;
   spot('broadcastLog','숙직 일지',1,28.02,3.58,{x:28.22,z:2.91,targetY:.857});
+  // Aim over the chair at the four PA meters, clear of the sheet on the right.
+  spot('paMixer','방송실 차단기',1,29.33,4.40,{x:29.33,z:2.615,targetY:1.175});
   spot('stallKey','녹슨 열쇠',1,8.26,3.77,{x:8.26,z:2.98,targetY:.05});
+  spot('looseThread','젖은 실밥',1,8.26,3.77,{x:8.26,z:2.98,targetY:.006});
   spot('heartCabinet','잠긴 보관함',1,23.24,1.86,{x:24.38,z:1.85,targetY:1.12});
   spot('chalkCode','지워진 악보',2,1.14,1.87,{x:.278,z:2.10,targetY:1.56});
   spot('mirrorCode','김이 서린 거울',1,1.52,3.77,{x:washroom.mirror.x,z:glass.z,targetY:1.70});
@@ -604,6 +637,17 @@ const WORLD = (() => {
     const f=flightAtX(s,x);
     const absolute=z<=s.landing.z2?s.landing.y:f.base+f.rise*(z-f.bottomZ)/(f.topZ-f.bottomZ);
     return absolute-(floor-1)*floorHeight;
+  }
+  // Floor IDs on the stairs record the entrance, not the current height.
+  // A dropped book rests on a solid tread, above the smooth walking ramp.
+  function stairBookPosition({x,z}){
+    const stair=stairAt(x,z);
+    if(!stair)return null;
+    const {landing}=stair;
+    if(z<=landing.z2)return {x,y:landing.y,z:Math.min(z,landing.z2-.16)};
+    const f=flightAtX(stair,x),going=(f.topZ-f.bottomZ)/f.steps;
+    const i=Math.min(f.steps-1,Math.floor((z-f.bottomZ)/going));
+    return {x,y:f.base+(i+1)*f.rise/f.steps,z:f.bottomZ+(i+.5)*going};
   }
   function canStand(floor,x,z,radius=.23,washState,now=Date.now(),cast) {
     const plan=floors[floor];
@@ -678,7 +722,7 @@ const WORLD = (() => {
   };
   const spawn={floor:1,x:6.08,z:14.1,yaw:-2.43,pitch:-.17,lamp:true};
   const title={floor:2,x:4.36,z:8.78,yaw:1.46,pitch:.015,lamp:true};
-  return {width,depth,floorHeight,stairs,routes,floors,spots,lightSwitches,spawn,title,washroom,washEntry,stallPose,stallSweep,propBounds,blocksLamp,basinVolume,canStand,move,roomAt,stairAt,relativeHeight,lockup,keybed,keyView,nameTag,rollGlass,rollView,lid,lidView,musicPulls};
+  return {width,depth,floorHeight,stairs,eastLatch,routes,floors,spots,lightSwitches,spawn,title,washroom,washEntry,stallPose,stallSweep,propBounds,blocksLamp,basinVolume,canStand,move,roomAt,stairAt,relativeHeight,stairBookPosition,lockup,keybed,keyView,nameTag,rollGlass,rollView,lid,lidView,musicPulls};
 })();
 if(typeof globalThis!=='undefined') globalThis.WORLD=WORLD;
 if(typeof module!=='undefined' && module.exports) module.exports=WORLD;
@@ -797,7 +841,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   };
   function operateTape(s,p,motion,now){
     const r=s.mystery.roll,tape=r.tape;
-    if(!['back','next','play'].includes(motion) || s.practice || !s.mystery.bookFound ||
+    if(!['back','next','play'].includes(motion) || s.practice || !p || p.away || !s.mystery.bookFound ||
        tape?.at==null || !canRead(s,p,'rollTape'))return '';
     if(!p.lamp && !s.lights.class1c)return '녹음기 눈금이 안 보인다. 책상에 불빛이 필요하다.';
     const track=tape.track+(motion==='back'?-1:motion==='next'?1:0);
@@ -806,16 +850,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     r.tape={track,motion,at:now};
     if(motion!=='play')return track+'번. '+(motion==='back'?'릴이 한 칸 거꾸로 돌았다.':'테이프가 한 칸 앞으로 감겼다.');
     if(track!==13)return voices[track];
+    if(!s.eastOpen && r.letters[2])r.eastReplayed=true;
     r.letters[2]=r.pupil[2];
-    return '「13번, …'+r.letters[2]+'!」 이름의 끝 글자만 들린다. 바로 옆에서 누군가 책상을 두 번 친다.';
+    const voice='「13번, …'+r.letters[2]+'!」 끝 글자만 들린다. 누군가 책상을 두 번 친다.';
+    if(s.eastOpen)return voice;
+    r.eastEchoAt=now;
+    return voice+(s.eastLatch?.floor===1?' 릴이 멎자 아까 당긴 사슬이 같은 박자로 울린다.':
+      ' 릴이 멎자 동쪽 벽 너머에서 쇠고리가 같은 박자로 울린다.');
   }
+  const rollRetry='「네 쪽에서 읽는 이름이 내 쪽에서도 똑같이 보일까?」';
   function callName(s,p,answer,now){
     if(!rollReady(s,p))return '거울 속 아이가 입을 다물었다.';
     const r=s.mystery.roll;
     r.seen=true;
     if(answer!==r.letters.slice().reverse().join('')){
       r.retryAt=now+3800;
-      return '입김이 목덜미에 닿았다. 「거울 속에서는 끝부터 읽어.」';
+      return '입김이 목덜미에 닿았다. '+rollRetry;
     }
     r.released=true;r.releasedAt=now;
     return '「네.」 거울 속 아이가 손을 들었다. 현관에서 신발 한 켤레가 사라졌다.';
@@ -836,6 +886,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     const lines=['여백에 번진 글씨 · 13번　'+r.letters.map(v=>v||'□').join(' ')];
     if(r.vent)lines.push('2-B 사물함　손전등을 끄자 쪽지에 「1-B　13번」이 비쳤다. 누군가 번호에 빨간 동그라미를 쳤다.');
     if(r.trace)lines.push(r.shoes?'복도에서 본뜬 발자국. 젖은 실내화 밑창에도 같은 자리가 닳아 있다.':
+      r.traceNight===2?'내가 멈춰도 젖은 발소리는 나를 지나쳐 갔다. 뒤축에 딱 한 줄이 비었다. 현관의 분실 실내화장 아래에도 물이 고여 있었다.':
       '하교 종이 멎자 젖은 발자국이 남았다. 뒤축에서 딱 한 줄이 비었다. 현관의 분실 실내화장에서도 물이 떨어진다.');
     if(r.shoes)lines.push('현관 13번 칸　왼쪽에 1-B, 오른쪽에 13. 이름을 지운 자리가 아직 젖어 있다.');
     if(a)lines.push('1-B 출석부　성만 남고 이름 두 글자는 긁혀 있다. 손도 대지 않은 빨간 연필이 13번에 동그라미를 두 번 쳤다. 화살표는 「1-C 방송반」 카세트 도장을 가리켰다.');
@@ -854,11 +905,41 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   function pullLit(s,p){
     return p.lamp || (s.lights.music && w().roomAt(p.floor,p.x,p.z)?.id==='music');
   }
+  // Bit zero is the leftmost circuit. The two end switches have one neighbour.
+  const paFlips=[0b0011,0b0111,0b1110,0b1100];
+  // XORs of two or three distinct switches. Omit solved, one-press and four-press boards.
+  const paStarts=[4,13,15,9,11,2,10,8,1,5];
+  function mixerAvailable(s,p){
+    return s?.day===2 && s.phase==='active' && !s.practice && !s.music.startedAt && !s.music.sealed &&
+      p?.floor===1 && !p.away && !p.trapped && p.z>w().spots.paMixer.targetZ;
+  }
+  function canMix(s,p){
+    return mixerAvailable(s,p) && (p.lamp || s.lights.broadcast) && canRead(s,p,'paMixer');
+  }
+  function inspectMixer(s,p,now){
+    if(!mixerAvailable(s,p) || !canRead(s,p,'paMixer'))return '';
+    if(!p.lamp && !s.lights.broadcast)return '스위치가 만져진다. 어두워서 계기판의 눈금이 보이지 않는다.';
+    if(!s.mystery.pa){
+      const mask=paStarts[Math.floor(Math.random()*paStarts.length)];
+      s.mystery.pa={mask,revision:0,last:-1,previous:mask,at:now,usedAt:null};
+    }
+    const pa=s.mystery.pa;
+    if(pa.usedAt!=null)return '퓨즈가 까맣게 탔다. 스위치가 움직이지 않는다.';
+    return pa.mask?'네 회선 아래에 스위치가 하나씩 달렸다. 불이 켜진 회선에서 잡음이 샌다.':'계기판이 전부 멎었다. 스피커에 작은 울림만 남아 있다.';
+  }
+  function switchCircuit(s,p,action,now){
+    const pa=s.mystery.pa,match=/^pa:(0|[1-9]\d*):([0-3])$/.exec(action);
+    if(!match || !pa?.mask || pa.usedAt!=null || +match[1]!==pa.revision ||
+       !Number.isSafeInteger(pa.revision+1) || !canMix(s,p))return '';
+    const last=+match[2],mask=pa.mask^paFlips[last];
+    s.mystery.pa={...pa,mask,previous:pa.mask,last,revision:pa.revision+1,at:now};
+    return mask?'딸깍. 옆 회선의 바늘도 함께 움직였다.':'네 회선의 불이 모두 꺼졌다. 스피커에서 피아노 한 음이 짧게 울렸다.';
+  }
   function create(){
     return {bookFound:false,clockRead:false,deskRead:false,paneAt:null,paneRead:false,broadcastRead:false,knocks:0,knockBy:null,responseAt:0,
       knockX:0,knockZ:0,scareAt:0,answerAt:0,keyRevealed:false,keyTaken:false,cabinetOpen:false,cabinetAt:null,
       ragSpot:ragSpots[Math.floor(Math.random()*ragSpots.length)],chalkAt:null,chalkNotes:[],mirrorAt:null,mirrorNote:'',mirrorRead:false,mirrorKnockAt:null,
-      chestPin:false,stubDriver:false,sealLeft:false,sealRight:false,pullRead:false,roll:newRoll()};
+      chestPin:false,stubDriver:false,sealLeft:false,sealRight:false,pullRead:false,pa:null,roll:newRoll()};
   }
   function mirrorVisible(s,p){
     return Boolean(s && p?.lamp && !s.lights.restroom && s.washroom?.taps.some(Boolean) && canRead(s,p,'mirrorCode'));
@@ -949,6 +1030,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       ragStall2:'흰 천 그림 위로 문 하나가 떠오른다. 물방울 사이로 02가 읽힌다.',
       ragRack:'대걸레 그림의 긴 자루를 따라 물이 흘렀다. 끝에 흰 천 모양만 뽀얗다.'}[s.mystery.ragSpot];
   }
+  const fibers={
+    ragRack:{memory:'흰 실에 회색 올이 섞여 있었다.',
+      note:'흰 실에 뻣뻣한 회색 올이 꼬여 있다. 대걸레를 빨고 나면 양동이에 남던 올이다.',
+      margin:'툭. 벽에 기대 둔 나무 자루가 타일에 부딪혔다.'},
+    ragStall1:{memory:'물방울 소리가 한 번 더 났다.',
+      note:'바닥에 끊어진 흰 실이 붙어 있다. 세면대 쪽 타일에 유난히 많다.',
+      margin:'똑. 수도에서 물이 한 방울 떨어지자 바로 옆 칸에서 같은 소리가 났다.'},
+    ragStall2:{memory:'한쪽 빗장만 울리지 않았다.',
+      note:'물방울에 흰 실이 둥글게 말렸다. 손끝으로 건드리자 문턱 너머 물까지 떨린다.',
+      margin:'철컥, 철컥. 양옆의 빗장이 울렸다. 그 사이의 문만 조용하다.'}
+  };
+  function threadVisible(s,p){
+    return s.day===1 && !s.practice && s.mystery.keyTaken && !s.items.cloth && (p.lamp || s.lights.restroom);
+  }
   function targets(s,p){
     const m=s.mystery,room=w().roomAt(p.floor,p.x,p.z)?.id;
     if(!s.practice && records[room])return [records[room]];
@@ -960,7 +1055,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
         return keys;
       }
       case 'class1a':return s.day!==1?[]:paneReady(s)&&facesPane(p,true)?['deskMemo','dutyPane']:['deskMemo'];
-      case 'broadcast':return s.day===1?['broadcastLog']:findVisible(s,p,'sealRight',room)?['sealRight']:[];
+      case 'broadcast':{
+        if(s.day===1)return ['broadcastLog'];
+        const keys=findVisible(s,p,'sealRight',room)?['sealRight']:[];
+        if(mixerAvailable(s,p))keys.push('paMixer');
+        return keys;
+      }
       case 'science':return findVisible(s,p,'chestPin',room)?['chestPin']:[];
       case 'art':return findVisible(s,p,'stubDriver',room)?['stubDriver']:[];
       case 'empty2':return findVisible(s,p,'sealLeft',room)?['sealLeft']:[];
@@ -971,6 +1071,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
         // Wet glass can always be examined. Only the right light reveals its writing.
         if(s.washroom.taps.some(Boolean))keys.push('mirrorCode');
         if(s.day===1 && m.keyRevealed && !m.keyTaken)keys.push('stallKey');
+        if(threadVisible(s,p))keys.push('looseThread');
         if(s.day===1 && !s.items.cloth && (p.lamp || s.lights.restroom))keys.push(m.ragSpot);
         return keys;
       }
@@ -984,11 +1085,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   }
   function label(s,key,p){
     const m=s.mystery;
+    if(key==='paMixer')return m.pa?'방송실 차단기 다시 보기':'방송실 차단기 살펴보기';
     if(key==='pullNote')return m.pullRead?'연습 쪽지 다시 읽기':'문고리 옆 쪽지 읽기';
     if(finds[key])return finds[key].name+' 줍기';
     if(fragments.includes(key))return ({rollBook:'13번 출석부 펼치기',rollTape:'방송반 녹음기 살펴보기',rollTag:'실내화 주머니 살펴보기'})[key];
     if(key==='rollMirror')return rollReady(s,p)?'13번의 이름 부르기':'전신거울 살피기';
     if(key==='wetTrace')return '마지막 발자국 살펴보기';
+    if(key==='looseThread')return m.threadRead?'실밥 다시 보기':'젖은 실밥 살펴보기';
     if(key==='rollShoes')return '젖은 실내화 살펴보기';
     if(key==='hallClock')return m.clockRead?'시계 밑의 경고 다시 읽기':'멈춘 괘종시계 살피기';
     if(key==='dutyPane'){
@@ -1021,7 +1124,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     const elapsed=s.washKnockAt===null?Infinity:now-s.washKnockAt;
     // A teammate listening at the door must not disturb or extend this attempt.
     if(m.knockBy && m.knockBy!==p.id)return m.responseAt?'문 안쪽에서 누가 숨을 들이켰다.':'동료가 두드린 소리가 아직 울린다.';
-    if(elapsed<450)return m.knocks && !m.responseAt?'너무 빨랐다. 고리가 돌아온 뒤에 두드리자.':'';
+    if(elapsed<450)return m.knocks && !m.responseAt?'너무 빨랐다. 고리가 아직 제자리로 돌아오지 않았다.':'';
     s.washKnockAt=now;
     if(!m.bookFound || !(m.deskRead || m.mirrorRead)){
       if(elapsed<5000)disturb(m,now);
@@ -1033,12 +1136,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     }
     if(m.responseAt){
       disturb(m,now);
-      return '한 번 더 두드리자 대답이 끊겼다. 처음부터 세 번만, 그 뒤엔 듣기만 해야겠다.';
+      return '한 번 더 두드리자 안쪽이 조용해졌다. 처음부터 아무도 없었던 것처럼.';
     }
     m.knocks++;m.knockBy=p.id;m.knockX=p.x;m.knockZ=p.z;
     if(m.knocks<3)return m.knocks===1?'똑.':'똑, 똑.';
     m.responseAt=now+w().washroom.replyDelay;
-    return '똑, 똑, 똑. 쇠붙이가 떨어질 때까지 불을 켜지 말고 가만히 듣자.';
+    return '똑, 똑, 똑. 손을 뗐는데도 안쪽에서 고리가 움직인다.';
   }
   function tick(s,now){
     const m=s.mystery;
@@ -1055,7 +1158,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       Object.values(s.players).some(p=>!p.away && p.floor===2 && chalkVisible(s,p)))m.chalkAt=now;
     if(!m.knockBy || s.day!==1)return;
     const p=s.players[m.knockBy];
-    const interrupted=!p || p.floor!==1 || p.trapped || p.lamp || s.lights.restroom;
+    const interrupted=!p || p.away || p.floor!==1 || p.trapped || p.lamp || s.lights.restroom;
     const moved=p?Math.hypot(p.x-m.knockX,p.z-m.knockZ):Infinity;
     if(!m.responseAt){
       // Let a partial rhythm fade quietly. Only the reply requires absolute stillness.
@@ -1071,8 +1174,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   }
   function use(s,p,key,now){
     const m=s.mystery;
+    if(key==='paMixer')return inspectMixer(s,p,now);
     if(key==='pullNote'){
-      if(!pullLit(s,p))return '종이에 눌린 연필 자국이 있다. 손전등을 비춰 보자.';
+      if(!pullLit(s,p))return '연필 자국이 깊다. 손전등 불빛에 비스듬히 비치면 읽힐 텐데.';
       m.pullRead=true;return pullWarning;
     }
     if(key==='washKnock')return knock(s,p,now);
@@ -1080,7 +1184,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     if(key==='rollMirror'||fragments.includes(key))return register(s,p,key,now);
     if(key==='dutyPane'){
       if(!paneReady(s) || !facesPane(p,true))return '';
-      if(!p.lamp)return '유리 안쪽에 세 줄이 남았다. 손전등을 비춰 보자.';
+        if(!p.lamp)return '유리 안쪽에 세 줄이 남았다. 손전등 없이는 그 사이가 보이지 않는다.';
       if(!m.bookFound)return '현관 벤치의 수첩에 이 그림을 옮길 수 있겠다.';
       m.paneRead=true;
       if(s.items.cloth)return '챙긴 흰 천과 똑같은 모양이다. 그 옆에 세 줄의 물기가 흐른다.';
@@ -1089,7 +1193,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     if(key==='wetTrace'){
       if(m.roll.trace)return '';
       if(!p.lamp)return '바닥에 물기가 남았다. 손전등을 비춰 보자.';
-      m.roll.trace=true;m.roll.traceAt=now;
+      m.roll.trace=true;m.roll.traceAt=now;m.roll.traceNight=s.day;
       return m.roll.shoes?'발자국을 본떴다. 수첩 별지에서 실내화 밑창과 비교해 보자.':
         '뒤축에 한 줄이 비었다. 현관의 분실 실내화 중에 이런 신발이 있었을까?';
     }
@@ -1141,13 +1245,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       case 'stallKey':
         if(m.keyRevealed && !m.keyTaken){m.keyTaken=true;return m.broadcastRead?'03번 열쇠다. 숙직 일지의 약병 도장과 똑같은 그림이 새겨져 있다.':'03번 열쇠를 주웠다. 꼬리표에 약병 그림과 「숙직 일지 참조」가 보인다.';}
         return '';
+      case 'looseThread':
+        if(!threadVisible(s,p) || !canRead(s,p,key))return '';
+        m.threadRead=true;
+        return fibers[m.ragSpot].note;
       case 'heartCabinet':
         if(!m.keyTaken)return '약품장에 붙은 대출표에 「03 · 1-A 청소 당번」이 적혀 있다.';
         if(!m.cabinetOpen){
           m.cabinetOpen=true;m.cabinetAt=now;
           return '열쇠를 돌리자 약품장 안에서 무언가 두 번 뛰었다.';
         }
-        if(cabinetMoving(s,now))return '받침이 저절로 밀려 나온다. 멎을 때까지 기다리자.';
+        if(cabinetMoving(s,now))return '받침이 저절로 밀려 나온다. 아직 손이 닿지 않는다.';
         if(s.items.heart)return '교구를 받치던 자리에 파란 물감이 말라붙어 있다.';
         s.items.heart=true;return '심장을 꺼내고 뒤에 꽂힌 교구 대출표를 수첩에 베껴 뒀다.';
       case 'chalkCode':
@@ -1177,9 +1285,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       case 'deskMemo':return c.deskRead;
       case 'dutyPane':return c.paneRead;
       case 'broadcastLog':return c.broadcastRead;
+      case 'paMixer':return Boolean(c.pa);
       case 'mirrorCode':return s.day===1?c.mirrorRead:Boolean(c.mirrorNote);
       case 'chalkCode':return c.chalkNotes.length===2;
       case 'stallKey':return c.keyTaken;
+      case 'looseThread':return Boolean(c.threadRead);
       case 'heartCabinet':return s.items.heart;
       case c.ragSpot:return s.items.cloth;
       default:return Boolean(finds[key] && c[key]);
@@ -1188,7 +1298,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   function traceRecord(s){
     const r=s?.mystery?.roll;
     if(!r?.trace || r.released || s.practice)return null;
-    return {key:'wetTrace',title:'젖은 발자국',from:'4:44 하교 종　/　복도의 마지막 발자국',
+    return {key:'wetTrace',title:'젖은 발자국',from:r.traceNight===2?'둘째 밤　/　앞질러 간 발자국':'4:44 하교 종　/　복도의 마지막 발자국',
       note:'바닥에서 종이를 떼자 찬물이 손목까지 흘렀다. 뒤축에서 두 번째 줄만 하얗게 비어 있다.',
       lead:r.shoes?'실내화를 뒤집어 보니 밑창 한쪽만 유난히 닳았다. 비어 있는 줄이 어디였지?':
         '현관의 분실 실내화장에 이 자국을 남긴 신발이 있을까?'};
@@ -1309,6 +1419,78 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     return items;
   }
   // Only the reader at the actual writing can see an undiscovered fragment.
+  // The two excerpts are deliberately independent of the hint ladder. Only
+  // an actual observation can supply a page. No answer key or future room
+  // state is read here, even when a peer hands over the notebook mid-read.
+  const connections={
+    'desk-log':'서윤이는 빌린 걸 잃어버렸다고 했다. 그런데 반납란에서 서윤이 이름을 지운 사람은 누구지?',
+    'desk-glass':'거울에 쓴 번호는 지워졌다고 했다. 그 아래 남은 글씨는 누가 썼을까?',
+    'clock-desk':'가만히 있어야 들리는 소리와, 걸을 때만 들리는 소리. 둘 다 내 뒤에서 났다.',
+    'desk-window':'수도에서 샌 물은 아래로 흐를 텐데, 복도 유리엔 왜 손가락 너비로 자국이 남았을까?',
+    'glass-window':'둘 다 유리에 남은 자국이다. 손가락이 먼저 닿은 자리와 나중에 번진 자리가 다르다.',
+    'glass-key':'문 아래에 적힌 건 칸 번호였을까, 열쇠 번호였을까?',
+    'desk-thread':'청소 일지에 남은 하얀 올. 당번이 쓰던 천이 어디에 걸려 찢어졌을까?',
+    'key-thread':'가죽표를 꿰맨 실은 갈색이다. 열쇠를 감쌌던 게 따로 있었을까?',
+    'thread-window':'창에 그려진 천 모서리도 이렇게 풀려 있었다. 그 옆 그림을 어디서 봤더라?',
+    'key-log':'두 약병 그림이 꼭 맞는다. 그런데 한밤중에 흰 커튼 뒤에서 뛰던 건 누구 심장이지?',
+    'clock-key':'발소리가 두 겹이 된 건 복도에서뿐이다. 종이 울릴 때 내가 한 걸음도 떼지 않으면?',
+    'heart-log':'침대는 비어 있었다. 일지에 적힌 소리가 유리문 안에서 나던 바로 그 박동일까?',
+    'heart-pin':'구멍에서 끊긴 파란 금과 둥근 머리의 금. 한 번에 그은 선이라면 원래 각도가 있을 거야.',
+    'driver-pin':'핀의 홈은 하나, 날도 하나. 파란 물감은 두 사람이 따로 묻힌 걸까?',
+    'driver-log':'이젤을 고치던 손에 묻은 파랑이 손잡이와 반납란에 같이 남았다.',
+    'log-pin':'해골 표본을 옮긴 날 사라진 게 이 작은 금속 조각이었구나.',
+    'cloth-left':'자수와 종이를 맞대 보니 갈라진 꽃잎 한쪽만 남는다. 서명 나머지는 원고에 남았을까?',
+    'cloth-right':'천 위에서 끊긴 꽃잎이 도장 가장자리에 이어진다. 도장 틈의 가루는 분필보다 거칠다.',
+    'left-right':'날짜의 높이가 어긋난다. 글씨를 읽는 쪽에서 찢긴 획부터 맞춰 볼까?',
+    'chalk-last':'칠판의 물방울이 떨어질 자리에 거울의 글씨가 꼭 들어맞는다.',
+    'chalk-handle':'세 칸짜리 악보와 네 번 반복된 연주. 네 번째는 음표를 세는 숫자가 아니었구나.',
+    'register-tape':'출석부에 그린 동그라미 두 개. 책상을 친 소리도 두 번이었다.',
+    'latch-tape':'쇠고리가 부딪힌 간격까지 같다. 테이프의 잡음이라면 벽 너머에서 울릴 리 없는데.',
+    'register-shoe':'출석부에서 긁어낸 줄과 한 짝씩 갈라 쓴 반, 번호가 겹친다.',
+    'shoe-trace':'종이를 뒤꿈치에 맞대면 어느 쪽 실내화에만 똑같은 빈 줄이 남을까?',
+    'mirror-tag':'명찰의 화살표를 유리에 비추면 시작점도 같은 쪽일까?'
+  };
+  function compareRecords(s,id,selection=[]){
+    const pages=[],empty={pages,selected:[],thought:''};
+    if(s.book!==id || s.phase!=='active' || s.practice || !s.players[id] || s.players[id].away)return empty;
+    const c=s.mystery,r=c.roll;
+    const record=(seen,key,title,text)=>{if(seen)pages.push({key,title,text});};
+    if(s.day===1){
+      record(c.deskRead,'desk','당번 쪽지','서윤 · 거울에 쓴 번호가 지워졌다. 숙직실 열쇠는 사라졌는데 멈추면 뒤에서 짤랑거린다.');
+      record(c.paneRead,'window','복도 유리','당번 자리 건너편. 물기 위에 손가락이 지나간 자리.');
+      record(c.mirrorRead,'glass','세면대 거울','김이 서린 유리. 「03번 칸 · 문 아래」');
+      record(c.clockRead,'clock','괘종시계','4시 44분. 한 발을 내디디자 뒤에서도 한 발.');
+      record(c.keyTaken,'key','03번 열쇠','약병이 찍힌 가죽표. 뒤에는 종이 울릴 때 복도에서 겹친 발소리.');
+        record(c.threadRead,'thread','젖은 실밥',fibers[c.ragSpot]?.note);
+      record(c.broadcastRead,'log','숙직 일지','흰 커튼과 빈 침대. 약병 도장 옆에 쓰다 지운 김서윤의 이름.');
+      record(s.items.heart,'heart','심장 뒷면','금속판 위에서 파란 금이 구멍을 만나 끊겼다.');
+      record(c.chestPin,'pin','황동 핀','둥근 머리에 일자 홈, 나사산에 묻은 파란 물감.');
+      record(c.stubDriver,'driver','드라이버','납작한 날과 짧은 손잡이에 같은 파란 물감.');
+    }else if(!s.music.sealed){
+      record(s.items.cloth,'cloth','흰 천의 자수','피아노 곁에서 반으로 갈라진 붉은 꽃잎.');
+      record(c.sealLeft,'left','왼쪽 조각','찢긴 도장과 서명. 「마지막 교내 방송」');
+      record(c.sealRight,'right','오른쪽 조각','도장 틈에 낀 나뭇가루. 접힌 자리에 「2-B」.');
+      record(c.chalkNotes.length===2,'chalk','칠판','악보 앞의 두 칸. 끝에는 수도꼭지와 거울 그림.');
+      record(c.mirrorNote,'last','거울에 쓴 음','물기가 걷히자 한 음만 남았다.');
+      record(c.pullRead,'handle','문고리 쪽지','손을 댄 건 한 번. 같은 곡이 네 번.');
+    }
+    if(!r.released){
+      record(r.trace,'trace','본뜬 발자국','뒤축에서 두 번째 줄, 고무가 닿지 않은 자리.');
+      record(r.shoes,'shoe','실내화','왼쪽에 1-B, 오른쪽에 13. 젖은 밑창 한쪽이 닳았다.');
+      record(r.letters[0],'register','출석부','13번의 이름을 긁어내고 빨간 동그라미를 두 번 그렸다.');
+      record(r.letters[2],'tape','출석 녹음','13번을 부른 뒤 책상을 두 번 두드렸다.');
+      record(r.eastEchoAt!=null && s.eastLatch?.floor===1,'latch','비상계단','사슬에 걸린 고리. 벽 너머에서 철컥, 철컥.');
+      record(r.letters[1],'tag','명찰','붉은 끈 아래 접힌 면. 이름 옆에 그린 화살표.');
+      record(r.seen,'mirror','전신거울','거울 속 아이. 「이름을 돌려줘.」');
+    }
+    const selected=pages.filter(p=>selection.includes(p.key)).slice(0,2);
+    let thought='';
+    if(selected.length===2){
+      const key=selected.map(p=>p.key).sort().join('-');
+      thought=key==='left-right' && !c.sealFit?'모서리를 맞추자 도장 하나가 이어졌다. 꽃잎 사이로 피아노 그림이 비친다.':connections[key]||'두 기록에 함께 남은 흔적이 있을까?';
+    }
+    return {pages,selected,thought};
+  }
   function view(s,id){
     const p=s.players[id],m=s.mystery;
     const visibleChalk=chalkVisible(s,p)?s.music.pattern.slice(0,2):[];
@@ -1324,7 +1506,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
         pattern:complete && s.book===id?s.music.pattern:[]}};
   }
   root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,traceRecord,keyRecord,sealRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,papers,paneTrace,pullWarning,pullLead,pullLit,
-    newRoll,rollNotes,rollLead,rollReady,callName,operateTape,turnTag,cabinetDelay,cabinetMoving,loanCard,loanSlip,takeSlip,mirrorBeat};
+    newRoll,rollNotes,rollLead,rollReady,rollRetry,callName,operateTape,turnTag,cabinetDelay,cabinetMoving,loanCard,loanSlip,takeSlip,mirrorBeat,compareRecords,
+    canMix,switchCircuit,fibers,threadVisible};
   if(typeof module!=='undefined' && module.exports)module.exports=root.MYSTERY;
 })(globalThis);
 
@@ -1341,6 +1524,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   const reach = 1.48, interactionRange = 2.12;
   const dist = (p, q) => Math.hypot(p.x - q.x, p.z - q.z);
   const actors = s => Object.values(s.players);
+  const isFree = p => p && !p.away && !p.trapped;
   const S = k => world().spots[k];
   const darkRooms = () => Object.fromEntries(Object.keys(world().lightSwitches).map(id=>[id,false]));
   const freshWashroom = now => ({taps:[false,false],plugs:[false,false],volumes:[0,0],waterAt:[now,now],
@@ -1359,9 +1543,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   function create(mode = 'solo', now = Date.now()) {
     const model = S('mannequin');
     return {mode:mode === 'solo' ? 'solo' : 'coop', phase:mode === 'solo' ? 'active' : 'waiting',
-      day:1,practice:false,bell:null,lights:darkRooms(),washroom:freshWashroom(now),mystery:mystery().create(),
+      day:1,practice:false,bell:null,afterSteps:null,lights:darkRooms(),washroom:freshWashroom(now),mystery:mystery().create(),
       players:{p1:actor('p1', now)}, items:{heart:false, cloth:false},
-      book:null, bookDrop:{...S('book')}, eastOpen:false, washKnockAt:null, log:[], lastEvent:0, tickAt:now,
+      book:null, bookDrop:{...S('book')}, eastOpen:false, eastLatch:null, washKnockAt:null, log:[], lastEvent:0, tickAt:now,
       science:{sealed:false, installed:false, stand:false, watched:false, due:0, x:model.targetX,z:model.targetZ,
         yaw:0,neck:0,gaze:0,stepAt:null,notch:1+Math.floor(Math.random()*7)},
       music:{sealed:false, ...quietMusic(), pattern:[]}};
@@ -1471,7 +1655,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     return false;
   }
   function targetScore(s,p,key,spot) {
-    if(!spot || spot.floor!==p.floor)return -Infinity;
+    if(!spot)return -Infinity;
+    const dropped=key==='book' && !spot.id;
+    const tread=dropped?world().stairBookPosition(spot):null;
+    if(!tread && spot.floor!==p.floor)return -Infinity;
+    if(key==='east1' && (p.away || room(p)!==spot.room))return -Infinity;
     if(key==='rescue' && (room(p)!==spot.room || p.z<=world().lockup.z))return -Infinity;
     const lightSwitch=key.startsWith('lightSwitch:');
     const fixture=/^(tap|plug|stall):/.test(key);
@@ -1489,7 +1677,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
          blockedReach(world().floors[1],p,{x:glass.x,y,z},1.59,key,s.washroom,s.tickAt))return -Infinity;
       return 1-.014*distance;
     }
-    let x=spot.targetX ?? spot.x,z=spot.targetZ ?? spot.z;
+    let x=spot.targetX ?? spot.x,z=tread?.z ?? spot.targetZ ?? spot.z;
     if(key==='mannequin'){x=s.science.x;z=s.science.z;}
     if(spot.insideX!==undefined && room(p)!==spot.room){
       x=spot.insideX;z=spot.insideZ;
@@ -1498,13 +1686,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     const horizontal=Math.hypot(dx,dz);
     if(horizontal>range)return -Infinity;
     const w=world(),eyeY=1.59+w.relativeHeight(p.floor,p.x,p.z);
-    const dropped=key==='book' && !spot.id;
-    const y=(spot.targetY ?? (dropped ? .10 : targetHeights[key]))+w.relativeHeight(p.floor,x,z);
+    // The two flights share a floor plan, but not a reach through their rail.
+    if(dropped && (tread || w.stairAt(p.x,p.z)) && !clearPath(p.floor,p,tread||spot,.14))return -Infinity;
+    const ground=tread?tread.y-(p.floor-1)*w.floorHeight:w.relativeHeight(p.floor,x,z);
+    const y=(spot.targetY ?? (dropped ? .10 : targetHeights[key]))+ground;
     const dy=y-eyeY,distance=Math.hypot(horizontal,dy);
     const forward=Math.sin(p.yaw)*dx+Math.cos(p.yaw)*dz;
     if(horizontal>.22 && forward<0)return -Infinity;
     const alignment=(forward*Math.cos(p.pitch)+dy*Math.sin(p.pitch))/Math.max(.001,distance);
-    const isClue=['hallClock','wetTrace','deskMemo','dutyPane','broadcastLog','chalkCode','stallKey','heartCabinet'].includes(key)
+    const isClue=['hallClock','wetTrace','deskMemo','dutyPane','broadcastLog','paMixer','chalkCode','stallKey','looseThread','heartCabinet'].includes(key)
       || key.startsWith('rag') || key.startsWith('roll') || Boolean(mystery().finds[key]);
     const angle=key.startsWith('plug:') ? .977 : (fixture || lightSwitch || isClue || key==='rescue') ? .93 : .77;
     if(alignment<angle || blockedReach(w.floors[p.floor],p,{x,y,z},eyeY,key,s.washroom,s.tickAt))return -Infinity;
@@ -1629,7 +1819,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     if(cue && (cue.reader!==s.book || cue.index!==s.music.progress || !duet(s,s.book)))s.music.cue=null;
   }
   function capture(s,p,now,byBell=false) {
-    if(!p || p.trapped) return;
+    if(!isFree(p)) return;
     s.music.cue=null;
     const path=s.bell?.paths?.[p.floor];
     if(byBell && path?.owner===p.id)path.stoppedAt=now;
@@ -1710,6 +1900,71 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       startTrail(s,p,free);
     }
   }
+  // On the second night a second pair of feet keeps time with a long walk.
+  // Stopping lets the other walker pass. Once placed, each floor keeps ONE
+  // physical trail, even if a partner turns around or rejoins the room.
+  const footInterval=410,walkLength=4.8;
+  function canFollow(s){
+    return s.day===2 && !s.practice && s.phase==='active' && s.mystery.bookFound &&
+      !s.mystery.roll.released && (!s.music.startedAt || s.music.sealed);
+  }
+  function tickAfterSteps(s,free,now){
+    if(!canFollow(s)){
+      if(s.afterSteps)s.afterSteps.walk={};
+      return;
+    }
+    const {walk,paths}=s.afterSteps??={walk:{},paths:{}};
+    for(const id of Object.keys(walk)){
+      const p=s.players[id];
+      if(!free.includes(p) || !inHall(p) || p.floor!==walk[id].floor || p.warp!==walk[id].warp ||
+         paths[p.floor] || now-walk[id].stamp>1100)delete walk[id];
+    }
+    for(const p of free){
+      if(!inHall(p) || paths[p.floor])continue;
+      const w=walk[p.id]??={floor:p.floor,warp:p.warp,x:p.x,z:p.z,dist:0,dir:0,at:now};
+      w.stamp=now;
+      const dx=p.x-w.x,dz=p.z-w.z;
+      if(Math.hypot(dx,dz)>.025){
+        // Measure accepted progress along the corridor, not requested inputs,
+        // elapsed time, head turns or movement against a blocked tile.
+        if(Math.abs(dx)>2.35 || Math.abs(dz)>1.15){w.dir=0;w.dist=0;}
+        else if(Math.abs(dx)>.016){
+          if(w.dir*dx<0)w.dist=0;
+          w.dir=Math.sign(dx);
+          w.dist+=Math.abs(dx);
+        }
+        w.at=now;w.x=p.x;w.z=p.z;
+        continue;
+      }
+      if(w.dist<walkLength || now-w.at<380)continue;
+      // Keep both the first heel and the final toe clear of lockers and
+      // walls. Near an end wall the feet pass on the way back instead.
+      const dir=p.x<2.2?1:p.x>53.8?-1:w.dir;
+      const x=Math.max(dir>0?4:.8,Math.min(dir>0?55.2:52,p.x+dir*1.36));
+      const z=Math.max(8.19,Math.min(10.39,p.z+(p.z<9.25?.48:-.48)));
+      paths[p.floor]={owner:p.id,at:now,x,z,side:-dir};
+      delete walk[p.id];
+    }
+  }
+  function followingSteps(s,floor,now=s.tickAt){
+    if(!s.afterSteps || !canFollow(s))return null;
+    const path=s.afterSteps.paths[floor];
+    if(!path || now<path.at)return null;
+    const elapsed=now-path.at,roll=s.mystery.roll;
+    const collected=roll.trace && roll.traceAt>=path.at;
+    const fade=collected?1-(now-roll.traceAt)/900:roll.trace?1-(elapsed-6100)/900:1;
+    if(fade<=0)return null;
+    // Seven fresh prints use the last seven tread indices of the bell trail.
+    const beat=6+elapsed/footInterval;
+    return {...path,floor,beat,fade:Math.min(1,fade),count:Math.min(13,Math.floor(beat)+1),
+      settled:beat>=12.22,targetX:path.x,targetZ:path.z+.096*path.side,targetY:.004};
+  }
+  function followingPace(s,id,now=s.tickAt){
+    const w=s.afterSteps?.walk[id],p=s.players[id];
+    if(!w || !canFollow(s) || !isFree(p) || !inHall(p) || s.afterSteps.paths[p.floor] ||
+      w.floor!==p.floor || w.dist<walkLength || now-w.at>450)return null;
+    return {step:Math.floor((w.dist-walkLength)/1.12),floor:p.floor,dx:-w.dir*.96,dz:p.z<9.2?.47:-.47};
+  }
   // A small visibility graph around the actual lab furniture. Expand each
   // footprint by the plinth radius: two adjacent tables are not a shortcut.
   let laboratory;
@@ -1763,9 +2018,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     }
     return {nextPoint,reachable};
   }
+  function placeCast(s,x,z,now){
+    const g=s.science,bearing=Math.atan2(g.x-x,g.z-z);
+    g.x=x;g.z=z;
+    // The plinth can now occupy a disconnected visitor's saved position.
+    // Prefer the space just vacated by the plinth for a safe return.
+    const p=actors(s).find(q=>q.away && !q.trapped && q.floor===2 && dist(q,g)<.52);
+    if(!p)return;
+    const roomId=room(p);
+    for(let i=0;i<16;i++){
+      const a=bearing+i*Math.PI/8;
+      const spot={x:x+.67*Math.sin(a),z:z+.67*Math.cos(a)};
+      if(world().roomAt(2,spot.x,spot.z)?.id!==roomId ||
+         !world().canStand(2,spot.x,spot.z,.23,s.washroom,now,g) ||
+         !(laboratory??=makeLabRoute()).reachable(p,spot))continue;
+      Object.assign(p,spot,{warp:p.warp+1});
+      return;
+    }
+  }
   function tickCast(s,free,now,dt){
     const g=s.science,anchor=S('mannequin');
-    const visitors=free.filter(p=>!p.away && room(p)===anchor.room);
+    const visitors=free.filter(p=>room(p)===anchor.room);
     g.watched=s.day===1 && !g.sealed && (g.stand || free.some(p=>looking(s,p)));
     if(s.day!==1 || g.sealed || g.watched || !visitors.length){
       if(g.due && g.watched)g.stoppedAt=now;
@@ -1795,7 +2068,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
         const k=travel/distance;
         const next={x:g.x+k*(goal.x-g.x),z:g.z+k*(goal.z-g.z)};
         if(visitors.every(other=>dist(next,other)>=.67)){
-          g.x=next.x;g.z=next.z;g.stepAt=now;
+          placeCast(s,next.x,next.z,now);g.stepAt=now;
         }
       }
     }
@@ -1809,7 +2082,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     capture(s,p,now);
     const empty=free.every(q=>q.trapped || q.floor!==2 ||
       Math.hypot(q.x-anchor.targetX,q.z-anchor.targetZ)>.65);
-    if(empty)Object.assign(g,{x:anchor.targetX,z:anchor.targetZ,yaw:0,neck:0,gaze:0,bow:0});
+    if(empty){
+      placeCast(s,anchor.targetX,anchor.targetZ,now);
+      Object.assign(g,{yaw:0,neck:0,gaze:0,bow:0});
+    }
     Object.assign(g,{due:0,pursuing:null,stepAt:null,stoppedAt:null,strikeAt:null});
   }
   function tickLocker(s,free,now){
@@ -1841,8 +2117,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     s.tickAt=now;
     if(s.phase!=='active') {s.music.cue=null;return;}
     mystery().tick(s,now);
-    const free=actors(s).filter(p=>!p.trapped);
+    // Disconnected seats keep their inventory and can return for a rescue.
+    // Their last pose cannot start a hazard, shield a partner or take a hit.
+    const free=actors(s).filter(isFree);
     tickBell(s,free,now);
+    if(s.day===2)tickAfterSteps(s,free,now);
     tickCast(s,free,now,dt);
     tickLocker(s,free,now);
     if(s.day!==2 || s.phase!=='active' || !s.music.startedAt || s.music.sealed) {s.music.cue=null;return;}
@@ -1852,13 +2131,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       const holder=s.players[music.steadyBy];
       const t=S('metronome');
       // The stand point is on the opposite side of the table for some players.
-      if(!holder || holder.away || holder.trapped || room(holder)!==t.room ||
+      if(!isFree(holder) || room(holder)!==t.room ||
         Math.hypot(holder.x-t.targetX,holder.z-t.targetZ)>interactionRange) music.steadyBy=null;
     }
     while(music.due && now>=music.due) {
       if(music.round===4) {
-        const first=s.players[music.playerStarted];
-        capture(s,inMusic.find(p=>p.id!==music.steadyBy) || inMusic[0] || (!first?.trapped && first) || free.find(p=>!p.trapped),now);
+        const first=free.find(p=>p.id===music.playerStarted);
+        capture(s,inMusic.find(p=>p.id!==music.steadyBy) || inMusic[0] || first || free[0],now);
         resetMusic(s); return;
       }
       music.round++;
@@ -1898,22 +2177,24 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       if(!blockedReach(world().floors[2],p,n,1.59,'pullNote'))return mount;
     }
   }
-  const sharedTargets=['book','rescue','exit','east2','give','washKnock','washEntry'];
+  const sharedTargets=['book','rescue','exit','east1','east2','give','washKnock','washEntry'];
   const dayTargets={
     1:[...sharedTargets,'mannequin'],
     2:[...sharedTargets,'musicDoor','musicRearDoor','piano','metronome']
   };
   function context(s,id,pose) {
     const original=s.players[id];
-    if(!original || s.phase!=='active') return {target:null,kind:'',label:''};
+    if(!original || original.away || s.phase!=='active') return {target:null,kind:'',label:''};
     const p=pose ? {...original,...pose} : original;
     const result=(target,label,kind='use')=>({target,label,kind});
     if(original.trapped) return result('knock',s.mode==='solo' ? '철문 두드리기 ('+original.knocks+'/3)' : '동료에게 노크 신호 보내기');
+    // A locked door can be opened for a missing partner before they reconnect.
     const other=actors(s).find(q=>q.id!==id);
     let key=null,best=-Infinity;
     for(const candidate of dayTargets[s.day]){
-      if((candidate==='east2' && s.eastOpen) || (candidate==='rescue' && !other?.trapped)
-        || (candidate==='give' && (!other || other.trapped || s.book!==id)))continue;
+      if((candidate==='east1' && (s.practice || s.eastOpen)) || (candidate==='east2' && s.eastOpen)
+        || (candidate==='rescue' && !other?.trapped)
+        || (candidate==='give' && (!isFree(other) || s.book!==id)))continue;
       const spot=candidate==='book'?s.bookDrop:candidate==='give'?other:candidate==='washEntry'?world().washEntry.target(p,s.washroom):S(candidate);
       const score=targetScore(s,p,candidate,spot);
       if(score>best){key=candidate;best=score;}
@@ -1922,9 +2203,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       const score=targetScore(s,p,clue,S(clue));
       if(score>best){key=clue;best=score;}
     }
-    if(s.bell && s.tickAt>=s.bell.endAt && !s.mystery.roll.trace && inHall(p)){
-      const mark=dismissalTrail(s,p.floor);
-      if(mark && mark.stoppedAt==null){
+    if(!s.mystery.roll.trace && inHall(p)){
+      const mark=s.day===2?followingSteps(s,p.floor):s.bell && s.tickAt>=s.bell.endAt && dismissalTrail(s,p.floor);
+      if(mark && (s.day===2?mark.settled:mark.stoppedAt==null)){
         const score=targetScore(s,p,'wetTrace',mark);
         if(score>best){key='wetTrace';best=score;}
       }
@@ -1941,6 +2222,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     if(clueLabel)return result(key,clueLabel,key==='rollMirror' && mystery().rollReady(s,p)?'roll':'use');
     if(key==='washEntry')return result(key,s.washroom?.entryOpen===false?'미닫이문 열기':'미닫이문 닫기');
     if(key==='book')return result(key,'괴담 수첩 줍기');
+    if(key==='east1')return result(key,world().eastLatch.ready(s)?'느슨해진 빗장 풀기':'비상계단 사슬 당겨 보기');
     if(key==='give')return result(key,'동료에게 수첩 건네기');
     if(key==='mannequin' && canFit(s))return result(key,'심장 뒷면에 황동 핀 끼우기','fitting');
     if(key==='metronome'){
@@ -1977,6 +2259,31 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     if(actors(s).some(p=>p.trapped))return '동료가 2-B 폐교실에 갇혔다. 창가에서 철문이 울린다.';
     if(lastRollPending(s))return '현관이 열렸다. 2층 거울에서 아직 출석을 부른다.';
     if(s.science.sealed && s.music.sealed)return s.mode==='solo'?'봉인이 끝났습니다. 밖으로 나가세요.':'봉인이 끝났습니다. 동료와 함께 밖으로 나가세요.';
+    const c=s.mystery;
+    if(c.bookFound && !s.book)return bookLocation(s);
+    if(s.practice)return '음악실 봉인 연습 중';
+    if(s.book && s.book!==id)return '동료가 수첩을 들고 있다.';
+    if(s.book===id){
+      if(s.day===2){
+        if(s.music.progress===3)return '건반이 멎은 뒤에도 시계는 간다.';
+        if(s.music.startedAt)return '네 번째 연주의 끝에서 기록이 끊겼다.';
+        if(c.chalkNotes.length===2 && c.mirrorNote)return '악보의 빈칸이 모두 채워졌다.';
+        if(c.chalkNotes.length===2)return '악보 끝에 물자국이 남았다.';
+        if(c.mirrorNote)return '악보 앞 두 칸에서 분필 가루가 묻어난다.';
+        return '찢긴 악보에 세 칸이 비어 있다.';
+      }
+      if(c.threadRead && !s.items.cloth && room(s.players[id])==='restroom')return mystery().fibers[c.ragSpot].memory;
+      if(s.science.installed)return '어깨에 걸린 흰 실밥이 떨린다.';
+      if(s.items.heart && c.chestPin && c.stubDriver)return '두 공구에 같은 색 물감이 묻었다.';
+      if(s.items.heart)return '심장 뒷면의 파란 선이 끊겨 있다.';
+      if(c.cabinetOpen)return '유리문 안쪽에서 맥박이 들린다.';
+      if(c.keyTaken)return '열쇠 꼬리표에 약병이 찍혀 있다.';
+      if(c.keyRevealed)return '문 밑에서 쇳소리가 났다.';
+      if(c.mirrorRead)return '유리에 번진 손자국이 자꾸 떠오른다.';
+      if(c.deskRead)return '쪽지에 지워진 번호 이야기가 있다.';
+      if(c.broadcastRead)return '일지의 반납란에 지운 흔적이 있다.';
+      return '수첩 첫 장에 당번 이름이 적혀 있다.';
+    }
     return '단서를 찾아 괴담의 규칙을 파악하세요.';
   }
   // Fragments on the page are evidence. Keep the deduction behind the
@@ -2009,9 +2316,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       }
     }
     else if(c.cabinetOpen)entries.push('열린 약품장　유리문 안쪽에서 맥박이 더 크게 들린다.');
-    else if(c.keyTaken)entries.push('열쇠 꼬리표　약병 그림 아래 「숙직 일지 참조」');
+    else if(c.keyTaken)entries.push(c.broadcastRead?'열쇠 꼬리표　약병 그림이 숙직 일지의 도장과 꼭 맞는다.':'열쇠 꼬리표　약병 그림 아래 「숙직 일지 참조」');
     else if(c.keyRevealed)entries.push('답이 두 번 들렸다. 문 바로 아래 타일에 무언가 떨어졌다.');
-    if(!c.deskRead && !c.keyRevealed)entries.push('','1-A 청소 당번 · 김서윤',
+    if(!c.deskRead && !c.keyRevealed && !c.keyTaken)entries.push('','1-A 청소 당번 · 김서윤',
       '「내 자리엔 늘 분필 가루가 날린다. 오늘은 복도 창에 누가 얼굴을 붙이고 있어서 쪽지를 반으로 접어 책상 위에 놓았다.」');
     const door=c.keyTaken?filed:entries;
     if(c.deskRead){
@@ -2019,6 +2326,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       if(!s.items.cloth)entries.push('','청소 일지　'+cleaningLog[c.ragSpot]);
       if(c.paneRead)(s.items.cloth?filed:entries).push('','1-A 복도 창에 남은 그림',
         s.items.cloth?'세 줄의 물자국 옆에 그려진 흰 천을 찾았다.':mystery().paneTrace(s));
+    }else if(c.keyTaken && !c.threadRead && !s.items.cloth){
+      // A mirror-first search can bypass the cleaning log entirely.
+      const thread={
+        ragRack:'젖은 흰 실밥에 대걸레에서 빠진 회색 올이 엉켜 있다.',
+        ragStall1:'타일에 흰 실밥이 띄엄띄엄 붙어 있다. 세면대 물소리가 가까워질수록 실밥이 많아진다.',
+        ragStall2:'흰 실밥이 끊긴 문턱에 물이 고였다. 양옆 칸에서 빗장이 동시에 울렸다.'
+      }[c.ragSpot];
+      entries.push('','열쇠가 떨어진 자리　'+thread);
+    }
+    if(c.threadRead){
+      const fiber=mystery().fibers[c.ragSpot];
+      (s.items.cloth?filed:entries).push('','열쇠가 떨어진 자리 · 젖은 실밥',fiber.note,fiber.margin);
     }
     if(c.mirrorRead)door.push('','거울에 맺힌 글씨　「03번 칸 · 문 아래」'+(c.deskRead?'':'　〈1-A 청소 당번〉'));
     if(c.mirrorRead && c.glassReplies)door.push('유리 안쪽의 손이 멎자 작은 손자국이 뒤늦게 번졌다. 박자가 달랐다.');
@@ -2045,7 +2364,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
   const hauntedDoor=m=>m.door==='musicRearDoor'?'뒷문':'앞문';
   function secondNight(s,c,id,filed){
     const m=s.music, chalk=c.chalkNotes,last=c.mirrorNote;
-    const entries=['둘째 밤',scoreLine(s,id)];
+    const entries=['둘째 밤'],scorePage=m.sealed?filed:entries;
+    scorePage.push(scoreLine(s,id));
+    const pa=c.pa;
+    if(pa)(m.sealed || pa.usedAt!=null?filed:entries).push(pa.usedAt!=null?
+      '방송실　틀린 음을 한 번 삼킨 뒤 퓨즈가 끊어졌다.':
+      !pa.mask?'방송실　바늘이 전부 왼쪽으로 누웠다. 잘못 친 음 하나쯤은 들리지 않을 거야.':
+      '방송실　「하나만 내렸는데 옆 바늘도 움직였다. 그날 모든 회선이 잠잠해졌을 때 그 애가 문밖을 지나갔다.」');
     if(lastRollPending(s))entries.push('현관 빗장이 풀렸다. 피아노가 멎은 뒤에도 거울 속 아이는 손을 들고 있다.');
     else if(m.sealed)entries.push('아래층 현관에서 빗장이 풀리는 소리가 났다.');
     else if(m.progress===3)entries.push('건반은 잠잠해졌는데 시계는 간다. 뚜껑에 붉은 도장 자국이 번진다.');
@@ -2057,19 +2382,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       else if(s.mode==='solo')entries.push('피아노 옆 창가에서 추가 흔들릴 때마다 건반이 손끝을 밀어낸다.');
       else entries.push(hauntedDoor(m)+' 틈에서 그 애가 눈을 깜박인다. 창가의 추도, 건반도 한 박자씩 같이 떤다.');
     }
-    if(c.pullRead)entries.push('','문고리 옆 연습 쪽지',mystery().pullWarning,mystery().pullLead(s));
+    if(c.pullRead)scorePage.push('','문고리 옆 연습 쪽지',mystery().pullWarning,mystery().pullLead(s));
     if(s.practice)entries.push('','연습용 덧글','문고리를 잡고 메트로놈의 추를 고정한다. 세 음을 순서대로 누른 뒤 뚜껑에 부적을 붙인다. 건반은 숫자 1~7, 인장은 부적 뒷면 그림 순서로 누른다.');
     else{
       if(s.items.cloth){
         const log=c.sealLeft && c.sealRight?filed:entries;
-        log.push('','흰 천의 자수','피아노 옆에 갈라진 붉은 꽃. 방송 원고에 찍힌 반쪽 도장과 꽃잎 모양이 같다.');
+        log.push('','흰 천의 자수',c.sealRight?
+          '피아노 옆에 갈라진 붉은 꽃. 방송 원고에 찍힌 반쪽 도장과 꽃잎 모양이 같다.':
+          '피아노 옆에 수놓은 붉은 꽃이 반으로 갈라졌다. 방송 원고에도 이런 꽃도장을 썼을까?');
       }
-      entries.push('','악보에 남은 흔적',
+      scorePage.push('','악보에 남은 흔적',
         chalk.length?'칠판에 적혀 있던 두 음　'+chalk.join(' · '):'앞의 두 칸에 분필 가루가 묻었다. 「음악실 칠판을 다 지우고 돌아서면 또 쓰는 소리가 나.」',
-        ...(chalk.length?[last?'칠판의 셋째 칸에도 거울의 음이 붉게 남았다.':'칠판 한구석에 그린 수도꼭지. 물방울이 떨어질 자리에 조그만 거울이 있다.']:[]),
+        ...(chalk.length&&!last?['칠판 한구석에 그린 수도꼭지. 물방울이 떨어질 자리에 조그만 거울이 있다.']:[]),
         last?'거울에 맺힌 셋째 음　'+last+(chalk.length?'':'　그 옆에 칠판 그림이 있다.'):'마지막 칸만 물에 번졌다. 「화장실 거울에 내가 남긴 건 번호뿐이었는데.」');
       if(c.sealFit)entries.push('','찢긴 부적　2-B 책상과 숙직실에서 주운 두 조각. '+mystery().sealRecord(s).lead);
-      else if(c.sealRight && c.sealLeft)entries.push('','두 조각 사이로 붉은 인장이 이어졌다. 종이 뒷면에서 피아노 그림이 비친다.');
+      else if(c.sealRight && c.sealLeft)scorePage.push('','두 조각 사이로 붉은 인장이 이어졌다. 종이 뒷면에서 피아노 그림이 비친다.');
       else if(c.sealRight)entries.push('','오른쪽 조각　날짜 밑의 「2-B」와 연필로 쓴 「판자로 막은 창」. 접힌 틈에서 나뭇가루가 떨어진다.');
       else if(c.sealLeft)entries.push('','왼쪽 조각　「마지막 교내 방송」. 숙직 선생님의 서명이 찢어진 자리에서 끊긴다.');
       else entries.push('','악보 뒷면　「숙직 선생님께. 마지막 교내 방송 때, 제 이름을 부른 건 선생님이셨어요?」 날짜 위에 붉은 도장이 반만 찍혔다.');
@@ -2128,115 +2455,141 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     const c=s.mystery,m=s.music,p=s.players[id];
     if(!p || p.away)return '';
     const here=room(p), hint=(thought,detail)=>more?detail:thought;
+    const dark=place=>here===place && !p.lamp && !s.lights[place];
     if(p.trapped)return hint(lockerThought(s),'철문에 귀를 대니 빗장 쪽에서 쇳소리가 난다.');
     function mirrorQuestion(){
       if(!s.washroom.taps.some(Boolean))return hint(
-        '화장실 거울은 말라 있다. 수도에서 물소리가 나면 유리에 김이 서릴까?',
-        '세면대에 물이 흐르는 동안만 유리에 글씨가 남는 모양이다. 고개를 조금 들어 볼까?');
+        s.day===1?'서윤이는 수도가 샌다고 했다. 화장실 거울에 김이 서리던 날에도 물이 흐르고 있었을까?':
+          '악보 끝에 번진 물자국. 화장실 수도에서 물이 흐를 때 거울엔 뭐가 보일까?',
+        '세면대 위 유리는 마르면 아무것도 안 보인다. 물이 흐르는 동안엔 어떨까?');
       if(s.lights.restroom)return hint(
-        '형광등이 거울에 길게 비쳐서 획이 뭉개진다. 벽의 스위치가 눈에 밟힌다.',
-          '서윤이가 글씨를 읽은 건 형광등이 꺼진 찰나였다. 손전등 하나로 거울만 비추면 그때와 비슷할까?');
+        '거울에 길게 비친 형광등이 획을 가린다. 벽 스위치로 불빛을 걷어 내면 글씨도 사라질까?',
+        '형광등은 유리 전체에 비친다. 손전등처럼 좁은 빛만 남으면 획이 구별될까?');
       if(!p.lamp)return hint(
-        '형광등은 꺼졌다. 김 서린 거울에 손전등 불빛 한 줄기만 닿으면 어떨까?',
-        '물소리가 끊기기 전에 손전등으로 세면대 위 유리만 비추면 붉은 획이 또렷해지겠지.');
+        '물소리는 들리는데 획이 보이지 않는다. 손전등 불빛 한 줄기면 충분할까?',
+        '천장 불은 유리 전체에 비친다. 손전등이라면 세면대 위의 작은 자국만 비출 수 있다.');
       return s.day===1?hint(
         '김 너머로 붉은 획이 어른거린다. 거울 가까이에서 보면 글자로 읽힐까?',
         '세면대 앞에서 거울을 똑바로 보면 획이 겹친다. 칸을 가리키는 숫자 같다.'):
-        hint((c.mirrorRead?'어제 번호가 있던 거울에 다른 자국이 비친다.':'물에 번진 악보처럼 거울에도 자국이 번진다.')+' 저 김을 걷어 내면 뭐가 남을까?',
-          '손전등이 닿은 곳에 붉은 자국이 이어진다. 손끝으로 하나씩 닦다 보면 마지막 음이 드러날 것 같다.');
+        hint((c.mirrorRead?'어제 번호가 있던 거울에 다른 자국이 비친다.':'물에 번진 악보처럼 거울에도 자국이 번진다.')+' 김 아래에 뭐가 있을까?',
+          s.washroom.cleared?'손끝이 스친 자리마다 붉은 획이 이어진다. 아직 뿌연 틈에 나머지가 숨어 있을까?':
+            '유리 위에 누가 손끝으로 김을 걷어 낸 자국이 있다. 그 자리에만 붉은색이 비친다.');
     }
     if(s.day===1){
       if(['warning','ring'].includes(bellPhase(s)))return hint(
-        '종소리가 복도에 남아 있는 동안엔 아무도 먼저 발을 떼지 않았다고 했다.',
-        '내 발소리만 따라오는 것 같다. 종이 멎을 때까지 복도에선 눈만 움직여야겠다.');
-      if(!c.deskRead && !c.mirrorRead && !c.keyRevealed)return hint(
-        '서윤이는 1-A 앞줄에 앉았다고 했다. 복도 창가 책상에 아직 접어 둔 쪽지가 있을까?',
-        '칠판이 코앞이고 창 너머로 복도가 보이는 자리. 반으로 접힌 종이라면 불빛에 모서리가 뜨겠지.');
-      if(!c.keyRevealed){
-        if(c.responseAt)return hint(
-          '문 안쪽에서 기척이 난다. 타일을 긁는 소리가 날 때까지 가만히 있자.',
-          '두 번의 대답은 끝이 아니었다. 불도 발소리도 없이 쇠붙이가 떨어질 때까지 기다렸다고 했다.');
+        '열쇠 꼬리표에 적힌 두 겹의 발소리. 왜 복도에서만 들렸을까?',
+        '종이 울리는 동안 내가 한 발을 떼면 뒤에서도 한 발. 내가 멈추면 그쪽도 멈출까?');
+      if(!c.deskRead && !c.mirrorRead && !c.keyRevealed && !c.keyTaken)return hint(
+        '분필 가루가 날리고 복도 창에 붙은 얼굴까지 보이는 자리. 1-A의 어느 쪽일까?',
+        '칠판 가까이에서 복도 창을 등진 자리라면, 접힌 종이 모서리가 불빛에 도드라질 텐데.');
+      if(!c.keyRevealed && !c.keyTaken){
+        if(c.responseAt){
+          const replied=s.tickAt>=c.responseAt-world().washroom.replyLead[1];
+          return hint(replied?'두 번 답했는데도 안쪽에서 뭔가 끌린다. 가만히 있으면 더 들릴까?':
+            '이쪽 고리는 멎었다. 가만히 있으면 저쪽 소리가 들릴까?',
+            '아직 문틈에 그림자가 있다. 발소리나 불빛에 놀라서 달아나지는 않을까?');
+        }
         if(c.knockBy && c.knockBy!==id)return hint(
-          '동료가 먼저 두드렸다. 내 손까지 섞이면 박자가 흐트러지겠지.',
-          '처음 문을 두드린 손이 끝까지 맡는 편이 좋겠다. 나는 형광등 스위치에서 손을 떼고 있어야지.');
+          '동료가 먼저 두드렸다. 처음 고리를 잡은 손에만 반응하는 걸까?',
+          '동료 쪽에서만 고리 소리가 난다. 형광등 불빛이 새면 그 소리마저 끊길까?');
         if(c.knocks)return hint(
-          '지금까지 '+c.knocks+'번 울렸다. 한 박자씩 숨을 고르며 이어 가야겠다.',
-          '황동 고리에 칼금은 셋. '+(c.knocks===1?'두 번':'한 번')+' 더 울리고 나면 문 너머 차례다.');
+          '지금까지 '+c.knocks+'번 울렸다. 고리가 돌아올 때마다 안쪽의 칼금이 빛난다.',
+          '아직 어두운 금이 남았다. 전부 빛나면 문 안에서도 대답이 올까?');
         if(!c.mirrorRead){
           if(here==='class1a' && !c.paneRead && !s.items.cloth)return hint(
-            '수도 얘기를 적다 말고 서윤이가 돌아본 곳은 등 뒤 복도 창이었다.',
-            '쪽지를 접던 자리에서 유리 쪽으로 불빛을 돌려 볼까? 창에 붙어 있던 그 애가 흰 천을 봤을지도 모른다.');
-          if((here==='class1a' || here==='broadcast') && !c.broadcastRead)return hint(
-            '서윤이가 열쇠를 돌려주려던 숙직실. 그날 밤의 기록이 방송대에 남아 있을지도 모른다.',
-            '마이크 곁에 펼쳐 둔 숙직 일지라면 열쇠를 누가 맡았는지 적혀 있지 않을까?');
+            '서윤이가 수도 얘기를 적던 책상. 등 뒤 복도 창에 붙어 있던 얼굴은 어디로 갔을까?',
+            c.paneAt==null?'쪽지를 접던 자리에서 돌아보면 유리에 뭐가 남아 있을까?':
+              '얼굴이 사라진 뒤 유리에 남은 물기. 손전등이 비치면 그 사이에 뭔가 보일 것 같다.');
+          if(here==='broadcast' && !c.broadcastRead)return hint(
+            '서윤이는 숙직실에서 열쇠를 빌렸다고 했다. 밤에 방송을 맡은 선생님이 그 일을 적어 뒀을까?',
+            '마이크 곁에 펼친 일지라면 열쇠를 빌린 사람의 이름이 남아 있을지도 모른다.');
           return mirrorQuestion();
         }
         if(here!=='restroom' || !nearby(p,S('washKnock')))return hint(
-          '거울에 떠오른 03번. 그 칸의 황동 고리만 빛이 닿지 않았던 것 같다.',
-          '화장실 맨 끝 칸에서 형광등과 손전등을 끄고, 거울 속 손처럼 세 번 천천히 두드려 볼까?');
+          '거울에 떠오른 03번. 빛이 닿지 않을 때 그 칸의 황동 고리는 어떤 소리를 낼까?',
+          c.glassReplies?'형광등도 손전등도 닿지 않는 문틈이라면? 거울 속 손이 세 번 움직이고 멎자 반대편에서 답이 왔었다.':
+            '형광등도 손전등도 닿지 않는 문틈이라면? 거울에는 번호가 적혀 있었다. 문고리엔 어떤 자국이 있을까?');
         if(s.lights.restroom || p.lamp)return hint(
-          '03번 칸 문틈으로 빛이 샌다. '+(s.lights.restroom?'형광등이 아직 켜져 있다.':'손에 쥔 불빛 하나가 이렇게 밝았나.'),
-          '형광등을 꺼도 내 그림자가 보인다. 손전등까지 꺼야 문틈이 캄캄해지겠지.');
-        return hint('03번 문 앞이다. 황동 고리의 칼금이 한 박자씩 끊어져 있다.',
-          '칼금은 셋. 한 박자씩 세 번 두드리고 나면 대답이 끝나도 발을 떼지 않았다고 했다.');
+          '03번 칸 문틈으로 빛이 샌다. '+(s.lights.restroom?'형광등 불빛에 놀란 걸까?':'지금 남은 빛은 내 손에서 나오는 걸까?'),
+          '형광등과 손전등 중 하나만 켜져 있어도 문 아래엔 그림자가 진다. 캄캄할 때도 그럴까?');
+        return hint('03번 문 앞이다. 황동 고리에 남은 칼금은 무슨 박자일까?',
+          '칼금 사이의 간격이 일정하다. 고리가 울릴 때마다 하나씩 짚어 볼까?');
       }
       if(!c.keyTaken)return hint(
-        '타일을 긁던 소리가 멎었다. 문 아래에 뭔가 남았을지도 모른다.',
+        '타일을 긁던 소리가 멎었다. 문 아래로 뭐가 미끄러져 나왔지?',
         '이젠 불빛을 돌려도 되겠지. 03번 문틈에서 미끄러져 나온 쇠붙이라면 바닥에서 반짝일 텐데.');
-      if(!s.items.cloth && (here==='restroom' || s.items.heart))return hint(
-        '청소 당번이 화장실에 두고 갔다는 흰 천이 마음에 걸린다.',
-        clothTraces[c.ragSpot]);
+      const slip=mystery().loanSlip(s,id);
+      const localTool=here==='science'&&!c.chestPin?'chestPin':here==='art'&&!c.stubDriver?'stubDriver':'';
+      const focus=slip?.mine || (localTool===slip?.peer?'':localTool);
+      if(!s.items.cloth && (here==='restroom' || (s.items.heart && (s.science.installed || !focus))))return hint(
+        !c.deskRead?'열쇠를 주운 타일에 붙은 흰 실밥. 화장실 어디에서 풀려 나온 걸까?':
+          c.paneRead?'복도 창의 흰 천 그림. 그 옆에 그려진 모양을 화장실 어디서 봤더라?':
+            '청소 일지에 적힌 하얀 올. 서윤이가 화장실 어디를 닦다가 흘렸을까?',
+        dark('restroom')?'고리 소리는 벌써 멎었다. 이제 손전등 불빛이 타일에 닿아도 괜찮지 않을까?':clothTraces[c.ragSpot]);
       if(!s.items.heart){
-        if(c.cabinetOpen)return hint('자물쇠는 이미 풀렸다. 안에 뭔가 두고 온 건 아닐까?',
-          '약품장 문이 다 열리면 받침 위에 놓인 심장 모형에 손이 닿을 것 같다.');
-        if(here==='infirmary')return hint('열쇠에 새긴 약병과 짝이 맞는 표시가 이 방 어딘가에 있을 텐데.',
-          '침대 너머 약품장에 붙은 표가 눈에 밟힌다. 열쇠와 같은 번호가 적혀 있을까?');
-        return c.broadcastRead?hint('흰 커튼과 약병 그림… 몸이 안 좋은 아이들이 쉬어 가던 방이 떠오른다.',
-          '보건실 침대 곁에서 본 약품장. 일지에 적힌 ‘교구 보관’ 표시도 거기 있었을까?'):
-          hint('열쇠에 새긴 약병 그림. 숙직실 일지에도 이런 표시가 있을까?',
-            '꼬리표에 ‘숙직 일지 참조’라고 적혀 있다. 방송대 마이크 곁에 펼친 공책이 그 일지일까?');
+        if(c.cabinetOpen)return hint(mystery().cabinetMoving(s)?
+          '유리문 안에서 받침이 움직인다. 저 위에서 맥박이 뛰는 걸까?':
+          '자물쇠는 풀렸는데 맥박은 여전하다. 받침 위에 뭐가 남았을까?',
+          '열린 약품장 안에서 받침이 다 나오면 맥박이 뛰는 물건에 손이 닿을 것 같다.');
+        if(here==='infirmary')return hint('이 방에도 열쇠에 새긴 약병과 짝이 맞는 표시가 있을까?',
+          '침대 너머 유리문에 붙은 표. 열쇠 꼬리표와 같은 번호가 적혀 있을까?');
+        return c.broadcastRead?hint('흰 커튼 뒤의 빈 침대와 약병 도장. 학교에서 아픈 아이들이 쉬던 곳일까?',
+          '보건실 침대 곁에도 유리문이 있다면, 일지에 적힌 맥박 소리가 그 안에서 들릴까?'):
+          hint('열쇠에 새긴 약병 그림. 학교에서 약을 잠가 두는 곳은 어디였지?',
+            '침대가 있는 방에 약을 보관했다. 「숙직 일지 참조」라면 방송대에 남은 기록과도 맞춰 볼 수 있겠다.');
       }
-      if(!c.chestPin && (here==='science'||c.stubDriver))return hint(
-        '과학실 실험대에 떨어진 작은 황동 핀이라면 불빛에 먼저 반짝일 텐데.',
-        '복도 쪽 실험대는 해골 표본에서 멀어질수록 어둡다. 그늘에 묻힌 금속이 있을까?');
+      if(s.science.installed)return hint('가슴을 닫아도 눈이 움직인다. 어깨에 걸린 하얀 실밥을 어디서 봤더라?',
+        s.mode==='coop'&&!pinSupported(s,id)?'짝이 손전등으로 눈을 붙들어 주면 흰 천을 펼칠 틈이 생길까?':
+          '화장실에서 챙긴 흰 천의 올과 같다. 불빛에 눈이 멎은 사이 천으로 가려 주면 어떨까?');
+      if(slip?.peer && (c.chestPin || c.stubDriver))return hint(
+        '남은 공구 쪽지는 동료가 가져갔다. 모형은 누가 지켜보고 있지?',
+        '과학실 모형의 유리눈에 불빛이 비치면 받침대가 멈춘다고 했다. 동료가 오는 동안 눈을 떼도 될까?');
+      if(!c.chestPin && (focus==='chestPin' || slip?.peer==='stubDriver' || c.stubDriver))return hint(
+        '해골 표본을 옮긴 날 황동 핀이 사라졌다. 표본을 내려놓은 자리에 떨어졌을까?',
+        dark('science')?'실험대 위가 어둡다. 손전등에 황동은 유리 기구와 다른 색으로 비치겠지.':
+          '과학실 복도 쪽 실험대. 유리 기구 사이에서 황동만 다른 색으로 빛날 텐데.');
       if(!c.stubDriver)return hint(
-        '파란 물감이 묻은 공구라면 미술실에서 이젤을 고칠 때 쓴 게 아닐까?',
-        '창가 작업대에 말라붙은 파란 물감. 일자 홈에 맞는 짧은 드라이버에도 같은 색이 묻었다고 했다.');
-      if(s.science.installed)return hint('가슴을 닫아도 눈이 움직인다. 어깨에 걸린 하얀 실밥이 낯익다.',
-        '화장실에서 챙긴 흰 천이다. 불빛이 얼굴에 머무는 동안 눈까지 덮어 주면 잠잠해질까?');
+        '심장 뒷면의 파란 물감. 이젤을 수리한 사람이 쓴 공구에도 같은 색이 묻었을까?',
+        dark('art')?'작업대 위가 어둡다. 손전등 불빛이라면 물감 사이에 묻힌 금속도 반짝일 텐데.':
+          '미술실 창가 작업대에 말라붙은 물감 사이로 납작한 날이 반짝일지도 모른다.');
       if(s.mode==='solo' && !s.science.stand)return hint(
         '모형을 만지려면 두 손이 다 필요하다. 손전등을 어디에 기대 둘 수 없을까?',
         '모형 앞 받침대라면 예비 손전등을 고정해도 얼굴에 빛이 닿을 것 같다.');
       if(s.mode==='coop' && !pinSupported(s,id))return hint(
-        '한 사람이 모형을 만지는 동안에도 누군가는 저 눈을 보고 있어야 한다.',
+        '두 손으로 가슴을 만지는 동안 저 눈에 맺힌 빛은 누가 붙들어 주지?',
         '짝이 얼굴이나 가슴에 손전등을 비추고 있으면 내 두 손으로 심장의 핀을 맞출 수 있겠다.');
-      return hint('빛이 고정됐다. 심장 뒷면에서 끊긴 파란 물감 자국이 마음에 걸린다.',
-        '모형 가슴에 심장을 대고 드라이버로 핀을 돌리면, 핀 머리의 선과 금속판의 선이 하나로 이어지지 않을까?');
+      return hint('빛이 고정됐다. 심장 뒷면에서 끊긴 파란 선의 나머지는 어디에 있을까?',
+        '모형의 가슴에 걸친 금속판과 핀 머리에 같은 물감이 남았다. 한 번에 그은 선이라면 두 끝이 맞닿았을 텐데.');
     }
-    if(lastRollPending(s))return hint('세 글자가 다 모였는데, 아직 한 명이 대답하지 않았다.',
-      '그냥 현관으로 나갈 수도 있다. 13번을 한 번 더 부른다면 음악실 앞 전신거울에서 불빛을 거둬 볼까?');
+    if(lastRollPending(s))return hint('현관은 열렸다. 그런데 세 글자를 다 찾고도 왜 한 명이 대답하지 않았지?',
+      p.lamp?'13번은 음악실 앞 거울에 있다. 내 불빛이 저 아이의 얼굴을 가리고 있을까?':
+        '13번 명찰의 화살표. 음악실 앞 거울 건너편에서도 글자가 같은 쪽부터 보일까?');
     if(m.sealed)return hint('아래층에서 무거운 빗장이 풀렸다. 처음엔 꿈쩍 않던 문 쪽이다.',
       s.mode==='solo'?'처음 들어온 1층 현관이다. 이제는 바깥 공기가 들어올지도 모른다.':'처음 들어온 1층 현관이다. 둘이 함께 서면 문이 열릴까?');
-    const right=()=>hint('마지막 방송을 마친 사람이 숙직실 방송대 곁에 원고를 내려두고 갔다.',
-      '음량 조절기 곁에 놓인 종이. 날짜 위에 붉은 도장이 반만 찍혀 있다면 그 원고일 텐데.');
-    const left=()=>hint('판자로 창을 막은 2-B 폐교실. 의자가 하나 남은 책상이 떠오른다.',
-      '칠판 가까이 홀로 남은 책상. 나뭇가루와 먼지 사이로 접힌 종이의 붉은색이 보일까?');
-    const board=()=>hint('음악실 창가에서 보면 칠판 가장자리에 지우다 만 분필 자국이 어른거린다.',
-      '피아노 뒤 칠판에 불빛이 닿으면 분필이 움직인다. 앞의 두 음이 남을 때 가까이서 읽어 볼까?');
+    const right=()=>hint('숙직실에서 마지막 방송을 맡았다면 원고에도 이 도장이 남아 있을까?',
+      dark('broadcast')?'마이크 곁이 어둡다. 손전등이 비치면 종이에 번진 붉은색부터 눈에 띌 텐데.':
+        '마이크 곁에 놓인 종이들 중 날짜 위에 붉은 도장이 반만 찍힌 게 있을지도 모른다.');
+    const left=()=>hint(c.sealRight?'판자로 창을 막은 2-B. 나뭇가루가 묻은 종이를 어느 책상에서 접었을까?':
+      '판자로 창을 막은 교실에 책상이 남았다. 마지막까지 여기 앉아 있던 애는 누구였을까?',
+      dark('empty2')?'책상이 어둠에 묻혀 있다. 손전등이 닿으면 먼지 사이로 종이 모서리가 보일 텐데.':
+        '칠판 가까운 책상 위, 먼지 사이로 접힌 종이의 붉은색이 보일까?');
+    const board=()=>hint('악보 앞 두 칸에 묻은 분필 가루. 음악실 창가 쪽 칠판에 지우다 만 마디가 있을까?',
+      dark('music')?'칠판이 너무 어둡다. 손전등 불빛에 분필 가루가 하얗게 뜨지 않을까?':
+        '피아노 뒤 칠판에 빛이 비치면 지웠던 획이 떠오른다. 앞 두 칸에 들어갈 음일까?');
     if(here==='broadcast'&&!c.sealRight)return right();
     if(here==='empty2'&&!c.sealLeft)return left();
     if(c.sealFit)return hint('찢긴 부적 두 조각이 다 모였다. 수첩에 끼워 둔 종이의 먹선을 이어 볼까?',
       c.sealFit.turned?'한쪽 글씨가 거꾸로다. 종이를 반 바퀴 돌리면 붉은 테두리도 맞출 수 있겠다.':
         '글씨는 바로 섰다. 높낮이만 맞으면 끊긴 붉은 테두리가 한 줄이 될 텐데.');
-    if(here==='music'&&!c.chalkNotes.length)return board();
+    if(!c.chalkNotes.length && (p.floor===2 || c.mirrorNote))return board();
     if(!c.mirrorNote)return mirrorQuestion();
     if(!c.sealRight)return right();
     if(!c.sealLeft)return left();
-    if(!c.chalkNotes.length)return board();
-    if(m.progress===3)return hint('소리는 멎었지만 시간은 흐른다. 맞댄 두 조각의 뒷면이 마음에 걸린다.',
-      '피아노 그림 아래의 해와 달, 매화. 부적에 그려진 차례가 뚜껑에 찍을 인장의 차례일까?');
-    if(!m.startedAt)return hint('악보도 부적도 제자리를 찾았다. 경고문 곁에 그려진 손잡이를 어디서 봤더라?',
-      '음악실 문에 달린 황동 고리다. 저걸 쥐는 순간부터 네 번째 곡이 끝날 때까지가 내 시간이다.');
+    if(m.progress===3)return hint('소리는 멎었는데 시계는 왜 계속 갈까? 맞댄 두 조각의 뒷면이 마음에 걸린다.',
+      '피아노 그림 밑에 나란히 그린 무늬. 뚜껑에 번진 인장 자국과 어디가 닮았지?');
+    if(!m.startedAt)return hint(c.pullRead?'연습 쪽지에는 같은 곡이 네 번이라 했다. 첫 소리가 난 순간엔 뭘 쥐고 있었지?':
+      '이미 열린 문인데도 악보에는 문고리를 따로 그려 놨다. 건반보다 먼저 소리를 내는 게 있을까?',
+      '음악실 문에 달린 황동 고리가 박자에 맞춰 떤다. 그 고리에 손을 대면 첫 곡이 시작될까?');
     if(m.steadyBy===id)return hint('내가 추를 붙잡으니 건반이 잠잠해졌다. 연주는 다른 손에 맡겨야겠다.',
       '짝이 세 음을 다 짚을 때까지는 추에서 손을 떼지 않는 게 좋겠다.');
     if(s.mode==='coop' && m.guardBy===id)return hint('불빛을 거두면 그림자가 다시 다가올 것 같다. 건반은 짝에게 맡겨 볼까?',
@@ -2286,6 +2639,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     if(lastRollPending(s))return '음악실 봉인 완료. 문밖 거울에서 “13번”을 부르는 소리가 난다.';
     return s.practice?'음악실 봉인 연습 완료.':'음악실 봉인 완료. 1층 현관으로 돌아가세요.';
   }
+  // A disconnected player cannot block a door. If its moving leaf crosses
+  // the saved pose, leave a clear standing spot on the same side for rejoin.
+  function clearDoorSweep(s,now,stall){
+    const p=actors(s).find(q=>q.away && !q.trapped && q.floor===1);
+    const w=world(),clear=(x,z)=>w.canStand(1,x,z,.23,s.washroom,now);
+    if(!p || clear(p.x,p.z))return;
+    const {frontZ,centres,doorW}=w.washroom;
+    let {x,z}=p;
+    if(stall==null)z+=room(p)==='restroom'?-.55:.55;
+    else if(z>=frontZ)z=frontZ+.36;
+    else {
+      x=centres[stall]+.40;
+      z=frontZ-doorW;
+    }
+    if(clear(x,z))Object.assign(p,{x,z,warp:p.warp+1});
+  }
   function interact(s,id,key,action,now) {
     const p=s.players[id], m=s.music, g=s.science;
     const other=actors(s).find(q=>q.id!==id);
@@ -2305,11 +2674,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     if(action.startsWith('slip:'))return mystery().takeSlip(s,id,action);
     if(action==='read') return s.book===id?'수첩을 펼쳤다.':'수첩이 필요하다.';
     if(action==='give' || (action==='use' && key==='give')) {
-      if(s.book!==id || !other || other.trapped || !Number.isFinite(targetScore(s,p,'give',other))) return '가까이에서 동료를 바라보고 수첩을 건네세요.';
+      if(s.book!==id || !isFree(other) || !Number.isFinite(targetScore(s,p,'give',other))) return '가까이에서 동료를 바라보고 수첩을 건네세요.';
       s.book=other.id;m.cue=null; addLog(s,'수첩을 건넸다.'); return '동료에게 수첩을 건넸다.';
     }
     if(action.startsWith('align:'))return alignSeal(s,p,action);
     if(action.startsWith('seal:'))return pressStamp(s,key,action,now);
+    if(action.startsWith('pa:')){
+      if(key!=='paMixer')return '';
+      const notice=mystery().switchCircuit(s,p,action,now);
+      if(notice && !s.mystery.pa.mask)addLog(s,'방송실의 네 회선이 모두 끊겼다.');
+      return notice;
+    }
     if(action.startsWith('note:')) {
       if(s.day!==2)return '';
       if(key!=='piano' || m.sealed || !m.startedAt) return '건반에 손이 닿지 않는다.';
@@ -2321,6 +2696,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       const note=action.slice(5),index=pitches.indexOf(note);
       if(index<0) return '';
       if(note!==m.pattern[m.progress]) {
+        const pa=s.mystery.pa;
+        if(!s.practice && pa?.mask===0 && pa.usedAt==null){
+          pa.usedAt=now;
+          addLog(s,'방송실 퓨즈가 끊어지며 틀린 음을 삼켰다.');
+          return '딱. 방송실 스피커가 틀린 음을 삼켰다. 퓨즈가 끊겼지만 연주는 이어진다.';
+        }
         capture(s,p,now); resetMusic(s); return '틀린 음. 뒤에서 누군가 손목을 잡았다.';
       }
       m.lastKey={index,at:now};
@@ -2366,9 +2747,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       const [type,n]=key.split(':'),i=Number(n)-1,state=s.washroom;
       if(type==='stall'){
         if(now<state.stallUntil[i])return '';
-        if(actors(s).some(q=>q.floor===1 && world().stallSweep(i,q.x,q.z)))
+        if(actors(s).some(q=>isFree(q) && q.floor===1 && world().stallSweep(i,q.x,q.z)))
           return '문이 움직일 공간이 필요하다. 문에서 한 걸음 비켜서세요.';
         state.stalls[i]=!state.stalls[i];state.stallUntil[i]=now+360;
+        clearDoorSweep(s,now,i);
         return n+'번 칸 문을 '+(state.stalls[i]?'열었다.':'닫았다.');
       }
       state.volumes[i]=world().basinVolume(state,i,now);state.waterAt[i]=now;
@@ -2390,13 +2772,29 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       return light.name+' 조명을 '+(s.lights[light.room]?'켰다.':'껐다.');
     }
     switch(key) {
-      case 'washEntry':return world().washEntry.toggle(s.washroom,s.players,now);
+      case 'washEntry':{
+        const notice=world().washEntry.toggle(s.washroom,actors(s).filter(isFree),now);
+        if(s.washroom.entryChangedAt===now)clearDoorSweep(s,now);
+        return notice;
+      }
       case 'book':{
         const found=s.mystery.bookFound;
         s.book=id;s.bookDrop=null;s.mystery.bookFound=true;addLog(s,'괴담 수첩을 주웠다.');
         return found?'수첩을 되찾았다. 적어 둔 기록이 그대로 남아 있다.':'수첩을 주웠다. 첫 장에 당번 이름이 적혀 있다.';
       }
-      case 'east2': s.eastOpen=true;return '녹슨 빗장이 풀렸다. 비상계단을 걸어서 내려갈 수 있다.';
+      case 'east1': case 'east2': {
+        if(s.eastOpen || p.away)return '';
+        if(key==='east1' && !world().eastLatch.ready(s)){
+          if(s.eastLatch && now-s.eastLatch.at<420)return '';
+          s.eastLatch={floor:1,at:now};
+          return '위층에서 걸어 둔 사슬이 팽팽하다. 자물쇠 오른쪽에 긁힌 자국이 두 줄 있다.';
+        }
+        s.eastLatch={floor:p.floor,at:now};
+        s.eastOpen=true;
+        if(s.mode==='coop')addLog(s,'동쪽 비상계단의 사슬이 풀렸다.');
+        return key==='east1'?'살짝 당기자 사슬이 발밑으로 떨어졌다. 위층으로 길이 뚫렸다.':
+          '녹슨 빗장이 풀렸다. 비상계단을 걸어서 내려갈 수 있다.';
+      }
       case 'musicDoor': case 'musicRearDoor':return openMusic(s,id,key,now);
       case 'rescue': if(other?.trapped) {release(s,other,now); return '동료를 구출했다.';} return '';
       case 'mannequin':
@@ -2433,7 +2831,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       }
       case 'exit':
         if(!g.sealed || !m.sealed) return s.day===1?'현관의 빗장이 잠겨 있다. 위층에서 무언가 질질 끌리는 소리가 난다.':'손잡이를 잡자 위층에서 건반 하나가 울렸다.';
-        if(other && (other.trapped || room(other)!==S('exit').room)) return '동료도 현관에 모여야 한다.';
+        if(s.mode==='coop' && (!isFree(other) || room(other)!==S('exit').room)) return '동료도 현관에 모여야 한다.';
         s.phase='won';addLog(s,'봉인된 구교사에서 탈출했다.');return '탈출 성공.';
       default: return '가까이에 조사할 대상이 없다.';
     }
@@ -2478,9 +2876,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     }
     p.movedAt=now;return true;
   }
-  function step(s,id,pose=null,action='',now=Date.now()) {
+  function step(s,id,pose=null,action='',now=Date.now(),expectedTarget) {
     const p=s.players[id];
     if(!p) return {notice:'참가자를 찾을 수 없습니다.',teleport:false};
+    if(p.away) return {notice:'',teleport:false};
     const warp=p.warp;
     if(action==='restart' && (s.phase==='won' || s.phase==='lost')) {
       const fresh=s.practice?createMusicPractice(now):create(s.mode,now);
@@ -2497,11 +2896,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     if(!accepted || p.warp!==warp) return {notice:'',teleport:true};
     if(s.phase!=='active' || !action || typeof action!=='string') return {notice:'',teleport:false};
     const key=context(s,id).target;
+    // A partner may have picked up the object since the last client view.
+    // An optional target can only veto an action, never grant extra reach.
+    if(action==='use' && expectedTarget!==undefined && (!key || key!==expectedTarget))
+      return {notice:'',teleport:false};
     const readingCard=key==='heartCabinet' && s.day===1 && s.mystery.cabinetOpen;
     const firstGlass=action==='use' && key==='mirrorCode' && s.day===1 && !s.mystery.mirrorRead;
     const scrap=key==='sealLeft'||key==='sealRight';
     const firstPickup=(key==='stallKey'||key==='wetTrace'||scrap) && !mystery().recorded(s,key);
     const notice=interact(s,id,key,action,now);
+    if(action==='use' && key==='paMixer' && mystery().canMix(s,p))
+      return {notice,examined:key,teleport:false};
     if(action==='use' && key==='pullNote' && mystery().pullLit(s,p))
       return {notice,examined:key,mount:world().musicPulls.indexOf(aimedSlip(p)),teleport:false};
     if(firstGlass && s.mystery.mirrorRead && s.mystery.mirrorKnockAt===now)
@@ -2509,7 +2914,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     if(action==='use' && firstPickup && mystery().recorded(s,key))
       return {notice,examined:scrap && s.mystery.sealFit?'sealPair':key,teleport:false};
     if(action==='use' && readingCard && s.items.heart)return {notice,examined:'loanCard',teleport:false};
-    if(action==='use' && ['deskMemo','broadcastLog','rollBook','rollTag','rollTape','rollShoes'].includes(key)
+    if(action==='use' && ['deskMemo','broadcastLog','rollBook','rollTag','rollTape','rollShoes','looseThread'].includes(key)
       && (p.lamp||s.lights[room(p)]) && (key==='rollTape' || key==='rollTag' ?
         s.mystery.bookFound && s.mystery.roll[key==='rollTape'?'tape':'tag']?.at!=null : mystery().recorded(s,key))){
       return {notice,examined:key,teleport:false};
@@ -2520,7 +2925,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     const spot=S(key);
     return spot && room(p)===spot.room && Number.isFinite(targetScore(s,p,key,spot));
   }
-  const rules={create,createMusicPractice,addPlayer,context,objective,lockerThought,notes,journalPages,scoreLine,reflection,supportsPianist,duet,finalDeadline,bellPhase,dismissalTrail,step,tick,pitches,canInspect,pinMark,pinSupported,sealOrder};
+  const rules={create,createMusicPractice,addPlayer,context,objective,lockerThought,notes,journalPages,scoreLine,reflection,supportsPianist,duet,finalDeadline,bellPhase,dismissalTrail,followingSteps,followingPace,step,tick,pitches,canInspect,pinMark,pinSupported,sealOrder};
   root.RULES=rules;
   if(typeof module!=='undefined' && module.exports) module.exports=rules;
 })(globalThis);
@@ -3285,6 +3690,132 @@ function makeRegister(world,build,paint){
     bind(pencil,p.x,p.y,p.z,p.yaw,p.tilt);
   };
 }
+// Fine cotton on the washroom floor. Control points use centimetres on the
+// tile and, where a strand crosses another, millimetres of lift. Each curved
+// cross-section has a shaded crown, two tapered edges and a contact shadow.
+function makeWashroomFibers(spots,build,{paper,glass}){
+  const ivory='#fff8e5',flax='#e8e2ce',damp='#dad6c4',ash='#656660';
+  function fray(m,base,nx,nz,direction,seed,color){
+    // Each loose filament leaves the bundle at a different length and
+    // angle. Use a kink near the root and a single tapered tip.
+    const reach=.008+.007*Math.sin(seed*2.15)**2;
+    const split=.008*Math.cos(seed*1.73);
+    const s=.00042;
+    const p=(along,side,h)=>[base[0]+nz*along*direction+nx*side,base[1]+h,
+      base[2]-nx*along*direction+nz*side];
+    const root=p(0,-s,0),tip=p(reach,split,.00015);
+    const bend=split*.75+.002*Math.sin(seed);
+    const lo=p(.47*reach,bend-s,.0006),hi=p(.47*reach,bend+s,.0006);
+    m.face([root,p(0,s,0),hi,lo],[0,1,0],color,paper);
+    m.face([lo,hi,tip],[0,1,0],color,paper);
+  }
+  function strand(m,path,radius=2.4,color=ivory){
+    const count=(path.length-1)*4,points=[];
+    for(let i=0;i<=count;i++){
+      const j=Math.min(path.length-2,Math.floor(i/4)),t=i/4-j;
+      const a=path[Math.max(0,j-1)],b=path[j],c=path[j+1],d=path[Math.min(j+2,path.length-1)];
+      points.push([0,1,2].map(k=>{
+        const u=b[k]||0,v=c[k]||0,m0=(v-(a[k]||0))*.5,m1=((d[k]||0)-u)*.5;
+        return u+t*(m0+t*(3*(v-u)-2*m0-m1+t*(2*(u-v)+m0+m1)));
+      }));
+    }
+    let prev;
+    for(let i=0;i<=count;i++){
+      const [px,pz,lift]=points[i],a=points[Math.max(0,i-1)],b=points[Math.min(count,i+1)];
+      const dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz)||1;
+      const nx=-dz/length,nz=dx/length;
+      const seed=px+1.37*pz+i;
+      const r=.00034*radius*Math.min(1,.21+.41*Math.min(i,count-i))*(1+.21*Math.sin(2.3*i));
+      const y=.0016+.00055*Math.max(0,lift)+.00016*Math.sin(1.27*i);
+      const x=px*.01+.00062*Math.sin(seed*3.7),z=pz*.01+.00057*Math.sin(seed*2.76);
+      const p=(side,h)=>[x+nx*r*side,h,z+nz*r*side];
+      const row=[p(-1.3,.0011),p(color===damp?2.9:1.63,.0011),p(-1,y),p(0,y+.83*r),p(1,y)];
+      const normals=[[-nx*.87,.49,-nz*.87],[0,1,0],[nx*.87,.49,nz*.87]];
+      if(i===1 || i===count-1){
+        for(let k=0;k<(radius>1.7?4:2);k++)fray(m,row[3],nx,nz,i===1?-1:1,seed+k,color);
+      }else if(i%5===3 && radius>1.7){
+        fray(m,row[3],nx,nz,i%2?1:-1,seed,color);
+      }
+      if(prev){
+        m.face([prev.row[0],prev.row[1],row[1],row[0]],[0,1,0],'#433f34',paper);
+        for(let k=0;k<2;k++){
+          const j=2+k;
+          m.face([prev.row[j],prev.row[j+1],row[j+1],row[j]],
+            [prev.normals[k],prev.normals[k+1],normals[k+1],normals[k]],color,paper);
+        }
+      }
+      prev={row,normals};
+    }
+  }
+  function water(m,x,z,r){
+    // Leave the original grout and tile visible through each bead. Just
+    // its irregular dark wetting edge and two tiny glints catch the light.
+    const p=(u,v,h)=>[(x+u*r)*.01,h,(z+v*r*.84)*.01];
+    function rim(i){
+      const a=i*Math.PI/7,c=Math.cos(a),s=Math.sin(a);
+      const k=1+.073*Math.cos(3*a+x),inner=k-.21-.13*s;
+      return [p(c*k,s*k,.00055),p(c*inner,s*inner,.0011)];
+    }
+    let prev=rim(0);
+    for(let i=1;i<=14;i++){
+      const next=rim(i);
+      m.face([prev[0],prev[1],next[1],next[0]],[0,1,0],i<8?'#464339':'#716b54',paper);
+      prev=next;
+    }
+    m.face([p(-.72,-.24,.0012),p(-.36,-.66,.0015),p(-.02,-.58,.0019),p(-.39,-.22,.002)],
+      [-.33,.87,-.36],'#fffeeb',glass);
+    m.face([p(.4,.22,.0013),p(.66,.19,.0012),p(.49,.51,.0015)],[.27,.92,.27],'#ebe2cf',glass);
+  }
+  function cotton(m){
+    strand(m,[[-8,.1],[-6.8,.5],[-4,1],[-1,0,3],[1.2,-2.5],[3.8,-2.8],[4,-1.8],[2.8,-1.2]]);
+    strand(m,[[-4,1.1],[-1.7,1.3],[.3,-.8,3],[1.4,-2.4]],1.33,flax);
+    strand(m,[[-11,1.8],[-10,1.1],[-9,1.2]],1.2);
+    strand(m,[[1.1,1.9,3],[-.4,2.6,3],[-2.7,2.3],[-4,4]],2.2);
+    strand(m,[[4.9,3.5],[6.5,2.3],[7.8,2.1]],1.85,flax);
+    strand(m,[[9.3,2.4],[10.2,2],[10.4,1.4]],1.1);
+  }
+  const mop=build(m=>{
+    strand(m,[[-7,-7],[-4,-4],[-1,-4.7],[1,-2.5],[-1,.6],[-.4,4.2],[3.1,6.2],[6.4,6]],3.4,ash);
+    strand(m,[[-6.6,-7.7],[-4.4,-4.5],[-1,-5.3],[1.7,-3],[.1,.4],[.5,4,2],[4,6.3],[6,8]],2.2,'#858578');
+    strand(m,[[-3.7,-3.5],[-1.1,-4.1],[.27,-3.1],[.1,-1.5],[-2,2.6],[-1,3.9]],1.95,'#504f48');
+    strand(m,[[-5,-5.8],[-5.1,-7.2],[-6.6,-8.2]],1.2,'#565e5e');
+    cotton(m);
+    strand(m,[[2,3.6],[-.1,5,3],[-2.6,4.5],[-3.1,3.1]],1.6);
+  });
+  const lint=build(m=>{
+    cotton(m);
+    strand(m,[[-11,-3.7],[-8.6,-4.6],[-6,-3.2],[-4,-3.6]],1.9);
+    strand(m,[[-10,6.6],[-8.3,4.9],[-7.2,5.4]],1.3,flax);
+  });
+  const wet=build(m=>{
+    for(const [x,z,r] of [[-6,-2,.63],[-5,-3,.27],[5.8,3.3,.71],[7.2,4.1,.33],
+      [1.8,4.7,.38],[3.4,-3.1,.44],[4.4,-3.7,.2]])water(m,x,z,r);
+    strand(m,[[-8,.4],[-6,.6],[-2,2.3],[1,1.4],[.4,-1.3],[-2,-1.3],[-3,-2.5]],2.6,damp);
+    strand(m,[[-4,.9],[-2,1.9],[.6,1.1],[.7,-.6]],1.5);
+    strand(m,[[3.4,.5],[6,-.2],[7,.9],[9,.8]],2.1);
+    strand(m,[[-6.2,4.5],[-4.1,5.2],[-3.2,4.4]],1.5,damp);
+    strand(m,[[2.4,-.8],[2.1,-2],[1.2,-2.5]],1.4,damp);
+  });
+  const stray=build(m=>strand(m,[[-5,0],[-3.1,1.4],[-.9,.6],[2,1.6],[5.2,-.5]],2.1));
+  const clump=build(m=>{
+    strand(m,[[-7,3.5],[-5,2.1],[-3,2.3],[-1,1.4],[.4,3]],2.2);
+    strand(m,[[1,-4.5],[3.3,-2.2],[6.5,-1.5]],1.9,flax);
+    strand(m,[[-5.6,-4.9],[-4,-4.6],[-2.7,-3.1]],1.5);
+  });
+  const key=spots.stallKey;
+  function site(mesh,x=key.targetX,z=key.targetZ,yaw=0){return {mesh,x,z,yaw};}
+  function hem(id,mesh,dx,dz,yaw){
+    const s=spots[id];
+    return site(mesh,s.targetX+dx,s.targetZ+dz,yaw);
+  }
+  return {
+    ragRack:[site(mop),site(stray,9.36,3.25,-.39),hem('ragRack',mop,-.41,-.14,1.1)],
+    ragStall1:[site(lint),site(stray,6.28,3.45,.47),site(clump,4.69,2.91,-.85),
+      hem('ragStall1',lint,-.24,.43,1.67)],
+    ragStall2:[site(wet),site(wet,6.47,2.79,-.34),hem('ragStall2',stray,-.29,.39,1.3)]
+  };
+}
+
 function makeInvestigationProps(world,meshBuilder,signTexture,mat,portals){
   const {paper,metal,wood,paint}=mat;
   function build(model){const m=meshBuilder();model(m);return m.finish();}
@@ -3544,9 +4075,14 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat,portals){
   interior(keyBounds,S.stallKey);
   interior(shoeBounds,S.rollShoes);
   const clothBounds={};
+  const fibers=makeWashroomFibers(S,build,mat);
   for(const id of ['ragRack','ragStall1','ragStall2']){
     const s=S[id];
     clothBounds[id]=interior({x1:s.targetX-.4,x2:s.targetX+.4,z1:s.targetZ-.4,z2:s.targetZ+.4,y1:0,y2:.28},s);
+    for(const patch of fibers[id]){
+      const {x,z}=patch;
+      patch.bounds=interior({x1:x-.16,x2:x+.16,z1:z-.16,z2:z+.16,y1:0,y2:.012},s);
+    }
   }
   const joined=finds.filter(f=>f.day===2);
   function draw(camera,game,bind,now,heart,cloth,inView,register){
@@ -3578,6 +4114,11 @@ function makeInvestigationProps(world,meshBuilder,signTexture,mat,portals){
       if(mystery&&!game.items.cloth && game.day===1){
         const spot=S[mystery.ragSpot];
         if(spot&&(!inView||inView(clothBounds[mystery.ragSpot])))bind(cloth,spot.targetX,.010,spot.targetZ,-.24);
+        if(!game.practice && mystery.keyTaken)for(const patch of fibers[mystery.ragSpot]||[]){
+          const dx=camera.x-patch.x,dz=camera.z-patch.z;
+          if(dx*dx+dz*dz>25)continue;
+          if(!inView||inView(patch.bounds))bind(patch.mesh,patch.x,0,patch.z,patch.yaw);
+        }
       }
     }else if(camera.x<10 && (!inView||inView(boardBounds,rise))){
       musicBoard(game,camera,now,bind,rise);
@@ -4186,14 +4727,21 @@ function makeSchoolPrints(c,cast){
     });
   });
   tile('meter',928,1152,288,180,'#dfc389',()=>{
-    for(let j=0;j<=30;j++){
-      const a=(j-17)*.048,x=144+Math.sin(a)*152,y=190-Math.cos(a)*152;
-      const v=j%5?8:16,t=j<22?ink:'#a5331b';
-      line(x,y,x-v*Math.sin(a),y+v*Math.cos(a),t,j%5?1:3);
-      if(j%5===0)text(['20','10','7','5','3','0','+3'][j/5],x+16*Math.sin(a),y-15*Math.cos(a),14,t);
+    // The printed arc and the moving needle pivot both sit 174 pixels
+    // below the upper edge of this 288 by 180 insert.
+    const dark='#342b1f',hot='#ac2616';
+    for(let j=0;j<=32;j++){
+      const a=(j-16)*.05,s=Math.sin(a),v=Math.cos(a);
+      const long=j%4===0,r=long?115:124,col=j>=20?hot:dark;
+      line(144+s*135,174-v*135,144+s*r,174-v*r,col,long?3.6:1.5);
+      if(long)text(['−20','10','7','5','3','0','1','2','+3'][j/4],144+154*s,174-154*v,16,col,29);
     }
-    text('VU',142,102,24,ink);text('LEVEL',143,125,11,ink);
-    frame(3,3,282,174,'#63422f',7);
+    c.beginPath();c.arc(144,174,134,-Math.PI/2-.805,-Math.PI/2+.2);c.strokeStyle=dark;c.lineWidth=3;c.stroke();
+    c.beginPath();c.arc(144,174,134,-Math.PI/2+.2,-Math.PI/2+.815);c.strokeStyle=hot;c.lineWidth=12;c.stroke();
+    text('VU',144,101,30,dark);text('LEVEL',144,126,12,dark);
+    // Soft shadow from the bezel, with a narrow reflection in the glass.
+    for(let j=0;j<17;j++)frame(j,j,288-2*j,180-2*j,j<6?'#4a33199c':'#67462324',2);
+    line(12,42,40,13,'#fffbe447',7);line(13,59,58,13,'#fffbe426',3);
   });
   tile('seal',928,1332,288,156,'#e6cf97',()=>{
     if(typeof drawSealFace==='function'){
@@ -4230,7 +4778,10 @@ function makeSchoolPrints(c,cast){
       line(x+1,y,z+1,y+15.2,'#ffeab580',1.4);
     }
   });
-  tile('mix',1216,1152,768,336,'#404945',()=>{
+  // Share the existing mixer print area with its breaker. Nothing spills
+  // into the sign cells, sheet fragments or scratched recorder desk.
+  tile('mix',1216,1152,768,284,'#404945',()=>{
+    c.scale(1,284/336);
     for(let i=0;i<11;i++){
       const x=(i+.5)*768/11;
       line(x-34,8,x-34,313,'#b7b9a272',1.5);
@@ -4243,6 +4794,23 @@ function makeSchoolPrints(c,cast){
       rect(x-25,292,50,23,i===10?'#b06349':'#c1b892');text(i+1,x,304,16,ink);
       for(let j=0;j<2;j++)circle(x,49+j*57,21,'#161b1a',6);
     }
+  });
+  tile('paPlate',1216,1436,370,52,'#d4bb80',()=>{
+    frame(5,5,360,42,'#564126',2);
+    rect(11,10,93,32,'#853523');
+    text('방 송',58,26,23,'#ffedbd',82);
+    text('회 선 차 단 기',232,27,29,'#30281b',230);
+  });
+  for(let i=0;i<4;i++)tile('paLine'+i,1586+i*80,1436,80,52,'#c5bda3',()=>{
+    frame(4,4,72,44,'#67543b',1.8);
+    c.translate(40,27);c.scale(1.28,1);
+    text(String(i+1),0,0,43,'#241d17',51,'Arial, sans-serif');
+  });
+  tile('paRocker',1906,1436,78,52,'#262b29',()=>{
+    for(let j=0;j<4;j++)line(5,3+j,73,3+j,'#ffffff18',1);
+    line(39,9,39,22,'#f4e5c3',4);
+    circle(39,37,6,'#e1dac1',2.3);
+    line(8,48,70,48,'#0c110e',2);
   });
   tile('clock',0,1488,304,304,'#ecdfbd',()=>{
     for(let i=0;i<60;i++){
@@ -5765,6 +6333,91 @@ function investigatorLife(clock,id){
   return [u*u*(3-2*u),breath,Math.sin(phase*1.54-.36),Math.sin(phase*2.2)];
 }
 
+// Corridor enamel is painted once into the same 256 × 80 atlas cells as
+// the ordinary labels. The map keeps the full room names from the plan.
+function paintHallSign(c,text,type){
+  const classroom=/^([12]-[A-C]) (교실|폐교실)$/.exec(text);
+  const turn=type==='direction',stair=turn || text.endsWith('계단');
+  const green=stair || type==='landing' || text==='비상구';
+  const paper=green?'#204d42':'#dcd2b4',ink=green?'#f5ebca':'#17241f';
+  c.fillStyle=paper;c.fillRect(0,0,256,80);
+  c.strokeStyle=ink;c.lineWidth=2;c.strokeRect(5,5,246,70);
+  c.textAlign='center';c.textBaseline='middle';
+  function write(value,x,y,size,width,color=ink){
+    c.fillStyle=color;
+    c.font='bold '+size+'px Arial, Malgun Gothic, sans-serif';
+    c.fillText(value,x,y,width);
+  }
+  if(classroom){
+    write(classroom[1],85,43,71,130);
+    if(classroom[2]==='폐교실'){
+      // An old reassignment stamp leaves the original class number intact.
+      c.save();c.translate(195,40);c.rotate(-.044);
+      c.fillStyle='#773e30';c.fillRect(-41,-29,82,58);
+      write('폐교실',0,-11,26,76,paper);
+      write('분실물',0,14,23,72,paper);
+      c.restore();
+    }else{
+      c.fillStyle='#746e59';c.fillRect(156,16,2,48);
+      write('교실',197,43,35,70);
+    }
+  }else if(stair){
+    c.fillStyle=ink;
+    if(turn){
+      // Facing the east end wall, the stair door lies to the viewer's left.
+      c.beginPath();c.moveTo(19,40);c.lineTo(48,13);c.lineTo(48,32);
+      c.lineTo(72,32);c.lineTo(72,48);c.lineTo(48,48);c.lineTo(48,67);
+      c.closePath();c.fill();
+    }else{
+      for(let i=0;i<4;i++)c.fillRect(20+i*13,53-i*12,14,12+i*12);
+      c.lineWidth=5;c.beginPath();c.moveTo(20,42);c.lineTo(49,15);c.stroke();
+    }
+    write(text==='중앙 계단'?'중앙계단':'비상계단',157,43,46,157);
+  }else{
+    const name=text.replace(' · ','·');
+    write(name,128,43,name.length>4?39:58,216);
+  }
+  c.fillStyle=ink;
+  for(const x of [12,244]){c.beginPath();c.arc(x,40,2.4,0,Math.PI*2);c.fill();}
+}
+
+// Locations on the front of the original PA desk, in metres relative to its
+// Blender origin. The close-up and the normal walkable room share this rack.
+const paRack={
+  centre:-.1515,step:.243,meterY:1.197,needleY:1.137,needleZ:-.016,
+  switchY:1.075,switchZ:-.011,capZ:.018,aimY:1.176,aimZ:-.030,lens:1.78,
+  lane(i){return this.centre+(i-1.5)*this.step;}
+};
+function paMixerView(bounds){
+  const desk=WORLD.floors[1].props.find(p=>p.type==='broadcast');
+  const {x,y,w,h}=bounds,tilt=.18,c=Math.cos(tilt),s=Math.sin(tilt);
+  // A longer lens keeps the near rocker from hiding the outermost number
+  // plates. Share the projection with the shader, including the cap depth.
+  const f=paRack.lens*h,range=Math.max(f*1.16/w,.52);
+  const dy=paRack.switchY-paRack.aimY,dz=paRack.switchZ+paRack.capZ-paRack.aimZ;
+  const scale=f/(range-dy*s-dz*c);
+  const buttons=Array.from({length:4},(_,i)=>({
+    x:x+w/2+(i-1.5)*paRack.step*scale,
+    y:y+h/2+(dz*s-dy*c)*scale,
+    size:Math.max(44,.14*scale)
+  }));
+  return {floor:1,x:desk.x+paRack.centre,z:desk.z+paRack.aimZ+range*c,
+    eyeHeight:paRack.aimY+range*s,yaw:Math.PI,pitch:-tilt,lamp:true,buttons};
+}
+function paControlPose(pa,i,phase=1){
+  const bit=1<<i,mask=pa?.mask??0;
+  const on=(mask&bit)?1:0,from=((pa?.previous??mask)&bit)?1:0;
+  const pressed=pa?.last===i,delay=pressed?0:.085;
+  const t=(pa?.last??-1)<0?1:Math.max(0,Math.min(1,(phase-delay)/(1-delay)));
+  // A rocker snaps over its detent. The moving coil follows with a slower
+  // damped overshoot and comes to rest exactly on its painted sector.
+  const u=Math.min(1,t*3.1),snap=u*u*(3-2*u);
+  const coil=t===1?1:1-Math.exp(-6.8*t)*(Math.cos(7.8*t)+6.8/7.8*Math.sin(7.8*t));
+  const travel=from+(on-from)*snap,reading=from+(on-from)*coil;
+  return {needle:Math.max(-.825,-.76+1.35*reading),rocker:(travel*2-1)*.34,
+    press:pressed && u<1 ? .005*Math.sin(Math.PI*u) : 0,lit:travel>.5};
+}
+
 function createSchoolRenderer(canvas) {
   const gl = canvas.getContext('webgl', {alpha:false, antialias:true, powerPreference:'low-power'});
   if (!gl) throw new Error('WebGL을 시작할 수 없습니다. 브라우저의 그래픽 가속 설정을 확인해 주세요.');
@@ -7062,6 +7715,14 @@ function createSchoolRenderer(canvas) {
         vec3 shade=base*(vec3(1.,.962,.86)*light+vec3(.14,.21,.25)*max(0.,dot(N,vec3(.4,.2,-.8))));
         shade+=vec3(.85,.73,.52)*gloss*(.08+.57*metal);
         shade+=base*max(0.,style.y);
+        if(study.z< -2.5){
+          // A warm bench lamp catches the vertical VU glass. The reel deck,
+          // tabletop and room fall off naturally beyond the raised panel.
+          vec2 d=abs(vec2(world.x-eye.x,world.y-1.18));
+          float edge=max(smoothstep(.45,.62,d.x),smoothstep(.145,.22,d.y));
+          shade+=base*vec3(.21,.17,.12)*max(0.,N.z);
+          shade*=1.-.69*edge;
+        }
         gl_FragColor=vec4(toneAndFog(shade),1.);return;
       }
       if(study.z>.5){
@@ -7245,6 +7906,12 @@ function createSchoolRenderer(canvas) {
       }
       illumination+=vec3(1.,.925,.776)*lamp*cone*(.39+.61*max(0.,dot(n,-toSurface)))*2.18/(1.+dist2*.075);
       illumination+=partnerLight(n);
+      // Worn reflective enamel returns more light towards the torch. Only
+      // raised wayfinding plates use this finish; desk notes stay unlit.
+      if(abs(m+1.)<.01 && style.y>.10 && h>2.25){
+        float enamel=lamp*smoothstep(.77,.965,angle)/(1.+dist2*.005);
+        illumination+=vec3(.97,.96,.87)*(.034+.32*enamel);
+      }
       if(face){
         // A broad diffuse lobe keeps direct flashlight highlights below
         // clipping, with a softer falloff along cheekbones and under the jaw.
@@ -7475,10 +8142,17 @@ function createSchoolRenderer(canvas) {
               color=mix(color,smear*(1.-.68*lamp*cone),min(1.,1.36*stain*wet));
             }
           }
-          if(stallInk.w>.5 && abs(q.x)<.029 && abs(q.y-1.309)<.022){
+          // Each strike lights one cut. Catch a little of its light in the
+          // other grooves so the rhythm can still be read with the torch off.
+          if(stallInk.w>.5 && abs(q.x)<.045 && abs(q.y-1.309)<.045){
             float x=q.x-.20*(q.y-1.309);
             float i=clamp(floor(x/.016+1.5),0.,2.);
-            if(i<stallInk.w)color+=vec3(.77,.55,.27)*(1.-smoothstep(.001,.0045,abs(x-(i-1.)*.016)));
+            float dx=abs(x-(i-1.)*.016),dy=abs(q.y-1.309);
+            float line=(1.-smoothstep(.0015,.005,dx))*(1.-smoothstep(.015,.022,dy));
+            float lit=step(i+.5,stallInk.w);
+            color+=mix(vec3(.27,.24,.17),vec3(.97,.72,.33),lit)*line;
+            float glow=1.-smoothstep(.002,.024,length(vec2(dx,max(0.,dy-.012))));
+            color+=vec3(.18,.094,.021)*glow*lit;
           }
         }else if(h<.08 && keyGlint>.0 && world.z>2.47){
           vec2 v=(world.xz-vec2(8.26,2.95))*vec2(2.9,2.35);
@@ -7840,12 +8514,18 @@ function createSchoolRenderer(canvas) {
     const sx=213/256;
     if(y>=640)throw Error('School sign rows overlap the prop atlas');
     lc.save();lc.scale(sx,.75);
-    const palette=type==='exit'?['#286153','#e3f2d8']:type==='red'?['#773933','#f2ddbe']:type==='paper'?['#cec5a6','#383f37']:['#c9c3ac','#252e29'];
-    lc.fillStyle=palette[0];lc.fillRect(x,y,256,80);lc.strokeStyle=palette[1];lc.lineWidth=2;
-    lc.strokeRect(x+5,y+5,246,70);lc.fillStyle=palette[1];lc.textAlign='center';lc.textBaseline='middle';
-    lc.font='bold '+(text.length>9?24:text.length>6?29:38)+'px Malgun Gothic, sans-serif';
-    lc.fillText(text,x+128,y+42,224);
-    for(const side of [12,244]){lc.beginPath();lc.arc(x+side,y+40,2.2,0,Math.PI*2);lc.fill();}
+    lc.textAlign='center';lc.textBaseline='middle';
+    if(type==='room'||type==='direction'||type==='landing'||text==='비상구'){
+      lc.translate(x,y);
+      paintHallSign(lc,text,type);
+    }else{
+      const palette=type==='exit'?['#286153','#e3f2d8']:type==='red'?['#773933','#f2ddbe']:type==='paper'?['#cec5a6','#383f37']:['#c9c3ac','#252e29'];
+      lc.fillStyle=palette[0];lc.fillRect(x,y,256,80);lc.strokeStyle=palette[1];lc.lineWidth=2;
+      lc.strokeRect(x+5,y+5,246,70);lc.fillStyle=palette[1];
+      lc.font='bold '+(text.length>9?24:text.length>6?29:38)+'px Malgun Gothic, sans-serif';
+      lc.fillText(text,x+128,y+42,224);
+      for(const side of [12,244]){lc.beginPath();lc.arc(x+side,y+40,2.2,0,Math.PI*2);lc.fill();}
+    }
     if(type==='lockerInk'){
       lc.fillStyle='#d4c098';lc.fillRect(x,y,256,80);
       lc.save();lc.translate(x+128,y+40);lc.rotate(-.04);
@@ -8511,6 +9191,67 @@ function createSchoolRenderer(canvas) {
     mirrors.push({mesh:pane.finish(),floor,room:p.room,wash:material===14,x,z:p.z,half,low,high,
       bounds:{x1:x,x2:x,z1:p.z-half,z2:p.z+half,y1:low,y2:high,indoor:true,portal:portals[floor].get(p.room)}});
   }
+  function paFaceplate(m){
+    const {centre:cx,meterY:vy,switchY:sy}=paRack,B=m.box;
+    const frame='#25312f',nickel='#9c9983',brass='#ad8956';
+    // A second, hand-fitted panel lies over the original four meter wells.
+    // Keep its edge below the wood cheeks and the two tape reels free.
+    B(cx,1.182,-.07,1.006,.322,.054,frame,STEEL);
+    B(cx,1.183,-.041,.998,.303,.008,'#4b5750',STEEL);
+    for(const side of [-1,1]){
+      B(cx,1.182+side*.154,-.036,1.001,.008,.018,nickel,STEEL);
+      B(cx+side*.494,1.182,-.035,.011,.301,.017,'#78735f',STEEL);
+      if(side===-1)for(let j=0;j<3;j++){
+        B(cx+side*.325,1.295+j*.009,-.036,.197,.005,.003,'#1b2422',PLAIN);
+        B(cx+side*.325,1.292+j*.009,-.035,.197,.001,.002,'#838473',STEEL);
+      }
+      for(const y of [1.305,1.050]){
+        const x=cx+side*.475;
+        turned(m,x,y,-.036,[[0,.008],[.003,.007],[.004,0]],nickel,STEEL,true,8);
+        m.beam([x-.004,y-.003,-.031],[x+.004,y+.003,-.031],.0014,frame);
+      }
+    }
+    B(cx,1.304,-.035,.355,.052,.007,'#443a2f',STEEL);
+    m.front('paPlate',cx,1.304,-.030,.341,.046,'#fff6dd',.18);
+    const fuse=cx+.325;
+    B(fuse,1.304,-.034,.194,.045,.008,'#242824',STEEL);
+    B(fuse,1.304,-.029,.129,.022,.005,'#4c5750',GLASS);
+    for(const side of [-1,1]){
+      B(fuse+side*.078,1.304,-.023,.012,.033,.017,'#786348',STEEL);
+      m.beam([fuse+side*.055,1.304,-.022],[fuse+side*.077,1.304,-.022],.013,'#c1bda0',STEEL,12);
+      B(fuse,1.304+side*.01,-.021,.110,.0018,.003,side>0?'#ccc9af':'#817456',STEEL);
+    }
+    B(cx,1.12,-.033,.98,.004,.008,'#a08b69',STEEL);
+    for(let i=0;i<4;i++){
+      const x=paRack.lane(i);
+      B(x,vy,-.033,.227,.148,.014,'#222b28',STEEL);
+      B(x,vy,-.027,.216,.138,.007,brass,STEEL);
+      m.front('meter',x,vy,-.022,.205,.128,'#fff6dc',.19);
+      for(const side of [-1,1])
+        B(x,vy+side*.066,-.022,.217,.004,.006,side===1?'#cac0a0':'#665946',STEEL);
+      B(x,paRack.needleY-.004,-.015,.044,.014,.015,frame,STEEL);
+      turned(m,x,paRack.needleY,-.012,[[0,.009],[.003,.008],[.004,0]],brass,STEEL,true,12);
+      B(x,sy,-.030,.125,.084,.017,nickel,STEEL);
+      B(x,sy,-.020,.118,.078,.015,'#111614',PLAIN);
+      for(const side of [-1,1])
+        B(x+side*.055,sy,-.011,.006,.076,.009,'#454944',STEEL);
+      B(x-.089,sy,-.030,.046,.041,.016,'#57472c',STEEL);
+      m.front('paLine'+i,x-.089,sy,-.021,.044,.039,'#ffffef',.09);
+      turned(m,x+.086,sy,-.036,[[0,.017],[.005,.017],[.009,.015],[.009,0]],nickel,STEEL,true,16);
+      turned(m,x+.086,sy,-.026,[[0,.0135],[.005,.012],[.008,.009],[.009,0]],'#55271e',STEEL,true,16);
+      // A pencilled bridge, one strip of old masking tape per adjacent pair.
+      if(i<3){
+        const link=x+paRack.step/2,yy=1.115;
+        B(link,yy,-.031,.115,.017,.003,'#bbaa7b',PAPER);
+        const path=[[-.049,-.005],[-.046,.003],[.002,.002+i*.0007],[.045,.003],[.048,-.005]];
+        for(let k=1;k<path.length;k++){
+          const p=path[k-1],q=path[k];
+          m.beam([link+p[0],yy+p[1],-.028],[link+q[0],yy+q[1],-.028],.0012,'#392e24',PLAIN);
+        }
+      }
+    }
+  }
+
   function furniture(m,p){
     const {box:B,round:R,label:L}=m;
     const w=p.w||1,d=p.d||.65,y=p.y||0;
@@ -9009,12 +9750,7 @@ function createSchoolRenderer(canvas) {
           m.asset('paConsole',[1,1,1],[0,.83,0]);
           m.front('speaker',-.817,1.15,-.093,.314,.24);
           m.front('radio',-.794,.905,.357,.338,.076);
-          for(let i=0;i<4;i++){
-            const x=-.516+i*.243;
-            m.front('meter',x,1.175,-.065,.194,.131,'#ffefd3',.18);
-            tube([x,1.114,-.062],[x+[.035,-.048,-.012,.056][i],1.213,-.062],.0036,'#31291f');
-            B(x,1.104,-.061,.052,.014,.01,dark,STEEL);
-          }
+          paFaceplate(m);
           for(const x of [.512,.802]){
             for(let j=0;j<3;j++){
               const a=2*Math.PI*j/3+x*3;
@@ -9028,6 +9764,7 @@ function createSchoolRenderer(canvas) {
             const c=i===10||i===0?'#bc4939':'#ded1aa';
             m.asset('fader',[1,1,1],[x,.991,z],{'#c9cbb8':c});
             for(let j=0;j<2;j++){
+              if(!j && x<.36)continue; // behind the new breaker housing
               const d=-.091+.081*j;
               pot(x,.987,d,[[0,.034],[.012,.031],[.043,.026],[.046,.023],[.046,0]],j?'#83978b':'#232b2b',STEEL,16);
               m.beam([x,1.034,d],[x+.019*Math.sin(i+j),1.034,d+.019*Math.cos(i+j)],.0026,cream);
@@ -9689,17 +10426,20 @@ function createSchoolRenderer(canvas) {
       S(s.x,s.z,s.yaw);
       if(s.type==='room'){
         // One enamel blade. The same lettering faces visitors from either end of the hall.
-        B(0,s.y+.074,0,.13,.24,.065,'#545b52',STEEL);
-        B(0,s.y+.166,.435,.059,.052,.90,'#64685b',STEEL);
-        B(0,s.y,.458,.068,.294,.79,'#655f4f',STEEL);
-        const cx=s.x+Math.sin(s.yaw)*.458,cz=s.z+Math.cos(s.yaw)*.458;
+        B(0,s.y+.095,0,.13,.28,.065,'#545b52',STEEL);
+        B(0,s.y+.212,.52,.059,.052,1.092,'#64685b',STEEL);
+        B(0,s.y,.552,.068,.386,1.05,'#655f4f',STEEL);
+        const cx=s.x+Math.sin(s.yaw)*.552,cz=s.z+Math.cos(s.yaw)*.552;
         for(const side of [-1,1]){
           S(cx,cz,s.yaw+side*Math.PI/2);
-          L(0,s.y,.0355,.764,.26,s.text,'room',.12);
+          L(0,s.y,.0355,1.018,.352,s.text,'room',.12);
         }
+      }else if(s.type==='direction'){
+        B(0,s.y,.028,1.05,.386,.068,'#515a50',STEEL);
+        L(0,s.y,.065,1.018,.352,s.text,s.type,.26);
       }else{
-        B(0,s.y,.028,.64,.242,.068,'#515a50',STEEL);
-        L(0,s.y,.065,.61,.208,s.text,'exit',.26);
+        B(0,s.y,.028,.81,.302,.068,'#515a50',STEEL);
+        L(0,s.y,.065,.78,.268,s.text,'landing',.26);
       }
     }
     for(const [i,light] of plan.lights.entries()){
@@ -10025,6 +10765,50 @@ function createSchoolRenderer(canvas) {
     return m.finish();
   }
   const plans={1:buildFloor(WORLD.floors[1],1),2:buildFloor(WORLD.floors[2],2)};
+  const paDesk=WORLD.floors[1].props.find(p=>p.type==='broadcast');
+  const paBounds={x1:paDesk.x+paRack.centre-.51,x2:paDesk.x+paRack.centre+.51,
+    y1:1.018,y2:1.35,z1:paDesk.z-.105,z2:paDesk.z+.038,portal:portals[1].get('broadcast')};
+  const paParts=(()=>{
+    const needle=meshBuilder(),key=meshBuilder(),lamp=meshBuilder();
+    needle.face([[0,0,-.004],[.004,.098,-.004],[.007,.098,-.004],[.006,0,-.004]],
+      [0,0,1],'#a38151',PLAIN);
+    needle.beam([0,0,0],[0,.099,0],.00175,'#21190f',STEEL,6);
+    needle.box(0,.008,0,.006,.014,.005,'#31231a',STEEL);
+    // Bake the rocker sideways. The instance roll then acts about its
+    // horizontal axle, while the actual needle turns in the XY plane.
+    key.set(0,0,Math.PI/2);
+    key.box(0,0,0,.100,.065,.026,'#202522',STEEL);
+    key.box(0,0,.013,.094,.061,.009,'#444844',STEEL);
+    key.front('paRocker',0,0,paRack.capZ,.091,.058,'#fff8ea',.10);
+    for(const side of [-1,1])
+      key.box(0,side*.03,.016,.094,.003,.005,side>0?'#66664e':'#191d1b',STEEL);
+    lamp.round(0,0,0,.012,.012,.008,'#ef411a',PLAIN,3);
+    lamp.round(-.002,.003,.007,.004,.0035,.002,'#ffbd65',PLAIN,3);
+    const fuses=[false,true].map(blown=>{
+      const wire=meshBuilder(),tint=blown?'#483b2b':'#e4c37e';
+      for(const side of [-1,1]){
+        const end=blown?side*.017:0;
+        wire.beam([side*.056,0,0],[side*.024,.002,0],.0017,tint,STEEL);
+        wire.beam([side*.024,.002,0],[end,blown?-.005:.0005,0],.0017,tint,STEEL);
+        if(blown)wire.round(end,-.004,0,.005,.003,.002,'#241b11',PLAIN);
+      }
+      return wire.finish();
+    });
+    return {needle:needle.finish(),key:key.finish(),lamp:lamp.finish(),fuses};
+  })();
+  function drawPaControls(game,clock,phase){
+    const state=game?.mystery?.pa;
+    bind(paParts.fuses[state?.usedAt!=null?1:0],paDesk.x+paRack.centre+.325,1.304,paDesk.z-.019);
+    // The close-up runs on its own clock in paused solo play. On return
+    // to the desk, show the settled state instead of replaying the click.
+    const t=phase??(game?.mode==='coop' && state?.at!=null?(clock-state.at)/380:1);
+    for(let i=0;i<4;i++){
+      const a=paControlPose(state,i,t),x=paDesk.x+paRack.lane(i),z=paDesk.z;
+      bind(paParts.needle,x,paRack.needleY,z+paRack.needleZ,0,-a.needle);
+      bind(paParts.key,x,paRack.switchY,z+paRack.switchZ-a.press,-Math.PI/2,a.rocker);
+      if(a.lit)bind(paParts.lamp,x+.086,paRack.switchY,z-.021);
+    }
+  }
   templates.clear();
   const entry=WORLD.washEntry;
   const entryLeaves=entry.panels.map((_,index)=>{
@@ -10230,30 +11014,43 @@ function createSchoolRenderer(canvas) {
   foldedPaper(.35,0,.22,.25,'#d7bf7e',edgeZ);
   for(const [dx,y,w,h] of [[0,-.012,.017,.205],[0,-.047,.115,.016],[-.043,-.075,.017,.064],[.033,-.132,.075,.018],[0,-.2,.105,.016]])
     foldedPaper(.35+dx,y,w,h,'#96372e',edgeZ+.003);
-  const sealMesh=seal.finish(),barrier=meshBuilder(true),secondary=WORLD.stairs.find(s=>s.id==='east');
-  for(const [index,flight] of secondary.flights.entries()){
-    barrier.interior(portals[index+1].get('east'+(index+1)));
-    const level=index===0?0:rise,z=index===0?flight.bottomZ:flight.topZ,center=(flight.x1+flight.x2)/2;
-    // Suspend the latch between the existing end posts, clear of the treads.
-    const edge=(flight.x2-flight.x1)/2-.048;
-    barrier.asset('linkLock',[1,1,1],[center,level+.582,z-.035]);
-    for(const sign of [-1,1]){
-      const stud=center+sign*edge;
-      barrier.box(stud,level+.847,z,.079,.082,.073,'#5b5445',STEEL);
-      const steps=Math.ceil((edge-.277)/.052);
-      for(let i=0;i<=steps;i++){
-        const t=i/steps,x=center+sign*(.277+(edge-.277)*t);
-        const y=level+.897+.012*Math.sin(t*Math.PI)-.05*t;
-        const ring=a=>[x+.037*Math.cos(a),y+(i%2?.019:.008)*Math.sin(a),z+(i%2?.004:.017)*Math.sin(a)];
-        for(let j=0;j<10;j++)barrier.beam(ring(j*Math.PI/5),ring((j+1)*Math.PI/5),.0075,i%2?'#786753':'#584a3d',STEEL);
-      }
-    }
+  const sealMesh=seal.finish(),secondary=WORLD.stairs.find(s=>s.id==='east');
+  // Bake the padlock sideways so roll can tip it onto the landing. The two
+  // cuts in its brass face echo those scratched into the recorder desk.
+  const latch=meshBuilder(),chain=meshBuilder();
+  latch.set(0,0,Math.PI/2);
+  latch.asset('linkLock',[1,1,1],[0,0,-.035]);
+  for(const x of [.022,.038]){
+    latch.beam([x,.032,.046],[x+.01,.091,.046],.0045,'#513122',STEEL);
+    latch.beam([x+.003,.033,.046],[x+.013,.091,.046],.002,'#f0d496',STEEL);
   }
-  const barrierMesh=barrier.finish();
+  // Both flights have matching posts. Each run of links swings about its own
+  // stud and remains hanging there after either player clears the passage.
+  const studOffset=(secondary.flights[0].x2-secondary.flights[0].x1)/2-.048;
+  const chainLength=Math.hypot(studOffset-.277,.05),linkCount=Math.ceil(chainLength/.052);
+  chain.box(0,0,0,.079,.082,.073,'#5b5445',STEEL);
+  for(let i=0;i<=linkCount;i++){
+    const t=i/linkCount,x=chainLength*t,y=-.012*Math.sin(t*Math.PI);
+    const ring=a=>[x+.037*Math.cos(a),y+(i%2?.019:.008)*Math.sin(a),(i%2?.004:.017)*Math.sin(a)];
+    for(let j=0;j<10;j++)chain.beam(ring(j*Math.PI/5),ring((j+1)*Math.PI/5),.0075,i%2?'#786753':'#584a3d',STEEL);
+  }
+  const latchMesh=latch.finish(),chainMesh=chain.finish();
   const barrierBounds=secondary.flights.map((f,i)=>({
-    x1:f.x1-.16,x2:f.x2+.16,y1:i*rise,y2:i*rise+1.35,z1:secondary.z2-.3,z2:secondary.z2+.3,
+    x1:f.x1-.16,x2:f.x2+.16,y1:i*rise,y2:i*rise+1.35,z1:secondary.z2-.3,z2:secondary.z2+.48,
     portal:portals[i+1].get('east'+(i+1))
   }));
+  function drawEastLatch(game,clock){
+    for(let i=0;i<barrierBounds.length;i++){
+      const bounds=barrierBounds[i];
+      if(!inView(bounds))continue;
+      const {drop,fall}=WORLD.eastLatch.pose(game,i+1,clock);
+      const x=(bounds.x1+bounds.x2)/2,level=bounds.y1,z=secondary.z2;
+      const angle=Math.asin((.05-drop)/chainLength)*(1-fall)-1.52*fall;
+      bind(chainMesh,x-studOffset,level+.847,z,0,angle);
+      bind(chainMesh,x+studOffset,level+.847,z,Math.PI,angle);
+      bind(latchMesh,x,level+(.582-drop)*(1-fall)+.052*fall,z+.08*fall,-Math.PI/2,-Math.PI/2*fall);
+    }
+  }
   const washBounds={x1:.01,x2:7.5,y1:0,y2:2.48,z1:.85,z2:5.4,portal:portals[1].get('restroom')};
   const leafBounds={x1:2.5,x2:5.9,y1:0,y2:2.35,z1:7.08,z2:7.62};
   const exitBounds={x1:gate.x-1.6,x2:gate.x+1.6,y1:0,y2:2.62,z1:gate.z-.7,z2:gate.z+.34,indoor:true};
@@ -10414,14 +11211,16 @@ function createSchoolRenderer(canvas) {
     }
   }
   const investigation=makeInvestigationProps(WORLD,meshBuilder,signTexture,{paper:PAPER,metal:STEEL,paint:PAINT,wood:WOOD,glass:GLASS,chalk:CHALK},portals);
-  const tracks=meshBuilder();
-  for(let step=0;step<13;step++){
-    const side=step%2?-1:1;
-    tracks.set(side*.096,(step-12)*.53,.065*side);
-    const uv=[[-80,-160],[80,-160],[80,160],[-80,160]];
-    tracks.face(uv.map(([x,z])=>[x*.001,.004,z*.001]),[0,1,0],'#ffffff',-6,step,uv);
+  function wetTrail(first){
+    const tracks=meshBuilder(),uv=[[-80,-160],[80,-160],[80,160],[-80,160]];
+    for(let step=first;step<13;step++){
+      const side=step%2?-1:1;
+      tracks.set(side*.096,(step-12)*.53,.065*side);
+      tracks.face(uv.map(([x,z])=>[x*.001,.004,z*.001]),[0,1,0],'#ffffff',-6,step,uv);
+    }
+    return tracks.finish();
   }
-  const wetPrints=tracks.finish();
+  const wetPrints=wetTrail(0),passingPrints=wetTrail(6);
   // Reuse the exact outsole with the broken tread from the dismissal bell.
   // A rigid half turn reverses both stride and toe direction on the landing.
   const yardTracks=meshBuilder();
@@ -10921,15 +11720,19 @@ function createSchoolRenderer(canvas) {
     const floorBase=(floor-1)*rise, feet=floorBase+WORLD.relativeHeight(floor,x,z),y=feet+(camera.eyeHeight||1.59);
     viewHeight=y;
     const cp=Math.cos(pitch),sp=Math.sin(pitch),sy=Math.sin(yaw),cy=Math.cos(yaw);
-    const width=Math.round(canvas.width*(camera.cropX||1)),height=Math.round(canvas.height*(camera.cropY||1));
+    const pa=camera.paMixer,rect=pa?.bounds;
+    const scaleX=rect?canvas.width/(pa.width||canvas.width):1,scaleY=rect?canvas.height/(pa.height||canvas.height):1;
+    const width=Math.round(rect?rect.w*scaleX:canvas.width*(camera.cropX||1));
+    const height=Math.round(rect?rect.h*scaleY:canvas.height*(camera.cropY||1));
     if(!width||!height||!plans[floor])return;
-    const sx=1.48*height/width;
-    viewPlanes=[[-cy*sx,0,sy*sx],[cy*sx,0,-sy*sx],[-sy*sp*1.48,cp*1.48,-cy*sp*1.48],
-      [sy*sp*1.48,-cp*1.48,cy*sp*1.48]].map(([i,j,k])=>{
+    const syScale=rect?2*paRack.lens:1.48,sx=syScale*height/width;
+    viewPlanes=[[-cy*sx,0,sy*sx],[cy*sx,0,-sy*sx],[-sy*sp*syScale,cp*syScale,-cy*sp*syScale],
+      [sy*sp*syScale,-cp*syScale,cy*sp*syScale]].map(([i,j,k])=>{
         i+=sy*cp;j+=sp;k+=cy*cp;return [i,j,k,i*x+j*y+k*z];
       });
-    gl.viewport(0,canvas.height-height,width,height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    gl.uniform2f(uniforms.scale,1.48*height/width,1.48);
+    gl.viewport(rect?Math.round(rect.x*scaleX):0,canvas.height-height-(rect?Math.round(rect.y*scaleY):0),width,height);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    gl.uniform2f(uniforms.scale,sx,syScale);
     gl.uniform3f(uniforms.eye,x,y,z);gl.uniform4f(uniforms.basis,sy,cy,cp,sp);
     gl.uniform3f(uniforms.direction,sy*cp,sp,cy*cp);
     gl.uniform1f(uniforms.lamp,ritual?.49:camera.lamp?(camera.locked?.26:1):0);
@@ -10948,6 +11751,13 @@ function createSchoolRenderer(canvas) {
     const cast=floor===2&&!game?.science?.sealed?game?.science:null;
     gl.uniform2f(uniforms.castCentre,cast?.x??-1,cast?.z??0);
     if(cast)gl.uniform2f(uniforms.castAxes,Math.cos(cast.yaw||0),Math.sin(cast.yaw||0));
+    if(rect){
+      gl.uniform3f(uniforms.study,0,0,-3);
+      viewRoom=WORLD.floors[1].rooms.find(r=>r.id==='broadcast');
+      bind(plans[1].opaque);
+      drawPaControls(game,gameNow??game?.tickAt,pa.phase);
+      return;
+    }
     if(camera.study){
       const kind=({stallKey:1,chestPin:2,stubDriver:3,sealPair:9,loanCard:5,rollShoes:6,heart:7,fitting:7,wetTrace:8})[camera.study]||4;
       gl.uniform3f(uniforms.study,Math.cos(camera.turn),Math.sin(camera.turn),kind);
@@ -11089,7 +11899,8 @@ function createSchoolRenderer(canvas) {
         for(let i=0;i<entryLeaves.length;i++)bind(entryLeaves[i],entry.panelX(i,opening),0,entry.panels[i].z);
       }
     }
-    if(!game?.eastOpen && barrierBounds.some(b=>inView(b)))bind(barrierMesh);
+    drawEastLatch(game,clock);
+    if(floor===1 && inView(paBounds))drawPaControls(game,clock);
     if(viewWashroom)drawBasinParts();
     if(floor===2||nearStairs){
       // Both figures fit inside a 1.15 m sphere centred a metre above their base.
@@ -11153,7 +11964,10 @@ function createSchoolRenderer(canvas) {
         if(!drop||drop.id==='book'){
           if(floor===WORLD.spots.book.floor && inView({x1:p.x-.31,x2:p.x+.31,z1:p.z-.31,z2:p.z+.31,
             y1:p.y-.06,y2:p.y+.13},floorBase,true))bind(p.mesh,p.x,floorBase+p.y,p.z,p.yaw);
-        }else if(drop.floor===floor)bind(p.mesh,drop.x,floorBase+.03+WORLD.relativeHeight(floor,drop.x,drop.z),drop.z,p.yaw);
+        }else{
+          const tread=WORLD.stairBookPosition(drop);
+          if(tread || drop.floor===floor)bind(p.mesh,drop.x,(tread?.y??floorBase)+.03,tread?.z??drop.z,p.yaw);
+        }
     }
     for(const peer of peers||[])if(peer&&!peer.away&&!peer.trapped&&(peer.floor===floor||nearStairs)){
       if(portraitPending)continue;
@@ -11184,11 +11998,11 @@ function createSchoolRenderer(canvas) {
     if(escape && escape.beat>=0){
       gl.uniform2f(uniforms.traceTime,escape.beat,1);
       bind(yardSoles,gate.x,0,20.72,escape.returned?0:Math.PI);
-    }else if(!escape && game?.bell?.paths?.[floor] && !viewRoom){
-      const mark=RULES.dismissalTrail(game,floor,gameNow??game.tickAt);
+    }else if(!escape && (game?.bell?.paths?.[floor] || game?.afterSteps?.paths?.[floor]) && !viewRoom){
+      const mark=(game.day===2?RULES.followingSteps:RULES.dismissalTrail)(game,floor,gameNow??game.tickAt);
       if(mark && Math.abs(mark.x-x)<17){
         gl.uniform2f(uniforms.traceTime,Math.min(20,mark.beat),mark.fade);
-        bind(wetPrints,mark.x,floorBase,mark.z,-mark.side*Math.PI/2);
+        bind(game.day===2?passingPrints:wetPrints,mark.x,floorBase,mark.z,-mark.side*Math.PI/2);
       }
     }
     if(viewWashroom)drawBasinWater(game,now);
@@ -11537,6 +12351,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
   let modelCell='', nextDrip=0, washroomTrack;
   let wiping=null;
   let instrument=null;
+  let mixer=null;
   let calling=null;
   let heardWash=false, lastKnock=0, lastScare=0, lastAnswer=0, waitingFor=0, replyBeat=0;
   const switchClips=new Map();
@@ -11544,7 +12359,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
   const setText = (node,value) => {if (node.textContent !== value) node.textContent = value;};
   const escapeHtml = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const own = () => game?.players[seat];
-  const readingSolo=()=>!session && (panel==='journal'||panel==='inspect');
+  const readingSolo=(view=panel)=>!session && (view==='journal'||view==='inspect'||view==='map');
   const isPlaying = () => game?.phase === 'active' && !panel;
   function toast(message) {
     if (!message) return;
@@ -11627,14 +12442,50 @@ function createWashroomAudio(context, world, destination=context.destination) {
       washroomTrack ??= createWashroomAudio(audioCtx,WORLD,masterGain);
     } catch {}
   }
-  function tone(hz,volume=.06,duration=.22,offset=0,type='sine') {
+  function tone(hz,volume=.06,duration=.22,offset=0,type='sine',pan=null) {
     if (!sound || document.hidden || audioCtx?.state !== 'running') return;
     const now=audioCtx.currentTime+offset, oscillator=audioCtx.createOscillator(), gain=audioCtx.createGain();
     oscillator.type=type; oscillator.frequency.value=hz;
     gain.gain.setValueAtTime(.0001,now); gain.gain.exponentialRampToValueAtTime(volume,now+.014);
     gain.gain.exponentialRampToValueAtTime(.0001,now+duration);
-    const stop=connectShot(oscillator,gain);oscillator.start(now);oscillator.stop(now+duration+.02);
+    const stop=connectShot(oscillator,gain,pan);oscillator.start(now);oscillator.stop(now+duration+.02);
     return stop;
+  }
+  function chainImpact(delay,level,pan,fall=false){
+    // A dull strike, a short link rattle, then the smaller shackle bouncing.
+    const parts=[tone(176,.058*level,.12,delay,'triangle',pan),
+      tone(1433,.028*level,.14,delay+.013,'sine',pan),
+      tone(2332,.011*level,.18,delay+.026,'sine',pan),
+      tone(925,.024*level,.26,delay+.048,'triangle',pan)];
+    if(fall)parts.push(tone(97,.092*level,.25,delay+.32,'triangle',pan),
+      tone(782,.041*level,.22,delay+.329,'sine',pan),tone(1109,.018*level,.17,delay+.431,'sine',pan));
+    return parts;
+  }
+  const remoteChain=[];
+  function cancelChain(){
+    for(const stop of remoteChain)stop?.();
+    remoteChain.length=0;
+  }
+  function hearLatch(previous,oldEcho){
+    const latch=game.eastLatch,echo=game.mystery.roll?.eastEchoAt;
+    if(remoteChain.length && (oldEcho!==echo || game.eastOpen || deck || camera.floor!==1))cancelChain();
+    if(!sound || document.hidden || panel==='pause' || game.phase!=='active')return;
+    const spot=WORLD.spots['east'+camera.floor];
+    if(!spot)return;
+    const dx=spot.targetX-camera.x,dz=spot.targetZ-camera.z;
+    const distance=Math.hypot(dx,dz),level=Math.max(0,1-distance/11);
+    if(!level)return;
+    const pan=.78*(dz*Math.sin(camera.yaw)-dx*Math.cos(camera.yaw))/Math.max(1,distance);
+    if(latch && latch!==previous && (latch.at!==previous?.at || latch.floor!==previous?.floor) &&
+       game.tickAt-latch.at<420 && (latch.floor===camera.floor || game.eastOpen)){
+      chainImpact(0,level,pan,game.eastOpen);
+    }
+    // The player at the recorder hears the response on the tape's own clock.
+    // The player waiting by the stairs hears the impacts in world space.
+    if(session && !deck && camera.floor===1 && echo!=null && oldEcho!==echo && WORLD.eastLatch.ready(game)){
+      const age=game.tickAt-echo;
+      for(const ms of WORLD.eastLatch.replyMs)if(ms>=age)remoteChain.push(...chainImpact((ms-age)/1000,level,pan));
+    }
   }
   function switchClip(on) {
     if(switchClips.has(on))return switchClips.get(on);
@@ -11726,15 +12577,29 @@ function createWashroomAudio(context, world, destination=context.destination) {
   let lastBellCue='',lastTread='',rubberStep;
   function wetFootstep(clock){
     if(!audioCtx?.createBufferSource || audioCtx.state!=='running')return;
-    const trail=RULES.dismissalTrail(game,camera.floor,clock);
+    const late=game.day===2;
+    const pace=late && RULES.followingPace(game,seat,clock);
+    if(pace){
+      const cue='pace:'+pace.floor+':'+pace.step;
+      if(lastTread!==cue){
+        lastTread=cue;
+        soundTread(pace.dx,pace.dz,pace.step,.6);
+      }
+      return;
+    }
+    const trail=late?RULES.followingSteps(game,camera.floor,clock):RULES.dismissalTrail(game,camera.floor,clock);
     if(!trail || trail.stoppedAt!=null)return;
-    const cue=game.bell.ringAt+':'+camera.floor+':'+trail.count;
+    const cue=(late?trail.at:game.bell.ringAt)+':'+camera.floor+':'+trail.count;
     if(lastTread===cue)return;
     lastTread=cue;
     const dx=trail.x+trail.side*(13-trail.count)*.53-camera.x;
     const dz=trail.z+trail.side*(trail.count%2?.096:-.096)-camera.z;
+    if(trail.beat-(trail.count-1)>(late?.52:.32))return;
+    soundTread(dx,dz,trail.count);
+  }
+  function soundTread(dx,dz,count,level=1){
     const range=Math.hypot(dx,dz);
-    if(trail.beat-(trail.count-1)>.32 || range>10)return;
+    if(range>10)return;
     if(!rubberStep){
       const rate=audioCtx.sampleRate;
       rubberStep=audioCtx.createBuffer(1,Math.ceil(.24*rate),rate);
@@ -11749,8 +12614,8 @@ function createWashroomAudio(context, world, destination=context.destination) {
       }
     }
     const source=audioCtx.createBufferSource(),gain=audioCtx.createGain();
-    source.buffer=rubberStep;source.playbackRate.value=trail.count%2?.94:1.06;
-    gain.gain.value=.49/(1+range*.62);
+    source.buffer=rubberStep;source.playbackRate.value=count%2?.94:1.06;
+    gain.gain.value=level*.49/(1+range*.62);
     const pan=(dz*Math.sin(camera.yaw)-dx*Math.cos(camera.yaw))/Math.max(1,range);
     connectShot(source,gain,.87*pan);source.start();
   }
@@ -11948,6 +12813,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
     const distance=Math.hypot(dx,dz);
     const clock=session?game.tickAt:soloClock,phase=RULES.bellPhase(game,clock);
     lockerSound(clock);
+    if(game.day===2 && game.afterSteps && !own().trapped)wetFootstep(clock);
     if(game.mystery?.cabinetAt!=null)cabinetSound(gameTime(t));
     if(phase==='warning'||phase==='ring'){
       themeTrack?.silence();bellSound(phase,clock);
@@ -11961,10 +12827,16 @@ function createWashroomAudio(context, world, destination=context.destination) {
   }
   function setPanel(name) {
     invalidateScene();
+    if(threadCues.length)stopThreadSound();
+    if(remoteChain.length && ['home','pause','end','shroud','departure'].includes(name))cancelChain();
     if(name!=='shroud')shroud=null;
-    if(panel==='pause' || name==='pause' || readingSolo() || (!session && (name==='journal'||name==='inspect')))lastTime=0;
-    keys.clear();padPointers.clear();drag=null; panel=name;
+    if(panel==='pause' || name==='pause' || readingSolo() || readingSolo(name))lastTime=0;
+    keys.clear();resetPad();drag=null; panel=name;
     if(name!=='inspect')study=null;
+    if(mixer){
+      pending=pending.filter(a=>!a.startsWith('pa:'));
+      mixer=null;
+    }
     if(deck){stopTape();deck=null;}
     if(tagStudy){
       pending=pending.filter(a=>!a.startsWith('tag:'));
@@ -12147,7 +13019,9 @@ function createWashroomAudio(context, world, destination=context.destination) {
     }
     copyPose(own());setPanel('');lockMouse();hud(true);
     if(!practice)showDay();
-    toast(practice?'N으로 수첩을 읽으세요. 문고리를 바라보고 E를 누르면 의식이 시작됩니다.':'WASD로 이동 · 마우스 또는 화면 드래그로 둘러보기');
+    const touch=matchMedia('(pointer:coarse)').matches;
+    toast(practice?(touch?'수첩을 읽고 문고리에 시선을 맞춰 조사하세요.':'N으로 수첩을 읽으세요. 문고리를 바라보고 E를 누르면 의식이 시작됩니다.'):
+      touch?'왼손으로 방향키를 밀고 오른손으로 화면을 돌려 보세요.':'WASD 이동 · 마우스로 둘러보기 · 시선을 맞추고 E로 조사');
   }
   function ending() {
     if(panel==='end'||departure)return;
@@ -12212,11 +13086,24 @@ function createWashroomAudio(context, world, destination=context.destination) {
     if(clockTick!==game.tickAt){clockTick=game.tickAt;clockSample=t;}
     return clockTick+Math.max(0,Math.min(t-clockSample,250));
   }
+  function inputPacket(){
+    const packet={...session,pose:pose(),action:'',seq:++seq};
+    // E may have been pressed while the previous poll was in flight. Keep
+    // sending the live pose, but never redirect the press to a new object.
+    while(pending.length){
+      const input=pending.shift();
+      if(!input.startsWith('use:')){packet.action=input;break;}
+      const target=input.slice(4);
+      if(RULES.context(game,seat,packet.pose).target!==target)continue;
+      packet.action='use';packet.target=target;break;
+    }
+    if(calling && !calling.outcome)packet.pose.rollMarks=calling.spoken.length;
+    return packet;
+  }
   async function sync() {
     if(!session||syncing)return;
     const epoch=generation;syncing=true;
-    const packet=retryPacket||{...session,pose:pose(),action:pending.shift()||'',seq:++seq};
-    if(!retryPacket && calling && !calling.outcome)packet.pose.rollMarks=calling.spoken.length;
+    const packet=retryPacket||inputPacket();
     retryPacket=packet;
     try{
       const result=await post('sync',packet);if(epoch!==generation)return;
@@ -12226,7 +13113,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
       const teleported=result.teleport||own().warp!==camera.warp;
       const continuous=wasConnected && game.tickAt-previous.tickAt<2000;
       if(teleported){copyPose(own());pending=[];}
-      if(teleported || !continuous){washroomTrack?.silence();heardWash=false;}
+      if(teleported || !continuous){washroomTrack?.silence();heardWash=false;cancelChain();}
       if(previous.day!==game.day){
         enterSecondDay(previous.day===1 && previous.phase==='active' && continuous);
         return;
@@ -12235,12 +13122,16 @@ function createWashroomAudio(context, world, destination=context.destination) {
       if(previous.phase==='active' && game.phase==='active' && !teleported && continuous){
         const room=WORLD.roomAt(camera.floor,camera.x,camera.z);
         lightNotice=roomSwitchChange(room,previous.lights?.[room?.id]);
+        hearLatch(previous.eastLatch,previous.mystery.roll?.eastEchoAt);
       }
       if(previous.phase==='waiting' && game.phase==='active'){setPanel('');showDay();toast('동료가 도착했습니다. 화면을 클릭해 탐사를 시작하세요.');}
       if(wasTrapped!==own().trapped){setPanel('');toast(own().trapped?captureHint():releaseHint());}
       else if(wiping)refreshGlass(packet.action);
       else if(calling)refreshCall(packet.action,teleported);
+      else if(mixer)refreshMixer(packet.action,teleported);
+      else if(panel==='piano' && previous.mystery.pa?.usedAt==null && game.mystery.pa?.usedAt!=null)fuseClick();
       else if(result.examined && !panel)inspect(result);
+      else if(panel==='inspect' && inspected==='looseThread' && (teleported || !MYSTERY.threadVisible(game,own())))closePanel(false);
       else if((deck||tagStudy||panel==='inspect' && inspected==='rollBook') && teleported)closePanel(false);
       else if(deck && packet.action.startsWith('tape:'))refreshTape(result.notice);
       else if(result.notice && !(packet.action.startsWith('slip:') && panel && result.notice.startsWith('배치도')) &&
@@ -12275,12 +13166,20 @@ function createWashroomAudio(context, world, destination=context.destination) {
       }
       if(panel==='journal')journalText();
       if(panel==='map' || panel==='inspect' && inspected==='loanCard')refreshSlips();
+      if(panel==='map')refreshPlanLatch();
       if(!panel && !teleported && previous.day===1 && !previous.items.heart && game.items.heart && !result.examined)
         toast('동료가 심장을 찾았다. 배치도(M)에 공구 쪽지 두 장이 끼워졌다.');
       if(game.phase==='won'||game.phase==='lost')ending();hud(true);
     }catch(e){if(epoch===generation && [403,404,410].includes(e.status)){home();party('방이 닫혔습니다. 새 방에서 다시 만날 수 있습니다.');}
       else if(epoch===generation && (!netFail++||packet.action))toast(e.message||'서버 응답을 기다리고 있습니다.');}
-    finally{if(epoch===generation)syncing=false;}
+    finally{
+      if(epoch===generation){
+        syncing=false;
+        // Send a queued press promptly. Failed packets retain their exact
+        // sequence, pose and target for the next ordinary retry.
+        if(!retryPacket && game?.phase==='active' && pending[0]?.startsWith('use:'))sync();
+      }
+    }
   }
   function pose(){return {x:camera.x,z:camera.z,floor:camera.floor,yaw:camera.yaw,pitch:camera.pitch,lamp:camera.lamp,warp:camera.warp||0,fitting:Boolean(study?.fitting)};}
   function reflectedPose(view){
@@ -12304,13 +13203,18 @@ function createWashroomAudio(context, world, destination=context.destination) {
     return (session?'동료가 문을 열었다.':'잠금쇠가 열렸다.')+
       (!game.book && game.bookDrop && !game.bookDrop.id?' 수첩을 떨어뜨렸다. N으로 위치를 확인하자.':'');
   }
-  function command(action='') {
+  function command(action='',target) {
     if(!game || game.phase!=='active')return;
-    if(session){if(action && pending.length<10)pending.push(action);sync();return;}
+    if(session){
+      if(action && pending.length<10)pending.push(action==='use'?'use:'+target:action);
+      sync();return;
+    }
     const switchRoom=action==='use'?WORLD.roomAt(camera.floor,camera.x,camera.z):null;
     const previousLight=game.lights?.[switchRoom?.id],previousDay=game.day,before=own().trapped;
     const hadSurname=game.mystery?.roll?.letters[0];
+    const oldLatch=game.eastLatch,oldFuse=game.mystery.pa?.usedAt;
     const result=RULES.step(game,seat,pose(),action,soloClock);
+    if(game.eastLatch!==oldLatch)hearLatch(oldLatch);
     checkpoint(Boolean(action||result.teleport));
     if(previousDay!==game.day){enterSecondDay(previousDay===1 && action==='use');return;}
     if(switchRoom && !result?.teleport && game.phase==='active')roomSwitchChange(switchRoom,previousLight);
@@ -12319,6 +13223,8 @@ function createWashroomAudio(context, world, destination=context.destination) {
     else if(before && !own().trapped)toast(releaseHint());
     else if(wiping)refreshGlass(action);
     else if(calling)refreshCall(action,result.teleport);
+    else if(mixer && action.startsWith('pa:'))refreshMixer(action,result.teleport);
+    else if(panel==='piano' && oldFuse==null && game.mystery.pa?.usedAt!=null)fuseClick();
     else if(study?.fitting && action.startsWith('fit:'))updateFit(result);
     else if(study?.scraps && action.startsWith('align:'))refreshScraps(true);
     else if(deck && action.startsWith('tape:'))refreshTape(result.notice);
@@ -12339,11 +13245,11 @@ function createWashroomAudio(context, world, destination=context.destination) {
     }
     if(c.kind==='seal'){openLid();return;}
     if(c.kind==='piano' && !game.music.sealed){
-      command('use');
+      command('use',c.target);
       if(isPlaying()&&!own().trapped&&game.music.startedAt)piano();
       return;
     }
-    command(own().trapped?'knock':'use');
+    command(own().trapped?'knock':'use',c.target);
   }
   function openGlass(demo=false){
     const pane=WORLD.washroom.mirror;
@@ -12679,6 +13585,13 @@ function createWashroomAudio(context, world, destination=context.destination) {
     tray.hidden=!slips;
     const compact=panel==='inspect';
     const digest=slips&&[compact,slips.mine,slips.peer,...slips.rows.map(r=>r.done)].join(':');
+    // Follow a newly accepted personal slip once. Reviewing floor 1 or a
+    // partner claiming their own tool must not yank the plan back to floor 2.
+    const picked=slips?.mine && tray.slipState && tray.mine!==slips.mine;
+    tray.mine=slips?.mine;
+    if(picked && panel==='map' && mapFloor===1){
+      mapFloor=2;openMap(false);dlg.scrollTop=0;return;
+    }
     if(tray.slipState===digest)return;
     tray.slipState=digest;
     const list=$('loanSlips');
@@ -12764,6 +13677,11 @@ function createWashroomAudio(context, world, destination=context.destination) {
     deck.stops.push(tone(82,.048,.09,0,'sawtooth'));
     if(number===13||number===12)for(const dt of [1.51,1.94])
       deck.stops.push(tone(117,.07,.18,dt,'triangle'),tone(261,.033,.09,dt+.014));
+    if(number===13 && WORLD.eastLatch.ready(game)){
+      const dx=WORLD.spots.east1.x-camera.x,dz=WORLD.spots.east1.z-camera.z;
+      const pan=.72*(dz*Math.sin(camera.yaw)-dx*Math.cos(camera.yaw))/Math.max(1,Math.hypot(dx,dz));
+      for(const ms of WORLD.eastLatch.replyMs)deck.stops.push(...chainImpact(ms/1000,.63,pan));
+    }
   }
   function recorder(result){
     const controls=['back','play','next'].map((id,i)=>'<button data-tape="'+id+'"><small>'+
@@ -12804,8 +13722,10 @@ function createWashroomAudio(context, world, destination=context.destination) {
     $('deckNotes').hidden=game.book!==seat;
   }
   function tapeHint(ms){
-    const writing=deck.tape.track===13 && deck.tape.motion==='play' && ms<1940;
-    setText($('deckHint'),writing?'녹음기 뒤에서 나무 긁는 소리가 난다.':deck.hint);
+    const last=deck.tape.track===13 && deck.tape.motion==='play';
+    const answer=last && WORLD.eastLatch.ready(game) && ms>=WORLD.eastLatch.replyMs[0] && ms<4200;
+    setText($('deckHint'),answer?(ms<WORLD.eastLatch.replyMs[1]?'철컥.':'철컥. 철컥. 벽 너머에서 같은 간격으로.'):
+      last && ms<1940?'녹음기 뒤에서 나무 긁는 소리가 난다.':deck.hint);
   }
   function operateDeck(motion){
     if(!deck||!['back','play','next'].includes(motion))return;
@@ -12888,7 +13808,99 @@ function createWashroomAudio(context, world, destination=context.destination) {
       eyeHeight:.832+h+d*Math.sin(tilt),yaw:yaw+Math.PI,pitch:-tilt,lamp:camera.lamp,
       cropX,cropY,tagElapsed:ms};
   }
+  // The room's analogue meters and the four hit areas share a projection.
+  // The inspection clock drives the needle movement even in paused solo play.
+  function fitMixer(){
+    const width=Math.max(1,innerWidth),height=Math.max(1,innerHeight);
+    const top=$('paStatus').getBoundingClientRect().bottom+8;
+    const end=$('paLog').getBoundingClientRect().top-10;
+    const area=Math.max(80,end-top);
+    const w=Math.min(width*.94,area*2.15,1060),h=w/2.15;
+    const bounds={x:(width-w)/2,y:top+(area-h)/2,w,h};
+    for(const [name,value] of Object.entries(bounds))dlg.style.setProperty('--pa-'+name,value+'px');
+    const view=paMixerView(bounds);
+    mixer.view={...view,paMixer:{bounds,width,height,phase:1}};
+    for(const b of dlg.querySelectorAll('[data-line]')){
+      const {x,y,size}=view.buttons[Number(b.dataset.line)];
+      const edge=Math.max(44,Math.min(size,w*.223));
+      Object.assign(b.style,{left:x+'px',top:y+'px',width:edge+'px',height:edge+'px'});
+    }
+  }
+  function openMixer(){
+    study=null;inspected='paMixer';
+    clearTimeout(toastTimer);$('toast').textContent='';
+    const switches=[0,1,2,3].map(i=>'<button type="button" data-line="'+i+
+      '" aria-keyshortcuts="'+(i+1)+'"></button>').join('');
+    modal('inspect','방송실 차단기','<div id="paStatus" role="status"></div>'+
+      '<div class="paLines" role="group" aria-label="스피커 회선">'+switches+'</div>'+
+      '<div id="paLog"><p id="paMessage"></p><p id="paKeys"></p></div>','keyboardDialog paDialog');
+    mixer={revision:game.mystery.pa.revision,started:-Infinity,pending:false,view:null};
+    refreshMixer('');
+  }
+  function refreshMixer(action,teleported=false){
+    const state=game.mystery.pa;
+    if(teleported || !state || !MYSTERY.canMix(game,own())){
+      closePanel(false);
+      if(game.music.startedAt)toast('스피커에서 피아노 소리가 난다. 스위치가 굳었다.');
+      return;
+    }
+    if(action.startsWith('pa:'))mixer.pending=false;
+    if(mixer.revision===state.revision && mixer.view)return;
+    if(mixer.revision!==state.revision){
+      mixer.revision=state.revision;mixer.started=performance.now();
+      if(sound && !document.hidden && audioCtx?.state==='running' && audioCtx.createBufferSource){
+        const source=audioCtx.createBufferSource(),gain=audioCtx.createGain();
+        source.buffer=switchClip(false);gain.gain.value=.27;
+        connectShot(source,gain,.34*(state.last-1.5));source.start();
+        if(!state.mask)tone(91,.05,.23,.1,'triangle');
+      }
+    }
+    const off=!state.mask,spent=state.usedAt!=null;
+    const on=[];
+    for(const button of dlg.querySelectorAll('[data-line]')){
+      const i=Number(button.dataset.line),active=Boolean(state.mask&(1<<i));
+      if(active)on.push(i+1);
+      button.setAttribute('aria-label',(i+1)+'번 회선, '+(active?'켜짐':'꺼짐'));
+      button.setAttribute('aria-pressed',String(active));
+      button.disabled=off;
+    }
+    setText($('paStatus'),off?(spent?'퓨즈가 끊어졌다':'스피커 차단됨'):'켜진 회선　'+on.join(' · ')+'번');
+    setText($('paMessage'),spent?'퓨즈가 검게 탔다. 이제는 옆방의 발소리까지 선명하다.':
+      off?'잡음이 끊겼다. 한 음쯤 틀려도 문밖의 아이는 듣지 못할 거야.':
+      state.revision?'옆 회선도 같이 움직인다. 바늘이 전부 왼쪽에 누우면 이 잡음도 멎을까?':
+      '「바늘이 다 잠든 날, 건반을 한 번 잘못 눌렀는데도 그 애는 문밖을 지나갔다.」');
+    const touch=matchMedia('(pointer:coarse)').matches;
+    setText($('paKeys'),off?(touch?'닫기 버튼으로 돌아가기':'E 또는 Esc로 돌아가기'):
+      touch?'스위치를 눌러 보세요.':'스위치 클릭　·　숫자 1 – 4');
+    if(off && document.activeElement?.disabled)dlg.querySelector('.close')?.focus();
+    if(!mixer.view)fitMixer();
+  }
+  function flipLine(index){
+    if(!mixer || mixer.pending || !game.mystery.pa?.mask)return;
+    wakeAudio();mixer.pending=true;
+    command('pa:'+mixer.revision+':'+index);
+  }
+  // The close-up looks straight at the stall doors. The basin is on the
+  // left and the mop rack on the right. Each sound is also described in ink.
+  const threadCues=[];
+  function stopThreadSound(){
+    for(const stop of threadCues)stop?.();
+    threadCues.length=0;
+  }
+  function threadSound(spot){
+    if(!sound || document.hidden || audioCtx?.state!=='running')return;
+    if(spot==='ragRack'){
+      threadCues.push(tone(136,.056,.16,0,'triangle',.78),tone(453,.018,.09,.011,'sine',.78));
+    }else if(spot==='ragStall1'){
+      for(const [delay,pan] of [[0,-.9],[.28,-.57]]){
+        threadCues.push(tone(1040,.026,.065,delay,'sine',pan),tone(770,.013,.12,delay+.055,'sine',pan));
+      }
+    }else if(spot==='ragStall2'){
+      threadCues.push(...chainImpact(0,.62,-.72),...chainImpact(.24,.85,0));
+    }
+  }
   function inspect(result,newSurname=false){
+    if(result.examined==='paMixer'){openMixer();return;}
     if(result.examined==='mirrorKnock'){
       if(MYSTERY.mirrorBeat(game) && MYSTERY.mirrorVisible(game,pose()))openGlass(true);
       else toast(result.notice);
@@ -12923,6 +13935,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
       pullNote:['음악실　/　합주 연습','창가의 추',MYSTERY.pullLead(game)],
       deskMemo:['1-A　/　김서윤','접힌 당번 쪽지',MYSTERY.papers.deskMemo.margin],
       broadcastLog:['숙직실　/　야간 순찰','숙직 일지',MYSTERY.papers.broadcastLog.margin],
+      looseThread:['화장실　/　열쇠가 떨어진 자리','젖은 실밥',MYSTERY.fibers[game.mystery.ragSpot]?.margin],
       rollBook:roll.released?['1-B　/　출석 13번','돌아온 이름']:['1-B　/　결석 13번','출석부의 빈칸']
     }[inspected];
     const register=inspected==='rollBook';
@@ -12933,8 +13946,9 @@ function createWashroomAudio(context, world, destination=context.destination) {
     const message='<p>'+escapeHtml(result.notice)+'</p><p class="evidenceBack">'+escapeHtml(note||MYSTERY.rollLead(roll,false))+'</p>';
     const content=register?'<div class="registerNote">'+message+'</div>':message;
     modal('inspect',title,'<div class="evidenceLine">'+line+'</div>'+slip+content+
-      '<div class="row"><button data-do="close">내려놓기</button>'+(game.book===seat?'<button data-do="openNotes">수첩 보기</button>':'')+'</div>',
+      '<div class="row"><button data-do="close">'+(inspected==='looseThread'?'일어서기':'내려놓기')+'</button>'+(game.book===seat?'<button data-do="openNotes">수첩 보기</button>':'')+'</div>',
       register && registerAge()<2530?'evidence followingPencil':'evidence');
+    if(inspected==='looseThread')threadSound(game.mystery.ragSpot);
   }
   function registerAge(){
     const at=game.mystery.roll.registerAt;
@@ -12945,6 +13959,11 @@ function createWashroomAudio(context, world, destination=context.destination) {
     if(tagStudy)return tagCamera();
     const spot=WORLD.spots[inspected],small=innerWidth<=680;
     const cropX=small?1:.61,cropY=small?(deck&&innerHeight<=700?.44:.54):1;
+    if(inspected==='looseThread'){
+      const d=Math.max(.425,.34*innerHeight*cropY/(innerWidth*cropX)),tilt=1.31;
+      return {floor:1,x:spot.targetX,z:spot.targetZ+d*Math.cos(tilt),eyeHeight:spot.targetY+d*Math.sin(tilt),
+        yaw:Math.PI,pitch:-tilt,lamp:camera.lamp,cropX,cropY};
+    }
     if(inspected==='pullNote' && inspectedPull){
       const {x,z,y,face,side}=inspectedPull;
       const d=Math.max(.36,.477*innerHeight*cropY/(innerWidth*cropX));
@@ -13045,7 +14064,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
     const answer=spoken.map(i=>r.letters[i]).join('');
     setText($('spoken'),answer.padEnd(3,'□').split('').join('　'));
     setText($('rollLine'),outcome==='released'?'「네.」　13번 '+r.letters.join('')+', 출석.':
-      outcome==='retry'?'「거울 속에서는 끝부터 읽어.」':sent?'대답을 기다린다…':
+      outcome==='retry'?MYSTERY.rollRetry:sent?'대답을 기다린다…':
       spoken.length===3?'세 글자가 거울에 번졌다. 이대로 부를까?':'명찰에 번진 화살표… 거울 위 글자도 그쪽부터 짚어 볼까?');
     dlg.classList.toggle('answering',Boolean(outcome));
     dlg.classList.toggle('rejected',outcome==='retry');
@@ -13144,6 +14163,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
     if(!pending.includes(action) && retryPacket?.action!==action)command(action);
   }
   function piano(){
+    clearTimeout(toastTimer);$('toast').textContent='';
     const keyboard=Object.keys(noteHz).map((n,i)=>'<button data-note="'+n+'" aria-label="'+n+', 숫자 '+(i+1)+'"><span>'+n+'<small>'+(i+1)+'</small></span></button>').join('');
     const score='<div id="fold" hidden><button id="consult" data-do="score" aria-controls="foundNotes" aria-expanded="false">악보 펼치기</button><span id="foundNotes" hidden></span></div>';
     const keys='<div class="playingKeys" role="group" aria-label="흰건반 일곱 개">'+keyboard+'</div>';
@@ -13153,10 +14173,19 @@ function createWashroomAudio(context, world, destination=context.destination) {
     fitKeyboard();
     pianoStatus();
   }
+  function fuseClick(){
+    // The keyboard footer already announces the fuse. Leave the score clear.
+    clearTimeout(toastTimer);$('toast').textContent='';
+    if(!sound || document.hidden || audioCtx?.state!=='running' || !audioCtx.createBufferSource)return;
+    const source=audioCtx.createBufferSource(),gain=audioCtx.createGain();
+    source.buffer=switchClip(false);gain.gain.value=.28;
+    connectShot(source,gain);source.start();
+  }
   function pianoHint(m,c){
     if(c.chalkNotes.length<2)return '앞의 두 칸에 하얀 분필 가루가 묻었다. 창가 쪽 칠판에도 이런 자국이 있었던가.';
     if(!c.mirrorNote)return c.mirrorRead?'마지막 한 칸은 물기에 번졌다. 어제 수도를 틀자 김이 서리던 화장실 거울이 떠오른다.':
-      '마지막 한 칸은 물기에 번졌다. 서윤이가 쪽지에 적은 화장실 거울이 떠오른다.';
+      c.deskRead?'마지막 한 칸은 물기에 번졌다. 서윤이가 쪽지에 적은 화장실 거울이 떠오른다.':
+      '마지막 한 칸만 물기에 번졌다. 칠판에 그려진 수도꼭지 아래 뭐가 있었더라.';
     if((session?game.tickAt:soloClock)<m.hushUntil)return '문고리를 돌린 순간, 소리가 뚝 끊겼다. 첫 음이 다시 울릴까.';
     if(RULES.supportsPianist(m,seat)){
       if(!game.book)return '건반은 잠잠한데 악보가 없다. 수첩을 찾아야 다시 읽을 수 있을 텐데.';
@@ -13224,7 +14253,11 @@ function createWashroomAudio(context, world, destination=context.destination) {
     $('consult').setAttribute('aria-expanded',String(open));
     const limit=m.due?'　·　4회차 끝까지 '+timeLeft(RULES.finalDeadline(m)):'';
     setText($('keyTimer'),'연주 '+m.round+'/4　·　건반 '+m.progress+'/3'+limit);
-    setText($('pianoInfo'),status);
+    const pa=game.mystery.pa;
+    const quiet=pa?.mask===0 && m.progress<3;
+    const used=quiet && pa.usedAt!=null && (session?game.tickAt:soloClock)-pa.usedAt<3150;
+    setText($('pianoInfo'),used?'딸깍. 틀린 음이 스피커 앞에서 끊겼다. 다음엔 숨길 수 없다.':
+      quiet && pa.usedAt==null?'[방송 차단 중] '+status:status);
     setText($('affix'),game.mystery.sealFit?'부적 두 조각 맞추기':'뚜껑에 부적 펼치기');
     $('affix').hidden=$('affix').disabled=m.progress!==3 || (Boolean(missing) && !game.mystery.sealFit);
     for(const b of dlg.querySelectorAll('[data-note]'))b.disabled=m.progress===3;
@@ -13248,8 +14281,41 @@ function createWashroomAudio(context, world, destination=context.destination) {
     $('thoughtDetail').hidden=!detail;
     setText($('thoughtDetail'),detail);
   }
+  // Keep pencil marks local. Never repair a missing entry from another
+  // player's client or reveal the contents of an unread page.
+  let pencil=[];
+  function drawComparison(){
+    const fold=$('comparison'),list=$('recordChoices'),quotes=$('recordPair');
+    const {pages,selected,thought}=MYSTERY.compareRecords(game,seat,pencil);
+    pencil=pencil.filter(key=>selected.some(entry=>entry.key===key));
+    fold.hidden=pages.length<2;
+    if(fold.hidden){
+      fold.open=false;list.innerHTML='';quotes.innerHTML='';list.keysRead='';
+      setText($('pencilThought'),'');pencil=[];return;
+    }
+    const order=pages.map(p=>p.key).join('.');
+    if(list.keysRead!==order){
+      list.keysRead=order;
+      list.innerHTML=pages.map(p=>'<button type="button" data-clue="'+p.key+'">'+escapeHtml(p.title)+'</button>').join('');
+    }
+    for(const button of list.querySelectorAll('[data-clue]')){
+      button.setAttribute('aria-pressed',String(pencil.includes(button.dataset.clue)));
+    }
+    const lines=selected.map(p=>'<p><b>'+escapeHtml(p.title)+'</b> '+escapeHtml(p.text)+'</p>').join('');
+    if(quotes.innerHTML!==lines)quotes.innerHTML=lines;
+    setText($('pencilThought'),thought||(selected.length?'옆에 놓을 기록을 하나 더 고르세요.':'기록 두 개를 골라 같은 흔적을 찾아보세요.'));
+    $('erasePair').hidden=!selected.length;
+  }
+  function pickRecord(key){
+    if(panel!=='journal')return;
+    if(!key)pencil=[];
+    else if(pencil.includes(key))pencil=pencil.filter(k=>k!==key);
+    else pencil=[...pencil.slice(-1),key];
+    drawComparison();
+  }
   function journalText(){
     const {current:notes,optional,archive}=RULES.journalPages(game,seat);
+    drawComparison();
     showCue('pageCue','reader');
     $('extraCase').hidden=!optional;
     $('shoeStudy').hidden=!optional || !game.mystery.roll.shoes || game.mystery.roll.released;
@@ -13285,8 +14351,16 @@ function createWashroomAudio(context, world, destination=context.destination) {
     }
     $('giveBook').hidden=game.mode==='solo' || game.book!==seat;
   }
+  let readingPlace=null;
+  function fieldTab(map){
+    return '<button class="fieldTab" data-do="'+(map?'fieldMap':'fieldNotes')+'" aria-keyshortcuts="'+(map?'M':'N')+'">'+
+      '<kbd>'+(map?'M':'N')+'</kbd> '+(map?'배치도':'수첩')+'</button>';
+  }
   function journal(){
     if(!game)return;
+    const back=panel==='map' && readingPlace;
+    readingPlace=null;
+    pencil=back && back.book===game.book && back.day===game.day?back.pencil:[];
     clearTimeout(toastTimer);$('toast').textContent='';
     const reflect='<button id="reflect" data-do="reflect" aria-expanded="false" aria-controls="thoughtSheet" hidden>생각 정리</button>';
     const question='<button type="button" id="pageCue" class="duetMark" data-do="cue" aria-live="polite" hidden></button>'+
@@ -13297,17 +14371,33 @@ function createWashroomAudio(context, world, destination=context.destination) {
     const scraps='<div id="sealRubbing" class="sealRubbing" role="img" hidden><i id="leftScrap" aria-hidden="true"></i><i id="rightScrap" aria-hidden="true"></i></div>';
     const extra='<details id="extraCase" hidden><summary id="extraTitle"></summary><div id="extraText" class="noteBody"></div><button id="traceStudy" data-item="wetTrace" hidden>발자국 다시 보기</button><button id="shoeStudy" data-item="rollShoes" hidden>실내화 다시 보기</button></details>';
     const tray='<div id="collected" role="group" aria-label="수집한 물건 자세히 보기" hidden></div>';
-    modal('journal','괴담 수첩',question+tray+scraps+'<div class="noteBody" id="journalText" aria-live="polite"></div>'+extra+past+'<div class="row"><button id="giveBook" data-do="give">곁의 동료에게 건네기</button></div>','notebook',reflect);
+    const compare='<details id="comparison" hidden><summary>단서 대조</summary>'+
+      '<div id="recordChoices" role="group" aria-label="대조할 기록 두 개"></div>'+
+      '<div id="recordPair"></div><p id="pencilThought" role="status"></p>'+
+      '<button id="erasePair" data-do="erasePair" hidden>선택 지우기</button></details>';
+    modal('journal','괴담 수첩',question+tray+compare+scraps+'<div class="noteBody" id="journalText" aria-live="polite"></div>'+extra+past+'<div class="row"><button id="giveBook" data-do="give">곁의 동료에게 건네기</button></div>','notebook',(game.practice?'':fieldTab(true))+reflect);
     dlg.scrollTop=0;
     showReflection(false);
     journalText();
+    if(back && back.book===game.book && back.day===game.day){
+      if(back.question && back.question===RULES.reflection(game,seat) && back.notes===$('journalText').textContent){
+        showReflection(true,Boolean(back.detail && back.detail===RULES.reflection(game,seat,true)));
+      }
+      $('past').open=back.past;
+      $('extraCase').open=back.extra;
+      $('comparison').open=back.compare && !$('comparison').hidden;
+      dlg.scrollTop=back.y;
+    }
   }
   function pause(){
     if(!game||game.phase!=='active'||shroud)return;
     flushSolo();
     const status=session?'방 코드 <strong>'+escapeHtml(session.code)+'</strong> · 동료의 탐사는 계속됩니다.':
       game.practice?'음악실 연습은 탐사 기록에 저장되지 않습니다.':saveStatus;
-    modal('pause','탐사 메뉴','<p>'+status+'</p><p>WASD 이동 · 마우스 또는 드래그로 시점 조절<br>E 바라보는 대상 조사 · F 손전등 · N 수첩 · M 배치도</p><p>방 안에서 문 옆 스위치를 보고 조사하면 형광등을 켜거나 끌 수 있습니다.</p><div class="row"><button class="primary" data-do="close">계속 탐사</button><button data-do="home">제목 화면으로</button></div>');
+    const looking=matchMedia('(pointer:coarse)').matches?
+      '앞으로 걷다가 손가락을 더 위로 밀면 달립니다. 왼손으로 방향키를 밀고 오른손으로 화면을 돌려 보세요.':
+      'WASD 이동 · Shift 달리기 · 마우스 또는 화면 드래그로 시점 조절<br>← → 좌우 보기 · I 위 보기 · K 아래 보기 · Home 정면 보기<br>E 조사 · F 손전등 · N 수첩 · M 배치도';
+    modal('pause','탐사 메뉴','<p>'+status+'</p><p>'+looking+'</p><p>방 안에서 문 옆 스위치를 보고 조사하면 형광등을 켜거나 끌 수 있습니다.</p><div class="row"><button class="primary" data-do="close">계속 탐사</button><button data-do="home">제목 화면으로</button></div>');
   }
   function castHud(clock){
     const cue=$('castCue'),m=game.science;
@@ -13330,6 +14420,26 @@ function createWashroomAudio(context, world, destination=context.destination) {
       contact?(side==='back'?'등 뒤다. 돌아서서 손전등을 비춰!':'닿을 것 같다. 손전등으로 얼굴을 비춰!'):
       urgent?where+' 긁는 소리가 커진다. 얼굴을 비춰!':
       m.strikeAt?where+' 플라스틱이 삐걱거린다.':'달각. '+where+' 무언가 끌린다.');
+  }
+  function passingHud(clock){
+    if(panel || own().trapped || !game.afterSteps || WORLD.roomAt(camera.floor,camera.x,camera.z)?.id!=='corridor'+camera.floor)return;
+    const pace=RULES.followingPace(game,seat,clock);
+    const trail=RULES.followingSteps(game,camera.floor,clock);
+    if(!pace && (!trail || clock-trail.at>5900 || game.mystery.roll.traceAt>=trail.at))return;
+    const dx=pace?pace.dx:trail.x+trail.side*(13-trail.count)*.53-camera.x;
+    const dz=pace?pace.dz:trail.z+trail.side*(trail.count%2?.096:-.096)-camera.z;
+    if(Math.hypot(dx,dz)>7)return;
+    const angle=Math.atan2(dx,dz)-camera.yaw;
+    const side=Math.cos(angle)<-.72?'back':Math.sin(angle)>.54?'left':Math.sin(angle)<-.54?'right':'front';
+    const cue=$('castCue');
+    cue.hidden=false;
+    cue.setAttribute('data-state','passing');
+    cue.setAttribute('data-side',side);
+    const owner=trail?.owner===seat;
+    const note=pace?'한 걸음마다 젖은 소리가 한 번 더 난다.':
+      trail.count<10 && owner?'난 멈췄는데.':!trail.settled?'찰박, 찰박. 누가 옆을 지나간다.':
+      game.mystery.roll.trace?'종이 울리던 날과 똑같은 자국이다.':'마지막 한 발만 마르지 않는다.';
+    setText($('castSound'),note);
   }
   function bellHud(clock){
     const phase=RULES.bellPhase(game,clock),cue=$('bellCue');
@@ -13388,6 +14498,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
     setText($('sealed'),'봉인 '+(+a + +b)+' / 2');setText($('objective'),RULES.objective(game,seat));
     const clock=session?game.tickAt:soloClock,m=game.music;
     bellHud(clock);castHud(clock);showCue('handCue','reader');
+    if(game.day===2)passingHud(clock);
     $('musicCue').hidden=!m.due || m.sealed || game.phase!=='active';
     if (!$('musicCue').hidden) {
       const cue=clock<m.hushUntil?'문고리 너머의 정적':m.steadyBy?'메트로놈 고정':m.guardBy?'문틈 주시 중':'피아노 연주';
@@ -13405,18 +14516,49 @@ function createWashroomAudio(context, world, destination=context.destination) {
         '동료가 핀을 맞추고 있다. 불빛을 유지하자.':'동료가 핀을 맞추고 있다. 모형의 얼굴을 비추자.'):
       other?.trapped && knockAge>=0 && knockAge<1450?'똑, 똑. 2-B 분실물 사물함이 울린다.':
       helper?'철문 바로 앞에 동료가 있다.':'');
+    updateAim(clock);
+    setText($('lightBtn'),'손전등 '+(camera.lamp?'켬':'끔'));
+  }
+  // Reading the context is cheap. Keep the prompt on the same camera sample
+  // as E instead of waiting for a whole HUD refresh after a fast turn.
+  let aimChanged=true;
+  function updateAim(clock){
+    aimChanged=false;
     const ctx=RULES.context(game,seat,pose());
     const door=ctx?.target==='washKnock' && game.day===1 && game.mystery.knockBy===seat;
     const opening=ctx?.target==='heartCabinet' && MYSTERY.cabinetMoving(game,clock);
     $('use').classList.toggle('belowPrint',ctx?.target==='dutyPane'||ctx?.target==='chalkCode');
     $('use').hidden=!ctx?.label || game.phase!=='active'||opening||Boolean(door&&game.mystery.responseAt);
-    if(ctx?.label)setText($('use').querySelector('span'),door?ctx.label+' ('+game.mystery.knocks+'/3)':ctx.label);
-    setText($('lightBtn'),'손전등 '+(camera.lamp?'켬':'끔'));
+    if(ctx?.label)setText($('use').querySelector('span'),door?ctx.label+' · '+game.mystery.knocks+'번 울림':ctx.label);
+    $('aim').classList.toggle('inReach',!$('use').hidden);
   }
   const roomLore={restroom:'서쪽 벽을 따라 세면대가 놓여 있다.',stairs1:'중간 계단참에서 돌아서면 2층으로 이어진다.',stairs2:'중간 계단참에서 돌아서면 1층으로 이어진다.',infirmary:'창가에 침대가 늘어서 있다.',broadcast:'숙직일지를 쓰던 방. 낡은 방송 마이크가 남아 있다.',entrance:'신발장과 벤치가 놓인 출입구.',class1a:'창가에 청소도구가 남아 있다.',class1b:'책걸상이 쓰러지고 종이가 흩어져 있다.',class1c:'칠판에 빗금이 끝없이 그어져 있다.',class2a:'교탁을 향해 줄 맞춘 책상들이 놓여 있다.',east1:'교사 동쪽 끝의 계단.',east2:'교사 동쪽 끝의 계단.',music:'문 너머로 피아노 연주가 들린다.',science:'표본장 너머에 준비실이 딸려 있다.',art:'창가에 이젤과 작업대가 남아 있다.',empty2:'창문이 판자로 막혀 있다.',corridor1:'남쪽 창으로 운동장이 보인다.',corridor2:'음악실에서 동쪽 계단까지 이어진다.'};
+  function refreshPlanLatch(){
+    const note=$('planLatch');
+    if(!note || !game || game.practice)return;
+    // Record only the party's own interactions, never an unseen solution.
+    const known=game.eastOpen || !!game.eastLatch;
+    note.hidden=!known;
+    if(known)setText(note,game.eastOpen?'비상계단 · 사슬 풀림':'비상계단 · 사슬이 걸려 있다');
+  }
+  function sizePlan(){
+    const scroll=dlg.querySelector('.mapScroll'),note=$('panNote');
+    if(!scroll || !note)return;
+    const wide=scroll.scrollWidth>scroll.clientWidth+1;
+    note.hidden=!wide;
+    scroll.tabIndex=wide?0:-1;
+    if(wide){
+      setText(note,matchMedia('(pointer:coarse)').matches?'좌우로 밀어 보기':'배치도를 선택하고 ← → 키로 이동');
+      return scroll;
+    }
+  }
   function openMap(initial=true) {
     const campaign=Boolean(game && !game.practice);
+    const pan=!initial && campaign?dlg.querySelector('.mapScroll')?.scrollLeft:undefined;
     if(initial){
+      readingPlace=panel==='journal'?{y:dlg.scrollTop,past:$('past').open,extra:$('extraCase').open,
+        question:$('question').textContent,detail:$('thoughtDetail').textContent,notes:$('journalText').textContent,
+        compare:$('comparison').open,pencil,book:game.book,day:game.day}:null;
       const loan=campaign && MYSTERY.loanSlip(game,seat);
       mapFloor=loan?.mine?2:game?camera.floor:2;
       selectedRoom=game?WORLD.roomAt(camera.floor,camera.x,camera.z)?.id:'music';
@@ -13447,7 +14589,8 @@ function createWashroomAudio(context, world, destination=context.destination) {
       const text=r.name.replace('동쪽 비상계단','비상계단').replace('과학실 · 준비실','과학실');
       const labelY=/^(stairs|east)/.test(r.id)?z+h-7:z+h/2+4;
       const group=campaign?'<g>':'<g tabindex="0" role="button" aria-label="'+r.name+'" data-room="'+r.id+'" style="cursor:pointer">';
-      return group+'<rect x="'+x+'" y="'+z+'" width="'+w+'" height="'+h+'" fill="'+fill+'"/><text x="'+(x+w/2)+'" y="'+labelY+'" text-anchor="middle" style="font-size:11px;paint-order:stroke;stroke:#243027;stroke-width:3px">'+text+'</text></g>';
+      const size=campaign?Math.min(16,(w-7)/text.length):11;
+      return group+'<rect x="'+x+'" y="'+z+'" width="'+w+'" height="'+h+'" fill="'+fill+'"/><text x="'+(x+w/2)+'" y="'+labelY+'" text-anchor="middle" style="font-size:'+size+'px;paint-order:stroke;stroke:#243027;stroke-width:3px">'+text+'</text></g>';
     }).join('');
     const walls=f.walls.map(w=>'<line x1="'+(w.x1*sx+p)+'" y1="'+(w.z1*sx+p)+'" x2="'+(w.x2*sx+p)+'" y2="'+(w.z2*sx+p)+'" stroke="#aeb9a5" stroke-width="2.4"/>').join('');
     const soundSpot=WORLD.spots.piano;
@@ -13460,11 +14603,15 @@ function createWashroomAudio(context, world, destination=context.destination) {
     const practice=!game&&room.id==='music'?'<button class="primary" data-do="musicPractice">음악실 봉인 연습</button>':'';
     const panes=f.windows.map(w=>'<line x1="'+((w.x-w.width/2)*sx+p)+'" x2="'+((w.x+w.width/2)*sx+p)+'" y1="'+(w.z*sx+p)+'" y2="'+(w.z*sx+p)+'" stroke="'+(w.kind==='yard'?'#81cdd7':'#71978f')+'" stroke-width="4"/>').join('');
     const previewTools=campaign?'':'<button data-do="rings" aria-pressed="'+showSounds+'">소리 반경 '+(showSounds?'켬':'끔')+'</button><button data-do="routes" aria-pressed="'+routes+'">동선 '+(routes?'켬':'끔')+'</button>';
-    const controls='<div class="tabbar">'+tab(1)+tab(2)+previewTools+'</div>';
-    const drawing='<div class="mapScroll"><svg viewBox="'+viewBox+'" aria-label="'+mapFloor+'층 배치도">'+rooms+'<g pointer-events="none">'+solids+stairPlans+legs+rings+walls+panes+dots+'<g id="slipMarks"></g></g></svg></div>';
+    const controls='<div class="tabbar">'+tab(1)+tab(2)+previewTools+(campaign?'<span id="planLatch" hidden></span>':'')+'</div>';
+    const scrollable=campaign?' tabindex="0" role="region" aria-label="층별 배치도, 좌우로 이동"':'';
+    const drawing='<div class="mapScroll"'+scrollable+'><svg viewBox="'+viewBox+'" aria-label="'+mapFloor+'층 배치도">'+rooms+'<g pointer-events="none">'+solids+stairPlans+legs+rings+walls+panes+dots+'<g id="slipMarks"></g></g></svg></div>';
     if(campaign){
-      modal('map','교사 배치도',controls+'<div class="maplayout floorPlan">'+drawing+'</div>'+loanTray(),'mapDialog');
-      refreshSlips();return;
+      modal('map','교사 배치도',controls+'<div class="maplayout floorPlan">'+drawing+'</div>'+
+        '<p id="panNote" hidden>좌우로 밀어 보기</p>'+loanTray(),'mapDialog',fieldTab(false));
+      const scroll=sizePlan();
+      if(scroll)scroll.scrollLeft=pan??((camera.x*sx+p)/(WORLD.width*sx+2*p)*scroll.scrollWidth-scroll.clientWidth/2);
+      refreshPlanLatch();refreshSlips();return;
     }
     let description=roomLore[room.id]||'중앙 복도로 이어지는 공간입니다.';
     if(game?.day===1 && (room.id==='music'||room.id==='corridor2'))description=room.id==='music'?'피아노 뚜껑 위에 먼지가 앉아 있다.':'복도 건너 과학실에서 플라스틱이 부딪히는 소리가 난다.';
@@ -13494,6 +14641,8 @@ function createWashroomAudio(context, world, destination=context.destination) {
     if(shroud){showSecondDay();lockMouse();return;}
     const b=e.target.closest('button,[data-room]');if(!b)return;
     if(b.dataset.item){inspectItem(b.dataset.item);return;}
+    if(b.dataset.clue){pickRecord(b.dataset.clue);return;}
+    if(b.dataset.line!==undefined){flipLine(Number(b.dataset.line));return;}
     if(b.dataset.slip){chooseSlip(b.dataset.slip);return;}
     if(b.dataset.note){keyNote(b.dataset.note);return;}
     if(b.dataset.stamp!==undefined){pressStamp(+b.dataset.stamp);return;}
@@ -13502,6 +14651,9 @@ function createWashroomAudio(context, world, destination=context.destination) {
     if(b.dataset.floor){mapFloor=Number(b.dataset.floor);selectedRoom=WORLD.floors[mapFloor].rooms[0].id;openMap(false);return;}
     if(b.dataset.room){selectedRoom=b.dataset.room;openMap(false);return;}
     switch(b.dataset.do){
+      case 'fieldMap':openMap();break;
+      case 'fieldNotes':journal();break;
+      case 'erasePair':pickRecord();break;
       case 'cue':passNote();break;
       case 'skipDeparture':if(panel==='departure')showConclusion();break;
       case 'turnTag':turnTag();break;
@@ -13588,6 +14740,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
     }
   });
   function look(dx,dy,scale){
+    if(dx||dy)aimChanged=true;
     camera.yaw-=dx*scale;camera.pitch=Math.max(-1.25,Math.min(1.25,camera.pitch-dy*scale));
     if(own()?.trapped){
       camera.yaw=Math.max(-.78,Math.min(.78,camera.yaw));
@@ -13613,6 +14766,18 @@ function createWashroomAudio(context, world, destination=context.destination) {
   // Drag events bubble to the window even after the pointer leaves the canvas.
   // A pointer lock supplies its own relative mouse events when granted.
   window.addEventListener('pointermove',e=>{
+    if(padPointers.has(e.pointerId)){
+      if(!e.buttons || !isPlaying()){releasePointer(e);return;}
+      const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-key]');
+      // Keep tracking a finger crossing the gaps. Leaving the pad stops
+      // walking but the same finger can steer again without a fresh press.
+      const next=hit?.dataset.key||'';
+      if(next!==padPointers.get(e.pointerId)){
+        padPointers.set(e.pointerId,next);
+        paintPad();
+      }
+      return;
+    }
     if(wiping && e.pointerId===drag?.id){
       if(e.buttons)touchGlass(e);else releasePointer(e);
       return;
@@ -13651,20 +14816,32 @@ function createWashroomAudio(context, world, destination=context.destination) {
       if(drag?.sole && e.type==='pointerup' && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<7)tapSole(e.clientX,e.clientY);
       drag=null;endStroke();
     }
-    padPointers.delete(e.pointerId);
+    if(padPointers.delete(e.pointerId))paintPad();
   }
   for(const eventName of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(eventName,releasePointer);
   document.addEventListener('pointerlockchange',()=>{drag=null;if(!document.pointerLockElement && isPlaying())pause();});
-  document.querySelectorAll('[data-key]').forEach(b=>{
-    b.onpointerdown=e=>{if(isPlaying() && e.button===0){e.preventDefault();padPointers.set(e.pointerId,b.dataset.key);}};
+  const padKeys=document.querySelectorAll('[data-key]');
+  function paintPad(){
+    padKeys.forEach(b=>b.classList.toggle('pressed',held(b.dataset.key)));
+  }
+  function resetPad(){
+    if(!padPointers.size)return;
+    padPointers.clear();paintPad();
+  }
+  padKeys.forEach(b=>{
+    b.onpointerdown=e=>{
+      if(!isPlaying() || e.button!==0)return;
+      e.preventDefault();b.setPointerCapture?.(e.pointerId);
+      padPointers.set(e.pointerId,b.dataset.key);paintPad();
+    };
   });
-  window.addEventListener('blur',()=>{keys.clear();padPointers.clear();drag=null;if(game?.mode==='solo' && isPlaying())pause();});
+  window.addEventListener('blur',()=>{keys.clear();resetPad();drag=null;if(game?.mode==='solo' && isPlaying())pause();});
   document.addEventListener('visibilitychange',()=>{
     lastTime=0;invalidateScene();
     if(departure)departure.last=null;
     if(shroud)shroud.last=null;
     if(document.hidden){
-      keys.clear();padPointers.clear();drag=null;silenceOutput();heardWash=false;
+      keys.clear();resetPad();drag=null;silenceOutput();heardWash=false;
       if(game?.mode==='solo' && isPlaying())pause();
     }else enableOutput();
   });
@@ -13689,6 +14866,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
     }
     if(e.key==='Escape'){if(!game&&panel==='home')return;e.preventDefault();if(panel)closePanel(false);else pause();return;}
     if(e.target.tagName==='INPUT')return;
+    if(e.altKey||e.metaKey||e.ctrlKey)return;
     if(e.code==='KeyQ' && !e.repeat){passNote();return;}
     if((e.key==='Enter'||e.key===' ') && e.target.dataset.room){e.preventDefault();selectedRoom=e.target.dataset.room;openMap(false);return;}
     if(panel==='sealing' && !e.repeat){
@@ -13707,6 +14885,11 @@ function createWashroomAudio(context, world, destination=context.destination) {
           if(e.code.endsWith('Enter'))callName();
           else typeName(e.code==='Backspace'?-1:Number(e.code.slice(-1))-1);
         }
+        return;
+      }
+      if(mixer && /^(Digit|Numpad)[1-4]$/.test(e.code)){
+        e.preventDefault();
+        if(!e.repeat)flipLine(Number(e.code.slice(-1))-1);
         return;
       }
       if(study?.scraps && ['ArrowUp','ArrowDown','Space'].includes(e.code)){
@@ -13741,12 +14924,13 @@ function createWashroomAudio(context, world, destination=context.destination) {
           e.code==='ArrowUp'?.075:e.code==='ArrowDown'?-.075:0);
         return;
       }
-      if(!e.repeat && panel==='inspect' && inspected==='loanCard' && e.code==='KeyM'){openMap();return;}
-      if(!e.repeat && panel==='inspect' && e.code==='KeyN')journal();
+      if(!e.repeat && (panel==='journal'||(panel==='inspect' && inspected==='loanCard')) && e.code==='KeyM'){e.preventDefault();openMap();return;}
+      if(!e.repeat && (panel==='inspect'||panel==='map') && e.code==='KeyN'){e.preventDefault();journal();}
       else if(!e.repeat && ((e.code==='KeyN'&&panel==='journal')||(e.code==='KeyM'&&panel==='map')||(e.code==='KeyE'&&panel==='inspect'))){e.preventDefault();closePanel();}
       return;
     }
-    if(['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft','ShiftRight'].includes(e.code)){e.preventDefault();keys.add(e.code);return;}
+    if(e.code==='Home'){e.preventDefault();camera.pitch=0;aimChanged=true;return;}
+    if(['KeyW','KeyA','KeyS','KeyD','KeyI','KeyK','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft','ShiftRight'].includes(e.code)){e.preventDefault();keys.add(e.code);return;}
     if(e.repeat)return;
     if(e.code==='KeyE')interact();if(e.code==='KeyF')lamp();if(e.code==='KeyM')openMap();if(e.code==='KeyN')journal();if(e.code==='KeyP')pause();
   });
@@ -13758,19 +14942,24 @@ function createWashroomAudio(context, world, destination=context.destination) {
   }
   function walk(dt,t) {
     if(!isPlaying())return;
+    const vertical=Number(held('KeyK'))-Number(held('KeyI'));
+    if(vertical)look(0,vertical,dt*1.24);
     if(own().trapped){
       look(Number(held('KeyD')||keys.has('ArrowRight'))-Number(held('KeyA')||keys.has('ArrowLeft')),
         Number(held('KeyS')||keys.has('ArrowDown'))-Number(held('KeyW')||keys.has('ArrowUp')),dt*1.5);
       return;
     }
-    camera.yaw+=((keys.has('ArrowLeft')?1:0)-(keys.has('ArrowRight')?1:0))*dt*1.85;
-    const f=Number(held('KeyW')||keys.has('ArrowUp'))-Number(held('KeyS')||keys.has('ArrowDown'));
+    const turn=Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'));
+    if(turn)look(turn,0,dt*1.85);
+    const running=held('Sprint');
+    const f=Number(running||held('KeyW')||keys.has('ArrowUp'))-Number(held('KeyS')||keys.has('ArrowDown'));
     const side=Number(held('KeyD'))-Number(held('KeyA'));
     if(!f&&!side){camera.eyeHeight=1.59;return;}
-    const speed=keys.has('ShiftLeft')||keys.has('ShiftRight')?4.3:2.75;
+    const speed=running||keys.has('ShiftLeft')||keys.has('ShiftRight')?4.3:2.75;
     const scale=dt*speed/Math.max(1,Math.hypot(f,side)),sy=Math.sin(camera.yaw),cy=Math.cos(camera.yaw);
     const next=WORLD.move(camera.floor,camera.x,camera.z,(sy*f-cy*side)*scale,(cy*f+sy*side)*scale,game.eastOpen,game.washroom,gameTime(t),game.science);
     if(Math.hypot(next.x-camera.x,next.z-camera.z)>.002){
+      aimChanged=true;
       camera.eyeHeight=1.59+Math.sin(t*.011)*.025;
       if(t-lastFoot>Math.max(300,1320/speed)){lastFoot=t;tone(67,.04,.095,0,'triangle');}
     }
@@ -13785,6 +14974,8 @@ function createWashroomAudio(context, world, destination=context.destination) {
     if(panel==='piano')fitKeyboard();
     if(panel==='sealing')fitLid(instrument.camera.back);
     if(deck)fitTape();
+    if(mixer)fitMixer();
+    if(panel==='map' && game && !game.practice)sizePlan();
     if(calling){fitRoll();paintCall();}
   }
   let lastPeers={};
@@ -13821,20 +15012,37 @@ function createWashroomAudio(context, world, destination=context.destination) {
         if(departure.elapsed>=departureDuration)showConclusion();
       }
     }
-    // Keep the last composited scene behind these two stationary overlays.
+    // Keep the last composited scene behind stationary solo overlays.
     // Inspections can still rotate and animate while the solo clock is stopped.
-    if(frameAt && !session && game?.mode==='solo' && (panel==='pause'||panel==='journal'))return;
+    if(frameAt && !session && game?.mode==='solo' && (panel==='pause'||panel==='journal'||panel==='map'))return;
     // WORLD.move subdivides the path at 16 cm. Keep normal walking speed down
     // to 10 fps without letting a long stall skip an entire doorway.
-    const dt=Math.min(.1,elapsed/1000);
-    if(!session && game?.phase==='active' && panel!=='pause' && !readingSolo())soloClock+=elapsed;
+    let dt=Math.min(.1,elapsed/1000);
+    if(!session && game?.phase==='active' && panel!=='pause' && !readingSolo()){
+      const finish=soloClock+elapsed;
+      // Client movement is per-frame, but rules normally sample it every
+      // 100 ms. Settle each side of the bell boundary on its own clock, so
+      // the last stride of the warning cannot be charged to the ring.
+      if(game.bell && isPlaying() && soloClock<game.bell.endAt){
+        for(const edge of [game.bell.ringAt,game.bell.endAt]){
+          if(soloClock>=edge || finish<edge)continue;
+          const portion=dt*(edge-soloClock)/(finish-soloClock);
+          soloClock=Math.max(soloClock,edge-1);
+          walk(portion,t-(finish-edge));
+          command('');
+          soloClock=edge;dt-=portion;
+        }
+      }
+      soloClock=finish;
+    }
     walk(dt,t);
     advanceSweep(t);
     if(game && t>stepAt){stepAt=t+(game.phase==='waiting'?650:session?125:100);if(session && ['active','waiting'].includes(game.phase))sync();else if(!session && game.phase==='active'&&panel!=='pause'&&!readingSolo())command('');hud();}
     ambient(t);
     const handling=panel==='inspect' && (inspected==='rollBook'||study?.keyMotion||study?.printAt!=null||study?.sliding||drag?.paper);
-    const frameRate=departure||shroud||wiping||instrument||deck||calling||handling?30:game&&!panel?(quality==='low'?30:60):(game?20:12);
+    const frameRate=departure||shroud||wiping||instrument||deck||mixer||calling||handling?30:game&&!panel?(quality==='low'?30:60):(game?20:12);
     if(t+.5<frameAt)return;
+    if(aimChanged && isPlaying())updateAim(gameTime(t));
     // Carry the fraction of a refresh forward on e.g. 75 and 144 Hz panels.
     // After a stall, start a new interval instead of submitting catch-up frames.
     const interval=1000/frameRate;
@@ -13849,7 +15057,8 @@ function createWashroomAudio(context, world, destination=context.destination) {
       return;
     }
     if(!game){camera.yaw=WORLD.title.yaw+Math.sin(t*.00014)*.028;camera.pitch=WORLD.title.pitch+Math.sin(t*.0002)*.004;}
-    const view=calling?calling.view:instrument?instrument.camera:wiping?glassCamera():panel==='inspect'?closeUp():own()?.trapped?lockupCamera():camera;
+    if(mixer)mixer.view.paMixer.phase=Math.min(1,Math.max(0,(t-mixer.started)/380));
+    const view=mixer?mixer.view:calling?calling.view:instrument?instrument.camera:wiping?glassCamera():panel==='inspect'?closeUp():own()?.trapped?lockupCamera():camera;
     renderer.draw({...view,playerPose:reflectedPose(view)},game,
       instrument||wiping||calling||panel==='inspect'?[]:peers(1/frameRate),quality,game?gameTime(t):undefined);
   }
