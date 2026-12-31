@@ -4,9 +4,11 @@ Coordinates in the profiles are measured on the 2022 x 778 plate. The
 front gives widths and landmarks, the profiles give depth, and the back
 gives the taper from crown to nape. The mesh and UV seams are editable.
 """
-from math import sin, cos, pi, tau, exp, sqrt
+from math import sin, cos, pi, exp, sqrt
 from pathlib import Path
 import bpy
+from make_investigator_ears import ears
+from make_investigator_hair import hair
 
 
 # Vertical pixel, half breadth, depth of face, depth behind ear, temple
@@ -14,28 +16,35 @@ import bpy
 SECTIONS = [
     (13, 18, 99, 62, 81, 0, 14), (19, 59, 136, 20, 71, 0, 14),
     (32,100,173,-28, 66,0,14), (48,139,204,-66,58,0,14),
-    (72,168,236,-100,55,0,14), (102,191,255,-136,51,0,14),
-    (135,206,270,-157,50,0,14), (164,212,277,-171,50,0,14),
-    (190,210,273,-179,50,0,14), (211,205,260,-183,48,0,14),
-    (235,198,251,-186,43,0,14), (252,190,242,-185,40,0,14),
-    (267,178,233,-184,39,0,14), (278,164,230,-183,35,3,24),
-    (285,156,227,-182,32,6,22), (292,149,225,-181,31,9,21),
-    (302,145,224,-178,30,12,20), (315,144,224,-175,29,19,19),
-    (327,142,225,-170,28,25,20), (340,141,226,-165,25,33,22),
-    (351,138,227,-159,22,41,24), (358,136,228,-155,21,43,26),
-    (365,134,228,-151,20,43,26), (371,132,228,-147,19,41,25),
-    (377,130,228,-143,18,35,22), (383,129,229,-140,17,25,19),
-    (389,128,230,-136,17,15,14), (397,127,232,-132,16,10,12),
-    (405,126,236,-129,16,7,14), (413,124,241,-126,15,5,14),
-    (420,122,244,-123,14,4,14), (428,120,243,-121,14,2,14),
-    (434,118,240,-120,14,1,10), (441,116,241,-119,14,0,10),
-    (449,114,240,-118,13,0,10), (458,112,235,-117,12,0,10),
-    (465,110,232,-116,11,0,10), (474,109,233,-115,10,0,10),
-    (483,108,235,-114,9,0,10), (492,107,236,-113,9,0,10),
-    (501,106,234,-112,8,0,10), (510,105,230,-111,8,0,10),
-    (516,104,223,-110,7,0,10), (520,104,212,-109,7,0,10),
-    (522,104,195,-109,7,0,10), (523,104,166,-109,7,0,10),
-    (525,104,147,-109,7,0,10), (531,103,137,-109,7,0,10),
+    (72,156,223,-99,55,0,14), (102,179,247,-131,51,0,14),
+    (135,193,256,-154,50,0,14), (164,198,258,-170,50,0,14),
+    (190,197,255,-179,50,0,14), (211,193,250,-183,48,0,14),
+    (235,185,242,-186,43,0,14), (252,175,236,-185,40,0,14),
+    (267,164,232,-184,39,3,25), (275,157,230,-183,37,5,25),
+    (279,154,228,-183,35,7,24), (282,152,227,-182,33,9,23),
+    (286,150,226,-181,32,11,22), (290,148,225,-181,31,12,21),
+    (294,147,224,-180,31,13,21), (298,146,224,-179,31,15,20),
+    (303,145,224,-178,30,17,20), (315,144,224,-175,29,24,20),
+    (327,143,225,-170,28,29,21), (340,142,226,-165,25,34,24),
+    (347,140,227,-162,24,36,26), (353,138,228,-158,22,39,27),
+    (358,137,228,-155,21,41,28), (362,136,228,-153,20,42,29),
+    (366,135,228,-151,20,42,29), (370,134,228,-148,19,41,29),
+    (374,133,228,-146,19,39,28), (378,132,228,-143,18,35,24),
+    (382,131,229,-141,17,29,19), (386,130,230,-138,17,20,16),
+    (390,129,231,-136,17,17,16), (397,127,232,-132,16,14,17),
+    (405,125,234,-129,16,12,19), (410,124,236,-127,15,11,21),
+    (414,123,237,-126,15,10,22), (418,122,238,-124,15,9,22),
+    (422,120,239,-122,14,7,21), (426,119,239,-121,14,5,19),
+    (431,118,239,-120,14,4,15), (435,117,239,-120,14,3,13),
+    (440,116,239,-119,14,0,10), (445,115,239,-118,13,0,10),
+    (450,114,237,-118,13,0,10), (458,112,234,-117,12,0,10),
+    (465,110,232,-116,11,0,10), (474,109,234,-115,10,0,10),
+    (483,108,236,-114,9,0,10), (492,107,237,-113,9,0,10),
+    (501,106,235,-112,8,0,10), (508,105,231,-111,8,0,10),
+    (513,104,225,-110,7,0,10), (516,104,216,-109,7,0,10),
+    (518,104,203,-109,7,0,10), (519,104,182,-109,7,0,10),
+    (521,104,159,-109,7,0,10), (524,104,145,-109,7,0,10),
+    (531,103,137,-109,7,0,10),
     (543,103,133,-110,7,0,10), (558,104,129,-111,6,0,10),
     (574,105,122,-112,5,0,10), (591,108,116,-111,4,0,10),
     (605,109,122,-102,10,0,10), (620,112,141,-72,35,0,10),
@@ -61,24 +70,32 @@ def depth(x, section):
     # underside of the chin to the shirt, leaving no separate neck cap.
     if y>=531:
         return temple+(front-temple)*c
-    if y>=397:
+    if y>=378:
         throat=min(front,135.)
-        width=max(41.,103.-.87*(y-449))
+        width=max(55.,107.-.78*(y-449))
         chin=c*(throat-temple+(front-throat)*exp(-(x/width)**2))
         if y>=493:
             return temple+chin
     # Flatten the face across the eyes. Round the forehead, cranium and chin.
     flat = min(1,max(0,(y-198)/68))*min(1,max(0,(494-y)/58))
+    # Project a rounder alar wing and keep the crease below the lower lip.
+    # Two low ridges follow the arcs of the upper and lower eyelids.
+    eyelid = ((abs(x)-64)/31)**2
     relief = (nose*exp(-(x/bridge)**2)
-              + 20*bump(x,y,23,369,12,14) - 5*bump(x,y,17,378,7,4)
-              - 8*bump(x,y,65,286,33,23) + 7*bump(x,y,64,287,20,8)
-              + 6*bump(x,y,64,259,47,14) + 16*bump(x,y,88,327,41,32)
-              + 3*bump(x,y,18,418,21,11) + 3*bump(x,y,9,399,6,12)
-              + 4*bump(x,y,0,444,32,8) - 3*bump(x,y,0,434,37,4))
+              + 16*bump(x,y,25,370,11,14) - 7*bump(x,y,17,378,7,4)
+              - 4*bump(x,y,36,368,6,12) + 2*bump(x,y,0,363,20,13)
+              - 10*bump(x,y,65,286,37,23) + 9*bump(x,y,64,288,24,12)
+              + 3*bump(x,y-8*eyelid,64,279,27,4) + 2*bump(x,y+7*eyelid,64,298,25,4)
+              + 7*bump(x,y,64,259,47,14) + 14*bump(x,y,88,327,42,34)
+              + 3*bump(x,y,9,399,6,12))
     result=(front-temple)*c**(1-.32*flat)+c*relief
-    if y>=397:
-        k=(y-397)/96
+    if y>=378:
+        k=(y-378)/115
         result+=(chin-result)*k*k*(3-2*k)
+        # Keep both lips proud of the muzzle as the cheek turns underneath.
+        result+=c*(8*bump(x,y,11,414,25,12) + 8*bump(x,y,0,443,31,12)
+                   - 4*bump(x,y,44,435,10,9) - 3*bump(x,y,0,458,28,8)
+                   - 1.5*bump(x,y,0,432,33,5))
     return temple+result
 
 
@@ -103,17 +120,46 @@ def portrait_material(t):
     key="Rescuer | portrait"
     t["MATERIALS"][key]=("c7b78d",9)
     mat=t["material"](key)
-    nodes=mat.node_tree.nodes
-    tex=nodes.new("ShaderNodeTexImage")
-    tex.image=image
-    tex.location=(-350,300)
-    uv=nodes.new("ShaderNodeUVMap")
-    uv.uv_map="Investigator"
-    uv.location=(-570,300)
+    nodes,links=mat.node_tree.nodes,mat.node_tree.links
+    # Keep the individual UV islands editable for the exporter. In the
+    # Blender viewport the skull also blends the three continuous projections
+    # across the cheek and nape, just as the game's neutral pose does.
+    def plate(name,y):
+        tex=nodes.new("ShaderNodeTexImage")
+        tex.image=image
+        tex.label=name
+        tex.location=(-1190,y)
+        uv=nodes.new("ShaderNodeUVMap")
+        uv.uv_map=name
+        uv.location=(-1400,y)
+        links.new(uv.outputs["UV"],tex.inputs["Vector"])
+        return tex.outputs["Color"]
+
+    weights=nodes.new("ShaderNodeAttribute")
+    weights.attribute_name="Portrait weights"
+    weights.location=(-1360,950)
+    separate=nodes.new("ShaderNodeSeparateColor")
+    separate.location=(-1080,950)
+    links.new(weights.outputs["Color"],separate.inputs[0])
+    def combine(label,a,b,index,x,y):
+        node=nodes.new("ShaderNodeMix")
+        node.data_type='RGBA'
+        node.label=label
+        node.location=(x,y)
+        links.new(separate.outputs[index],node.inputs[0])
+        links.new(a,node.inputs[6])
+        links.new(b,node.inputs[7])
+        return node.outputs[2]
+
+    primary=plate("Investigator",-485)
+    side=combine("Nape",plate("Portrait sides",365),plate("Portrait back",715),1,-840,465)
+    face=combine("Cheeks",side,plate("Portrait front",0),0,-615,210)
+    colour=combine("Head, ears and hair",primary,face,2,-390,140)
     bsdf=next(n for n in nodes if n.type=="BSDF_PRINCIPLED")
-    bsdf.inputs["Roughness"].default_value=.62
-    mat.node_tree.links.new(uv.outputs["UV"],tex.inputs["Vector"])
-    mat.node_tree.links.new(tex.outputs["Color"],bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value=.72
+    bsdf.inputs["Metallic"].default_value=0.
+    bsdf.inputs["Specular IOR Level"].default_value=.22
+    links.new(colour,bsdf.inputs["Base Color"])
     return key
 
 
@@ -131,10 +177,67 @@ def project(view,x,y,z):
     return 1712+z*.978, y
 
 
+def under_ear(x,y,z):
+    # Route the editable skull UVs around the ear painted on the reference.
+    # The separate pinna has its own continuous profile and rear charts.
+    hair=max(0.,min(1.,(y-213)/40,(375-y-.3*z)/36))
+    skin=max(0.,min(1.,(y+.33*z-300)/40,(409-y)/72))
+    front=max(0.,min(1.,(z+60)/43))
+    return project("left" if x>0 else "right",x,y+56*skin*front,
+                   z-.81*max(0,z+53)*hair)
+
+
+def preview_projections(mesh,points,views):
+    """Neutral-pose charts for native Blender materials only, in plate pixels."""
+    def fade(lo,hi,x):
+        k=min(1.,max(0.,(x-lo)/(hi-lo)))
+        return k*k*(3-2*k)
+
+    for name in ("Portrait front","Portrait sides","Portrait back"):
+        mesh.uv_layers.new(name=name,do_init=False)
+    front,side,back=(mesh.uv_layers[n].data for n in
+                     ("Portrait front","Portrait sides","Portrait back"))
+    weights=mesh.color_attributes.new(name="Portrait weights",type='FLOAT_COLOR',domain='POINT')
+    charts=[]
+    for i,(x,y,z) in enumerate(points):
+        neck=fade(500,586,y)
+        split=129+19*(1-fade(184,258,y))+42*fade(439,510,y)
+        f=fade(split-38,split+38,z)
+        f+=(1-f)*neck
+        b=(1-fade(-109,-48,z))*(1-fade(508,557,y))
+        weights.data[i].color=(f,b,1.,1.)
+        fx,ty=project("front",x,y,z)
+        uv_front=((fx-.57*neck*x)/2022,1-(ty-.52*max(0,ty-576))/778)
+        uv_back=((1274-x*.92)/2022,1-min(ty+3,509)/778)
+        sx=.978*z+.9*fade(463,502,y)*max(0,-.978*z-58)
+        sy=min(ty-.45*max(0,ty-474),536)
+        charts.append((uv_front,sx,sy,uv_back))
+    # Select the profile and the hidden ear patch per polygon. Interpolating
+    # UVs across the displaced patch would draw a sliver of the printed ear.
+    for poly in mesh.polygons:
+        left=sum(points[j][0] for j in poly.vertices)>0
+        patch=views[poly.index] is under_ear
+        for j in poly.loop_indices:
+            i=mesh.loops[j].vertex_index
+            a,sx,sy,b=charts[i]
+            u=819-sx if left else 1712+sx
+            if patch:
+                u,sy=under_ear(*points[i])
+            front[j].uv=a
+            side[j].uv=(u/2022,1-sy/778)
+            back[j].uv=b
+    mesh.uv_layers.active=mesh.uv_layers["Investigator"]
+    mesh.uv_layers.active.active_render=True
+
+
 def head(t, body, pad, cord, material):
     surface=portrait_material(t)
     def mapped(name,points,faces,views):
         ob=t["mesh"](name,[local(*p) for p in points],faces,surface)
+        if name.startswith("Hair |"):
+            ob["portrait_layer"]=2
+        elif name=="Portrait | ear":
+            ob["portrait_layer"]=1
         mesh=ob.data
         layer=mesh.uv_layers.new(name="Investigator")
         mesh.uv_layers.active=layer
@@ -159,11 +262,15 @@ def head(t, body, pad, cord, material):
             a=pi*i/64 if i<=64 else pi+pi*(i-64)/32
             x=w*cos(a)
             z=depth(x,row) if i<=64 else temple+(temple-back)*sin(a)
-            if y<257:
+            if y<267:
                 grain=sin(12*a-y*.021)+.67*sin(21*a+y*.033)
-                x+=cos(a)*grain*2.1
-                z+=sin(a)*grain*2.7
-            ring.append((x,y,z))
+                gain=min(1,(267-y)/55)
+                x+=cos(a)*grain*2.1*gain
+                z+=sin(a)*grain*2.7*gain
+            # Follow the angle of the jaw up toward the ear. The throat
+            # rejoins the unchanged shirt collar below the jaw.
+            jaw=exp(-((y-515)/48)**2)*min(1,max(0,(z+8)/100))
+            ring.append((x,y-30*jaw*min(1,(x/85)**2),z))
         rings.append(ring)
     for r,(top,bottom) in enumerate(zip(rings,rings[1:])):
         for i in range(around):
@@ -177,6 +284,8 @@ def head(t, body, pad, cord, material):
                 view="front"
             if 70<=i<90 and y<531:
                 view="back"
+            if 210<y<417 and -57<z<25:
+                view=under_ear
             if y>=531:
                 view=lambda x,y,z:(261+x*.55, min(640,y+9))
             views.append(view)
@@ -187,81 +296,8 @@ def head(t, body, pad, cord, material):
         for i in range(around):
             faces.append((r*around+i,r*around+(i+1)%around,centre))
             views.append(view)
-    mapped("Portrait | continuous head",vertices,faces,views)
+    skull=mapped("Portrait | continuous head",vertices,faces,views)
+    preview_projections(skull.data,vertices,views)
 
-    # Separate pinnae with recessed concha, projecting rim and attached lobe.
-    for s in (-1,1):
-        points,faces=[],[]
-        for rx,rz,ry in [(129,24,46),(149,35,55),(164,34,54),
-                          (170,28,47),(167,24,41),(161,17,33),(157,4,8)]:
-            for i in range(24):
-                a=tau*i/24
-                points.append((s*(rx-6*cos(a)-4*sin(a)),321+ry*sin(a),rz*cos(a)+12*sin(a)))
-        for i in range(6):
-            for k in range(24):
-                a=i*24+k
-                b=i*24+(k+1)%24
-                faces.append((a,b,b+24,a+24))
-        centre=len(points)
-        points.append((s*157,321,0))
-        for k in range(24):
-            faces.append((144+k,144+(k+1)%24,centre))
-        # Turn the helix towards the camera gradually at the two rims.
-        side="left" if s>0 else "right"
-        def ear_front(x,y,z):
-            return 261+s*min(169,abs(x)+3), y+7
-        def ear_back(x,y,z):
-            return 1270-s*min(168,abs(x)+1), y+6
-        views=[]
-        for face in faces:
-            z=sum(points[i][2] for i in face)/len(face)
-            views.append((ear_front if z>0 else ear_back) if min(face)<48 else side)
-        mapped("Portrait | ear",points,faces,views)
-
-    # Relief strips follow individual locks on the plate. Rounded ridges catch
-    # light when the head turns, tapering to tips above the brows and ears.
-    def fringe(path,tip=False):
-        points,faces=[],[]
-        for j in range(13):
-            k=j/12
-            x,y,w,d=[(1-k)**3*a+3*(1-k)**2*k*b+3*(1-k)*k*k*c+k**3*e
-                      for a,b,c,e in zip(*path)]
-            section=section_at(y)
-            for q in [-1,-.48,0,.52,1]:
-                u=x+w*q*(.38 if tip else 1.)
-                lift=d*(.64-.09*q*q if tip else 1.-q*q)
-                points.append((u,y,depth(u,section)+lift-1.4))
-            if j:
-                for i in range((j-1)*5,(j-1)*5+4):
-                    faces.append((i,i+1,i+6,i+5))
-        if tip:
-            # Free ends borrow uninterrupted dark strands above the brows.
-            def strand(u,y,z):
-                k=(y-path[0][1])/(path[3][1]-path[0][1])
-                column=(360+16*k if path[0][0]>0 else 169-18*k)
-                return column+(u-path[0][0])*.42,y*.73+10
-            mapped("Hair | tapered tip",points,faces,strand)
-        else:
-            mapped("Hair | fringe",points,faces,"front")
-    for path in [
-        [(-34,48,8,1),(-122,89,32,19),(-158,199,30,12),(-148,279,1,4)],
-        [(-40,52,8,1),(-80,93,34,15),(-127,158,19,16),(-109,248,1,4)],
-        [(-33,72,5,1),(-73,105,29,16),(-91,159,14,12),(-88,234,1,5)],
-        [(-39,86,4,1),(-60,129,15,10),(-60,184,16,15),(-61,223,1,4)],
-        [(-38,49,9,1),(46,61,43,18),(-46,178,16,12),(-15,253,1,5)],
-        [(-17,58,7,1),(87,66,40,20),(-16,197,25,18),(32,263,1,4)],
-        [(-9,43,6,1),(81,35,43,22),(66,160,23,15),(97,228,1,5)],
-        [(7,51,8,1),(120,34,41,19),(128,150,33,18),(131,256,1,5)],
-        [(40,53,6,1),(149,66,26,18),(150,202,25,14),(146,265,2,5)]
-    ]:
-        fringe(path)
-    for path in [
-        [(-65,111,3,-6),(-82,166,15,23),(-94,226,9,34),(-112,269,.4,21)],
-        [(-62,116,4,-5),(-74,171,9,21),(-75,222,6,33),(-91,253,.4,25)],
-        [(6,105,3,-8),(13,166,13,26),(-23,236,7,31),(-11,272,.4,16)],
-        [(9,118,3,-9),(18,184,7,21),(-9,235,4,25),(-3,278,.4,10)],
-        [(12,117,5,-6),(21,178,18,27),(1,244,9,39),(25,276,.4,15)],
-        [(23,115,7,-7),(54,171,16,35),(32,214,13,47),(49,252,.4,27)],
-        [(47,121,3,-6),(72,155,20,28),(70,230,9,36),(96,267,.4,28)]
-    ]:
-        fringe(path,True)
+    ears(mapped)
+    hair(mapped,section_at,depth)

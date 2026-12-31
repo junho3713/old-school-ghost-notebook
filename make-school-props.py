@@ -542,7 +542,7 @@ def shroud():
         polygon.material_index=1
 
 
-def surface_buffers(collection, inverse_anchor, deps, palette_index):
+def surface_buffers(collection, inverse_anchor, deps, palette_index, portrait_parts=None):
     """Export split corner normals, not just positions. Preserve sharp edges."""
     figure = collection.name if collection.name in ("pianist", "mannequin") else None
     positions, normals, faces = [], [], []
@@ -551,6 +551,8 @@ def surface_buffers(collection, inverse_anchor, deps, palette_index):
     indices, joints = bytearray(), bytearray()
     for obj in sorted((o for o in collection.objects if o.type=='MESH'),key=lambda o:o.name):
         evaluated = obj.evaluated_get(deps)
+        first = len(positions)
+        layer = obj.get("portrait_layer", 0) if portrait_parts is not None else 0
         if figure:
             joint = obj.get("cast_joint" if figure=="mannequin" else "pianist_joint", 0)
         data = evaluated.to_mesh()
@@ -572,7 +574,7 @@ def surface_buffers(collection, inverse_anchor, deps, palette_index):
                 normal = (round(x*127),round(z*127),round(-y*127))
                 point = points[loop.vertex_index]
                 texel = tuple(round(max(0,min(1,v))*65535) for v in uvs.data[loop.index].uv) if uvs else None
-                key = (point,normal,texel)
+                key = (point,normal,texel,layer)
                 if key not in known:
                     if texel:
                         if hair:
@@ -584,6 +586,15 @@ def surface_buffers(collection, inverse_anchor, deps, palette_index):
                     positions.append(point)
                     normals.append(normal)
                 corners.append(known[key])
+            # Separate face, ears and locks by their actual UV charts. Their
+            # positions overlap and can't reliably identify the surface.
+            if layer and len(positions)>first:
+                if not uvs:
+                    raise ValueError(f"Missing Investigator UV for {obj.name}")
+                if portrait_parts and portrait_parts[-1][1:]==[first,layer]:
+                    portrait_parts[-1][1]=len(positions)
+                else:
+                    portrait_parts.append([first,len(positions),layer])
             for tri in data.loop_triangles:
                 a,b,c = (corners[i] for i in tri.loops)
                 if len({positions[a],positions[b],positions[c]})<3:
@@ -686,7 +697,8 @@ def export():
         coll=bpy.data.collections[name]
         anchor=next(o for o in coll.objects if o.type=='EMPTY')
         inv=anchor.matrix_world.inverted()
-        blocks,attributes,uv,flow=surface_buffers(coll,inv,deps,palette_index)
+        parts=[] if name=="rescuer" else None
+        blocks,attributes,uv,flow=surface_buffers(coll,inv,deps,palette_index,parts)
         if name=="pianist":
             if not uv:raise ValueError("Missing Complexion UV map")
             face_map=base64.b64encode(uv).decode()
@@ -698,6 +710,7 @@ def export():
                 raise ValueError("Expected a fixed base, a rigid head and a glass eye in mannequin")
         elif name=="rescuer" and uv:
             investigator={"investigatorUV":base64.b64encode(uv).decode(),
+                          "investigatorParts":parts,
                           "investigatorJPEG":investigator_jpeg()}
         packed[name]=[base64.b64encode(block).decode() for block in blocks]
         destination=figure_attributes if name in ("pianist","mannequin") else prop_attributes

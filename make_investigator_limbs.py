@@ -7,18 +7,25 @@ def limbs(t, body, pad, cord, material):
         # Offset the cross sections of the cloth along the diagonal of each
         # fold. The crease line stays on the front of the moving kneecap.
         rings = []
+        sides=16 if pressed else 24
         for y, x, z, width, depth, rake in rows:
             ring = []
-            for j in range(16):
-                a = j * tau / 16
+            for j in range(sides):
+                a = j * tau / sides
                 u, v = cos(a), sin(a)
                 taper = 1 + .027 * sin(3*a + y*.007) + .02 * cos(5*a-y*.009)
+                if not pressed:
+                    # Small diagonal folds form between the armhole and the
+                    # elbow. Fade them before the smooth sleeve head.
+                    tension=max(0,1-abs(y-1235)/106)
+                    taper+=.056*tension*sin(4*a+y*.051)
                 crease = 4 if pressed and j in (4, 12) else 0
                 lift = rake * (u*.76 + v*.40)
                 ring.append((side*(x+width*u*taper)*.001, (y+lift)*.001,
                              (z+(depth*taper+crease)*v)*.001))
             rings.append(ring)
         t["loft"](name, rings, material(shade))
+        return rings
 
     def sneaker(s, x, z):
         # The heel is narrower than the toe. Both shoes turn slightly out.
@@ -105,18 +112,26 @@ def limbs(t, body, pad, cord, material):
                  (1108,223,20 if s > 0 else -29,55,59,15),
                  (1121,222,19 if s > 0 else -28,59,64,14),
                  (1136,221,17 if s > 0 else -26,55,60,10),
-                 (1174,216,7 if s > 0 else -22,58,65,-6),
-                 (1261,210,-6 if s > 0 else -18,64,72,-10),
-                 (1321,202,-12,67,77,-4),(1354,194,-14,61,69,-5),
-                 (1374,189,-14,46,56,-2),(1386,184,-14,25,30,0)]
+                 (1174,216,7 if s > 0 else -22,57,64,-6),
+                 (1205,213,1 if s > 0 else -21,59,65,-9),
+                 (1236,209,-3 if s > 0 else -20,59,68,-10),
+                 (1261,206,-6 if s > 0 else -18,61,71,-10),
+                 (1295,202,-11,62,73,-10),(1323,199,-12,62,74,-10),
+                 (1350,194,-13,60,70,-12),(1368,190,-13,54,62,-12),
+                 (1382,184,-13,45,52,-11),(1391,176,-13,35,39,-9),
+                 (1397,166,-13,20,24,-6),(1399,161,-13,10,13,-3)]
         if s < 0:
             # Relaxed elbow and a cuff with a slight outward break.
             upper = [(864,220,40,47,50,2),(875,221,36,48,51,2),
                      (923,224,19,48,53,0),(1001,227,-9,53,57,-7),
                      (1033,226,-16,59,62,-3),(1044,226,-20,55,59,4)] + upper[1:]
-        cloth("Blazer sleeve", "navy", s, upper)
-        cord("Shoulder seam", "serge", [(s*181,1384,-11),(s*191,1370,45),
-             (s*199,1340,60),(s*203,1315,66),(s*201,1288,62+3*s)], [1.5]*5, 5)
+        sleeve=cloth("Blazer sleeve", "navy", s, upper)
+        # Use the cloth's own points to wrap the seam over the crown.
+        seam=[r[6] for r in sleeve[-9:-3]]+[sleeve[-3][j] for j in (6,18)]
+        seam.insert(7,(s*.180,1.394,-.013))
+        seam+=[r[18] for r in reversed(sleeve[-9:-3])]
+        cord("Shoulder seam","navy",[tuple(c*1000 for c in p) for p in seam],
+             [.4,.7]+[1.15]*(len(seam)-4)+[.7,.4],8)
     body("Left cuff vent", "fold", [(859,-220,40,46,51),(865,-220,40,48,52)])
     body("Left shirt cuff", "ivory", [(838,-218,45,38,41),(843,-218,45,39,44),
          (868,-220,40,42,46)])

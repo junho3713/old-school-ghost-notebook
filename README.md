@@ -183,7 +183,7 @@ Render 대시보드에서 **New → Blueprint**를 선택하고 이 저장소를
 | 서령고 방탈출 화장실에서 가져온 세면대·변기·칸 문과 원본을 불러오는 코드 | `washroom-fittings.blend`, `make_washroom.py` |
 | 혼자 탐사와 협동의 시선 판정, 봉인 순서, 감금·구출 | `rules.js` |
 | 2-B 분실물 사물함 철문 | `make_lockup.py`가 Blender 컬렉션 `lockupDoor`를 만듭니다. 철문 통풍구와 카메라 높이를 수정한 뒤에는 `node --test test/verify-lockup.cjs test/verify-resume.cjs`로 확인합니다. |
-| 거울 속 주인공과 손전등을 든 동료 | 두 모습 모두 `rescuer` 컬렉션을 사용합니다. `make_rescuer.py`에서 머리·교복·팔다리를 조립합니다. 얼굴과 머리카락은 `investigator-face.png`의 정면·양옆·뒷면을 `Investigator` UV로 연결합니다. |
+| 거울 속 주인공과 손전등을 든 동료 | 두 모습 모두 `rescuer` 컬렉션을 사용합니다. `make_rescuer.py`에서 머리·교복·팔다리를 조립합니다. 얼굴과 머리카락은 `investigator-face.png`의 정면·양옆·뒷면을 `Investigator` UV로 연결합니다. 귀의 굴곡은 `make_investigator_ears.py`, 가르마와 잔머리는 `make_investigator_hair.py`에서 조절합니다. |
 | 과학실 심장 잠금판과 받침대 손전등 | `make_cardiac.py`의 `cardiacInsert`와 `make_watch_lamp.py`의 `watchLamp`를 사용합니다. `mystery-art.js`에서 수첩과 조립 화면에 같은 눈금을 표시하며, `rules.js`에서 방향과 동료의 시선을 확인합니다. |
 | 단서 발견 조건, 수첩 조각과 노크의 응답 상태 | `mystery.js` |
 | 키보드·드래그·터치 입력과 상호작용 안내 | `client.js` |
@@ -205,6 +205,10 @@ Render 대시보드에서 **New → Blueprint**를 선택하고 이 저장소를
 3. `git diff --stat origin/gh-pages gh-pages`로 변경을 확인하고 배포할 때 `git push --atomic origin main gh-pages`를 실행하세요. GitHub Pages 배포가 끝나면 위 링크에서 타이틀이 뜨는지 확인하세요.
 
 플레이어의 모델을 스크립트에서 다시 만들 때는 `blender -b school-props.blend --python-exit-code 1 -P make-school-props.py -- --fit-rescuer`를 실행하세요. 이 명령은 `rescuer` 컬렉션을 교체하므로 직접 편집한 부분을 보존할 때는 아래의 `--export-only`를 사용하세요. 얼굴 시안은 2022×778이며 Blender 파일에도 들어 있습니다. 얼굴의 폭이나 깊이를 바꿀 때는 `make_investigator_head.py`와 `render.js`의 `portraitSample`에서 두 투영의 경계가 잘 맞는지 확인하세요.
+
+귀와 머리카락을 직접 편집할 때는 `Investigator` UV와 오브젝트 속성 `portrait_layer`를 유지하세요. 귀는 1, 머리카락은 2입니다. 내보내면 `investigatorParts`에 각 부분의 시작 정점과 끝 정점(미포함), 속성값이 기록됩니다. 게임에서는 `render.js`의 `investigatorLife`가 같은 플레이어의 눈 깜빡임과 호흡을 거울과 협동 화면에 함께 적용합니다. `node --test test/verify-investigator.cjs test/verify-player-mirrors.cjs`로 모델과 동작을 확인할 수 있습니다.
+
+Blender에서 머리의 `Portrait front`, `Portrait sides`, `Portrait back` UV와 `Portrait weights` 색상 속성은 정면과 옆면의 피부색을 부드럽게 잇습니다. 이 보조 데이터는 Blender 재질에만 쓰입니다. 게임은 카메라 방향에 따라 같은 시안을 직접 합성하므로 마지막에는 게임 안에서도 확인하세요.
 
 반주자를 다시 생성할 때는 원본 전신 시안 `accompanist-skin.png`의 크기(1024×1536)와 인물 위치를 유지하세요. 얼굴과 카디건은 이 시안의 일부를 사용합니다. 머리카락은 Blender의 `Hair flow` UV를 따라 게임에서 잔가닥과 윤기를 그리므로 최종 모습은 손전등을 켠 게임 화면에서 확인하세요.
 

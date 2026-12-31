@@ -766,7 +766,7 @@
   function reflectedPose(view){
     const p=own();
     if(game?.phase!=='active'||!p||p.trapped||p.away||instrument||panel==='inspect')return null;
-    const body=pose();
+    const body={...pose(),id:seat};
     if(wiping||calling){
       // The inspection camera moves, the player's feet do not. Face its
       // virtual image behind the pane without changing puzzle or network aim.

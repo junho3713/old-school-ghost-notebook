@@ -248,7 +248,7 @@ test('the mirror sees current movement, gaze and torch between solo simulation u
   const start=b.render(1000).playerPose;
   b.turn(9,14,.01);b.click('lightBtn');b.key('KeyD');
   const moved=b.render(1020).playerPose;
-  assert.deepEqual(moved,b.pose());
+  assert.deepEqual({...moved},{...b.pose(),id:'p1'});
   assert.notEqual(moved.z,start.z);assert.notEqual(moved.yaw,start.yaw);
   assert.notEqual(moved.pitch,start.pitch);assert(!moved.lamp);assert(start.lamp);
   assert.equal(b.peek().game.players.p1.z,start.z);
@@ -268,7 +268,7 @@ test('both basin close-ups and the west mirror re-aim only the reflected figure,
     assert(Math.abs(body.z-depth/Math.tan(body.yaw)-view.z)<1e-6);
     assert(Math.abs(1.59+Math.hypot(depth,view.z-body.z)*Math.tan(body.pitch)-view.eyeHeight)<1e-6);
     b.key('Escape');
-    assert.deepEqual(b.render(1050).playerPose,original);
+    assert.deepEqual({...b.render(1050).playerPose},{...original,id:'p1'});
   }
 });
 test('the co-op reflection belongs to the local seat and disappears during capture or absence',()=>{
@@ -279,7 +279,10 @@ test('the co-op reflection belongs to the local seat and disappears during captu
     Object.assign(s.players.p2,{floor,x,z,yaw,trapped:state==='trapped',away:state==='away'});
     b.castAt('p2',1000);
     const body=b.render(0).playerPose;
-    if(state==='present')assert.deepEqual(body,b.pose());
+    if(state==='present'){
+      assert.deepEqual({...body},{...b.pose(),id:'p2'});
+      assert(!Object.hasOwn(b.pose(),'id'),'the client must not add a seat to a network pose');
+    }
     else assert.equal(body,null);
   }
 });

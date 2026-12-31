@@ -4,6 +4,7 @@ Dimensions in millimetres. Positive Z faces the glass. The chest trim follows
 the same set of sections as the jacket, so it stays put in profile views.
 """
 from math import cos, sin, sqrt, tau
+from mathutils import Vector
 from make_curved_props import perimeter
 
 
@@ -42,11 +43,37 @@ def jacket(t, body, pad, cord, material):
     def seam(name,shade,path,r=1.4,n=5):
         cord(name,shade,[point(*p) for p in path],r,n)
 
+    def drape(path):
+        # Half steps on a Catmull-Rom curve keep a supple edge at close range.
+        knots=[path[0], *path, path[-1]]
+        for a,b,c,d in zip(knots,knots[1:],knots[2:],knots[3:]):
+            yield b
+            yield tuple((9*(v+w)-u-z)/16 for u,v,w,z in zip(a,b,c,d))
+        yield path[-1]
+
+    def collar(name,shade,pattern,thickness,roll):
+        # One complete collar from point to point over the nape. At the front
+        # the fabric faces the glass. At the shoulder the same strip faces out
+        # to the side. Extrude along its local normal throughout the turn.
+        right=list(drape(pattern))
+        left=[(-x,y,z,-u,v,w) for x,y,z,u,v,w in right[-2::-1]]
+        ends=[(Vector(p[:3]),Vector(p[3:])) for p in right+left]
+        rings=[]
+        for i,(a,b) in enumerate(ends):
+            before,after=ends[max(0,i-1)],ends[min(i+1,len(ends)-1)]
+            along=after[0]+after[1]-before[0]-before[1]
+            n=(b-a).cross(along).normalized()
+            bulge=roll*min(1.,(b-a).length/36)
+            upper=[a.lerp(b,u)+n*(4*u*(1-u)*bulge) for u in (0,.25,.5,.75,1)]
+            rings.append(upper+[b-n*thickness,upper[2]-n*thickness,a-n*thickness])
+        form(name,shade,rings)
+        return rings
+
     shell=[]
     for y,rx,rz,z in cuts:
         ring=[]
-        for i in range(28):
-            a=i*tau/28
+        for i in range(36):
+            a=i*tau/36
             # Slightly cut away front corners and the centre vent at back.
             cut=max(0,1-abs(cos(a))*3.7)*max(0,1-(y-858)/65)
             fold=sin(a*9+.016*y)*max(0,1-abs(y-1088)/180)*abs(cos(a))
@@ -59,22 +86,32 @@ def jacket(t, body, pad, cord, material):
     form("Blazer | darted body","navy",shell)
     # Follow the curved chest even across the broadest part of the bib.
     bib=[(1124,6),(1197,38),(1256,55),(1302,67),(1348,71),(1375,66)]
-    for i in range(-2,2):
-        strip("Shirt | bib","ivory",[
-            ((w*i/2,y,6),(w*(i+1)/2,y,6)) for y,w in bib],6)
-    # The two nested bands run continuously across the back of the neck.
-    # Cross-sections are listed bottom-outside to bottom-inside.
-    for name,shade,bands in [
-        ("Shirt | neckband","ivory",[(1405,73,75),(1459,60,64),
-                                      (1459,56,60),(1405,58,64)]),
-        ("Blazer | back collar","navy",[(1400,97,103),(1408,97,102),
-                                         (1452,65,70),(1451,62,65),(1400,71,85)])]:
-        rings=[]
-        for i in range(25):
-            a=tau*(.446+.608*i/24)
-            fall=(sin(a)+1)*14
-            rings.append([(rx*cos(a),y-fall,rz*sin(a)) for y,rx,rz in bands])
-        form(name,shade,rings)
+    shirt=[]
+    for y,w in bib:
+        # One curved piece avoids internal walls casting vertical stripes.
+        top=[point(u*w,y,6+1.8*sin(3.5*u+.024*y)*abs(u))
+             for u in (-1,-.75,-.5,-.25,0,.25,.5,.75,1)]
+        shirt.append(top+[(x,y,z-6) for x,y,z in top[::-1]])
+    form("Shirt | bib","ivory",shirt)
+    # Match the rise of the folded school shirt to the actual throat rings.
+    # The wool collar overlaps its outer edge but leaves a visible white band.
+    poplin=collar("Shirt | rolled collar","ivory",[
+        (29,1387,114,44,1343,133), (34,1397,103,54,1354,124),
+        (44,1412,78,65,1370,108), (52,1425,54,72,1387,84),
+        (58,1437,31,78,1397,57), (60,1446,10,80,1402,23),
+        (59,1452,-11,80,1406,-8), (54,1457,-30,72,1411,-43),
+        (42,1461,-47,56,1416,-69), (23,1464,-59,31,1418,-83),
+        (0,1465,-62,0,1419,-89)],3,2.6)
+    # Eight sides keep adjacent face normals within the garment's smoothing
+    # angle, so the exporter shares each vertex around the piping.
+    cord("Shirt | turned edge","piping",[row[0] for row in poplin],1.05,8)
+    wool=collar("Blazer | notched collar","navy",[
+        (63,1384,110,99,1370,101), (64,1395,100,105,1382,90),
+        (63,1410,77,107,1395,69), (63,1425,49,105,1403,43),
+        (66,1435,23,101,1408,14), (67,1443,-4,99,1410,-18),
+        (62,1450,-29,92,1412,-48), (48,1454,-51,77,1413,-76),
+        (27,1456,-65,46,1413,-99), (0,1457,-70,0,1412,-107)],6,2.9)
+    cord("Blazer | collar roll","navy",[row[4] for row in wool],1.85,8)
 
     # A slightly slack four-in-hand, worn off centre. Stripes share the
     # inclination of the blade and stop just short of its stitched edges.
@@ -88,7 +125,8 @@ def jacket(t, body, pad, cord, material):
                 ((-w,y+11+dy,d),(-w,y+11+dy+h,d)),
                 ((w,y-11+dy,d),(w,y-11+dy+h,d))],2)
     body("Tie | knot","wine",[(1331,2,117,12,9),(1336,2,119,15,11),
-         (1358,1,121,23,15),(1367,0,119,24,14),(1373,0,117,22,12)],16)
+         (1358,1,121,23,15),(1368,0,119,25,15),(1375,0,118,24,13),
+         (1379,-1,117,19,10),(1380,-1,115,14,7)],18)
     for dy,h,shade in [(0,2.3,"piping"),(4,1.1,"ocher")]:
         form("Tie | bias on knot",shade,[
             [(x,y+dy,z),(x,y+dy+h,z),(x,y+dy+h,z-2),(x,y+dy,z-2)]
@@ -110,32 +148,26 @@ def jacket(t, body, pad, cord, material):
             form(name,shade,rings)
 
         leaf("Shirt | underplacket","ivory",[
-            ((2,1363,114),(65,1357,111)),((15,1384,107),(67,1380,103)),
-            ((35,1408,77),(65,1407,79)),((51,1435,26),(68,1414,41))],5)
+            ((0,1363,114),(65,1357,111)),((0,1378,114),(66,1374,105)),
+            ((17,1390,105),(68,1386,94)),((35,1408,77),(67,1401,76)),
+            ((51,1435,26),(68,1414,41))],5)
         leaf("Tie | loop","wine",[
-            ((8,1367,121),(17,1354,121)),((24,1379,118),(33,1366,117)),
-            ((43,1393,86),(51,1382,92)),((52,1410,52),(58,1406,55))],4)
-        leaf("Shirt | pointed collar","ivory",[
-            ((25,1392,111),(46,1360,128)),((33,1408,91),(61,1378,117)),
-            ((46,1421,65),(70,1397,91)),((55,1434,31),(71,1404,54)),
-            ((58,1441,10),(73,1404,15))],5)
-        cord("Collar | turned edge","piping",[
-            (s*26,1392,112),(s*33,1408,92),(s*46,1421,66),
-            (s*55,1434,32),(s*58,1441,11)],1.7,5)
+            ((10,1373,122),(17,1354,121)),((25,1382,118),(35,1362,121)),
+            ((33,1388,107),(43,1372,111)),((48,1405,80),(56,1388,95)),
+            ((55,1416,58),(66,1401,66))],5)
         if s<0:
-            pad("Collar | button","piping",-22,1385,107,5,5,2)
-        leaf("Blazer | notched collar","navy",[
-            ((66,1376,112),(109,1359,103)),((66,1398,94),(109,1384,88)),
-            ((63,1418,67),(103,1401,65)),((60,1430,32),(97,1400,35)),
-            ((63,1436,12),(96,1396,10))],7)
+            pad("Collar | button","piping",-24,1391,105,5,5,2)
         panel("Blazer | rolled lapel","serge",[
             ((5,1122,8),(9,1126,9)),((24,1183,11),(56,1209,9)),
-            ((42,1246,12),(87,1282,8)),((59,1320,14),(112,1349,8)),
-            ((63,1379,17),(84,1368,15))])
+            ((42,1246,12),(87,1282,8)),((54,1295,14),(102,1324,11)),
+            ((60,1337,16),(115,1354,12)),((62,1361,17),(83,1370,16)),
+            ((62,1388,18),(78,1381,17))])
         seam("Blazer | lapel piping","ocher",[side(*p) for p in [
-            (9,1126,10),(56,1209,10),(87,1282,10),(112,1349,10),(84,1368,17)]],1.5)
+            (9,1126,10),(56,1209,10),(87,1282,10),(102,1324,13),
+            (115,1354,14),(83,1370,17)]],1.45)
         seam("Blazer | roll","navy",[side(*p) for p in [
-            (5,1122,10),(24,1183,12),(42,1246,14),(59,1320,16),(63,1379,19)]],2.2)
+            (5,1122,10),(24,1183,12),(42,1246,14),(54,1295,16),
+            (60,1337,18),(62,1361,19),(62,1388,20)]],2.2)
 
         # Pocket flaps and the pull creases either side of the fastening.
         panel("Blazer | welt pocket","fold",[
@@ -174,22 +206,24 @@ def jacket(t, body, pad, cord, material):
     # Broad, flat straps arc over the shoulders. Each binding turns with
     # the strap above the scapula instead of cutting through the shoulder.
     for s in (-1,1):
-        path=[(160,996,12,12),(163,1070,28,15),(155,1152,49,18),
-              (149,1225,70,19),(146,1304,84,19),(142,1367,79,19),
-              (138,1391,57,19),(136,1409,10,19),(135,1408,-39,19),
-              (133,1381,-85,19),(119,1331,-146,18),(103,1307,-175,18)]
+        # Centre line, half width, outward fall and twist. The inside
+        # turns up the trapezius while the outside follows the sleeve.
+        path=list(drape([
+            (160,996,12,12,0,11),(163,1070,26,15,0,15),(155,1152,44,18,0,18),
+            (149,1225,61,19,0,17),(146,1304,73,19,0,15),(142,1362,67,19,2,12),
+            (138,1390,55,19,5,9),(136,1408,28,19,9,4),(135,1414,-7,19,9,0),
+            (134,1409,-47,19,8,-4),(132,1390,-80,19,5,-9),
+            (125,1357,-117,18,3,-7),(106,1301,-168,18,1,0)]))
         rings=[]
-        for i,(x,y,z,w) in enumerate(path):
+        for i,(x,y,z,w,slope,bevel) in enumerate(path):
             a,b=path[max(i-1,0)],path[min(i+1,len(path)-1)]
             dy,dz=b[1]-a[1],b[2]-a[2]
             length=sqrt(dy*dy+dz*dz)
-            bevel=[11,15,18,16,14,12,9,4,0,0,0,0][i]
-            slope=[0,0,0,0,0,1,4,7,6,3,0,0][i]
             rings.append([(s*(x+u*w),y-v*dz/length-u*slope,z+v*dy/length-u*bevel)
-                          for u,v in ((-1,4),(1,4),(1,-7),(-1,-7))])
+                          for u,v in ((-1,3),(0,4),(1,3),(1,-6),(0,-7),(-1,-6))])
         form("Satchel | bridle strap","leather",rings)
-        for j in (0,1):
-            cord("Satchel | turned edge","shadow",[r[j] for r in rings],1.7,5)
+        for j in (0,2):
+            cord("Satchel | turned edge","shadow",[r[j] for r in rings],1.2,8)
         for y,z in [(1128,52),(1148,57)]:
             cord("Satchel | buckle rail","gold",[(136*s,y,z+20),(177*s,y,z-20)],3.4,6)
         for x,d in [(137,20),(176,-20)]:

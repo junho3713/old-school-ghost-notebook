@@ -88,3 +88,68 @@ test('the jaw, nape and collar share a continuous skin when the player nods',()=
   assert.ok(shell.some(([,y,z])=>y<1.46 && z<-.045),'nape reaches behind the collar');
   assert.ok(shell.some(([,y,z])=>y>1.465 && y<1.48 && z>.10),'chin projects beyond the throat');
 });
+
+test('portrait parts are sorted half-open spans of textured vertices with no mixed triangles',()=>{
+  // The renderer walks the spans once, advancing as the sparse UV ids increase.
+  const uv=Buffer.from(pack.investigatorUV,'base64'),charts=new Map(),layers=new Map();
+  let previous=-1;
+  for(let i=0;i<uv.length;i+=6){
+    const id=uv.readUInt16LE(i);
+    assert.ok(id>previous,'UVs must be in vertex order');
+    charts.set(id,Math.floor(uv.readUInt16LE(i+2)*4/65536));
+    previous=id;
+  }
+  let end=0;
+  for(const [start,stop,layer] of pack.investigatorParts){
+    assert.ok(Number.isInteger(start)&&Number.isInteger(stop)&&end<=start&&start<stop&&stop<=points.length/6);
+    assert.ok(layer===1||layer===2,'only ears and hair bypass the facial projection');
+    for(let id=start;id<stop;id++){
+      assert.ok(charts.has(id),'untextured geometry inside a portrait span');
+      layers.set(id,layer);
+    }
+    end=stop;
+  }
+  assert.deepEqual(new Set(layers.values()),new Set([1,2]));
+  const edges=new Map();
+  for(let i=0;i<triangles.length;i+=7){
+    const face=[0,2,4].map(j=>triangles.readUInt16LE(i+j));
+    if(!face.some(id=>layers.has(id)))continue;
+    const layer=layers.get(face[0]);
+    assert.ok(face.every(id=>layers.get(id)===layer),'a triangle crosses a part boundary');
+    assert.ok(face.every(id=>charts.get(id)===charts.get(face[0])),'UVs straddle two portrait views');
+    const keys=face.map(id=>position(id).join(','));
+    assert.equal(new Set(keys).size,3,'collapsed ear or hair triangle');
+    if(layer!==1)continue;
+    // UV seams split the rim from the back. Weld by position before
+    // checking that both sides of every ear edge are present.
+    for(let j=0;j<3;j++){
+      const edge=[keys[j],keys[(j+1)%3]].sort().join('|');
+      edges.set(edge,(edges.get(edge)||0)+1);
+    }
+  }
+  assert.ok(edges.size>0&&[...edges.values()].every(n=>n===2),'open or nonmanifold ear');
+});
+
+test('both ears use the matching profile and rear of the plate, and hair stays above the collar',()=>{
+  const uv=Buffer.from(pack.investigatorUV,'base64'),earViews=new Set(),hair=new Set();
+  for(let i=0;i<uv.length;i+=6){
+    const id=uv.readUInt16LE(i),part=pack.investigatorParts.find(([a,b])=>a<=id&&id<b);
+    if(!part)continue;
+    const [x,y,z]=position(id),u=uv.readUInt16LE(i+2)/65535,v=1-uv.readUInt16LE(i+4)/65535;
+    if(part[2]===1){
+      assert.ok(Math.abs(x)>.04&&Math.abs(x)<.12&&Math.abs(z)<.05&&y>1.49&&y<1.65,'ear outside temple');
+      // The four-view sheet places the profiles either side of the rear view.
+      const rear=u>.5&&u<.75;
+      const centre=rear?(x>0?1100:1440):(x>0?819:1712);
+      assert.ok(Math.abs(u*2022-centre)<60&&v*778>240&&v*778<405,'wrong ear patch');
+      earViews.add(Math.sign(x)+(rear?' rear':' profile'));
+    }else{
+      assert.ok(v<.45&&u>0&&u<1,'hair UV falls outside the upper portrait');
+      assert.ok(y>1.45&&Math.abs(x)<.15&&Math.abs(z)<.18,'hair outside head');
+      if(z>.10)hair.add('fringe');
+      if(z<-.05)hair.add('back');
+    }
+  }
+  assert.equal(earViews.size,4);
+  assert.deepEqual(hair,new Set(['fringe','back']));
+});
