@@ -46,7 +46,7 @@ for(const instanced of [true,false])test('static ranges refresh on camera change
   const noop=()=>{},ctx=new Proxy({},{get:()=>noop});
   const names=['pos','norm','col','uv','surface','placement','finishAndHeight'];
   const metrics={checks:0},buffers={};
-  let next=0,row,calls,triangles;
+  let next=0,row,calls,triangles,cast;
   const ext={vertexAttribDivisorANGLE:noop,drawElementsInstancedANGLE(mode,n,size,start,instances){
     calls.push([buffers.e,n,row,instances]);triangles+=n*instances/3;
   }};
@@ -54,6 +54,7 @@ for(const instanced of [true,false])test('static ranges refresh on camera change
     getExtension:k=>instanced&&(k==='ANGLE_instanced_arrays'?ext:k==='OES_element_index_uint'),
     createBuffer:()=>++next,getShaderParameter:()=>true,getProgramParameter:()=>true,
     getAttribLocation:(_,k)=>names.indexOf(k),getUniformLocation:(_,k)=>k,
+    uniform4f(k,...values){if(k==='castPose')cast=values;},
     bindBuffer:(k,b)=>buffers[k]=b,
     vertexAttribPointer(i,n,type,normal,stride,start){if(i===5)row=start;},
     drawElements(mode,n,size,start){calls.push([buffers.e,n,start]);triangles+=n/3;},
@@ -67,9 +68,9 @@ for(const instanced of [true,false])test('static ranges refresh on camera change
     {canvas,WORLD,metrics,atob,performance,document:{createElement:()=>({getContext:()=>ctx})}});
   const game=RULES.create('solo',1000);
   game.mystery.ragSpot='ragRack';
-  function frame(cam){
+  function frame(cam,state=game){
     calls=[];triangles=metrics.checks=0;
-    renderer.draw(cam,game,[],instanced?'normal':'low',1500);
+    renderer.draw(cam,state,[],instanced?'normal':'low',1500);
     return calls;
   }
   const eye={floor:1,x:35,z:3,yaw:1.4,pitch:-.11,lamp:true};
@@ -100,4 +101,30 @@ for(const instanced of [true,false])test('static ranges refresh on camera change
   assert(means.every((n,f)=>n<baseline[f]*.95),means.join('/'));
   console.log(instanced?'Instanced':'Fallback','room triangles by floor',means,
     'bounds checks (first / stationary)',cold,warm);
+
+  // A bystander with their lamp off also sees the eye catch someone else's
+  // beam. Room lights alone must not give the same signal.
+  const lab={floor:2,x:game.science.x,z:game.science.z+1.35,yaw:Math.PI,pitch:0,lamp:false};
+  const coop=RULES.create('coop',1000);
+  RULES.addPlayer(coop,1000);
+  Object.assign(coop.players.p1,lab);
+  const partner=Object.assign(coop.players.p2,lab,{z:lab.z+.6});
+  function castFrame(state,t,expected){
+    RULES.tick(state,t);
+    cast=null;
+    const ranges=frame(lab,state);
+    assert.equal(cast[3],expected);
+    return ranges;
+  }
+  coop.lights.science=true;
+  const unlit=castFrame(coop,1600,0);
+  partner.lamp=true;
+  assert.deepEqual(castFrame(coop,1700,1),unlit,'the glint adds no geometry or draws');
+  partner.yaw=0;
+  castFrame(coop,1800,0);
+  Object.assign(game.players.p1,lab);
+  game.science.stand=true;
+  castFrame(game,1900,1);
+  game.science.sealed=true;
+  castFrame(game,2000,0);
 });
