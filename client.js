@@ -17,6 +17,7 @@
   let modelCell='', nextDrip=0, washroomTrack;
   let wiping=null;
   let instrument=null;
+  let mixer=null;
   let calling=null;
   let heardWash=false, lastKnock=0, lastScare=0, lastAnswer=0, waitingFor=0, replyBeat=0;
   const switchClips=new Map();
@@ -24,7 +25,7 @@
   const setText = (node,value) => {if (node.textContent !== value) node.textContent = value;};
   const escapeHtml = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const own = () => game?.players[seat];
-  const readingSolo=()=>!session && (panel==='journal'||panel==='inspect');
+  const readingSolo=(view=panel)=>!session && (view==='journal'||view==='inspect'||view==='map');
   const isPlaying = () => game?.phase === 'active' && !panel;
   function toast(message) {
     if (!message) return;
@@ -107,14 +108,50 @@
       washroomTrack ??= createWashroomAudio(audioCtx,WORLD,masterGain);
     } catch {}
   }
-  function tone(hz,volume=.06,duration=.22,offset=0,type='sine') {
+  function tone(hz,volume=.06,duration=.22,offset=0,type='sine',pan=null) {
     if (!sound || document.hidden || audioCtx?.state !== 'running') return;
     const now=audioCtx.currentTime+offset, oscillator=audioCtx.createOscillator(), gain=audioCtx.createGain();
     oscillator.type=type; oscillator.frequency.value=hz;
     gain.gain.setValueAtTime(.0001,now); gain.gain.exponentialRampToValueAtTime(volume,now+.014);
     gain.gain.exponentialRampToValueAtTime(.0001,now+duration);
-    const stop=connectShot(oscillator,gain);oscillator.start(now);oscillator.stop(now+duration+.02);
+    const stop=connectShot(oscillator,gain,pan);oscillator.start(now);oscillator.stop(now+duration+.02);
     return stop;
+  }
+  function chainImpact(delay,level,pan,fall=false){
+    // A dull strike, a short link rattle, then the smaller shackle bouncing.
+    const parts=[tone(176,.058*level,.12,delay,'triangle',pan),
+      tone(1433,.028*level,.14,delay+.013,'sine',pan),
+      tone(2332,.011*level,.18,delay+.026,'sine',pan),
+      tone(925,.024*level,.26,delay+.048,'triangle',pan)];
+    if(fall)parts.push(tone(97,.092*level,.25,delay+.32,'triangle',pan),
+      tone(782,.041*level,.22,delay+.329,'sine',pan),tone(1109,.018*level,.17,delay+.431,'sine',pan));
+    return parts;
+  }
+  const remoteChain=[];
+  function cancelChain(){
+    for(const stop of remoteChain)stop?.();
+    remoteChain.length=0;
+  }
+  function hearLatch(previous,oldEcho){
+    const latch=game.eastLatch,echo=game.mystery.roll?.eastEchoAt;
+    if(remoteChain.length && (oldEcho!==echo || game.eastOpen || deck || camera.floor!==1))cancelChain();
+    if(!sound || document.hidden || panel==='pause' || game.phase!=='active')return;
+    const spot=WORLD.spots['east'+camera.floor];
+    if(!spot)return;
+    const dx=spot.targetX-camera.x,dz=spot.targetZ-camera.z;
+    const distance=Math.hypot(dx,dz),level=Math.max(0,1-distance/11);
+    if(!level)return;
+    const pan=.78*(dz*Math.sin(camera.yaw)-dx*Math.cos(camera.yaw))/Math.max(1,distance);
+    if(latch && latch!==previous && (latch.at!==previous?.at || latch.floor!==previous?.floor) &&
+       game.tickAt-latch.at<420 && (latch.floor===camera.floor || game.eastOpen)){
+      chainImpact(0,level,pan,game.eastOpen);
+    }
+    // The player at the recorder hears the response on the tape's own clock.
+    // The player waiting by the stairs hears the impacts in world space.
+    if(session && !deck && camera.floor===1 && echo!=null && oldEcho!==echo && WORLD.eastLatch.ready(game)){
+      const age=game.tickAt-echo;
+      for(const ms of WORLD.eastLatch.replyMs)if(ms>=age)remoteChain.push(...chainImpact((ms-age)/1000,level,pan));
+    }
   }
   function switchClip(on) {
     if(switchClips.has(on))return switchClips.get(on);
@@ -206,15 +243,29 @@
   let lastBellCue='',lastTread='',rubberStep;
   function wetFootstep(clock){
     if(!audioCtx?.createBufferSource || audioCtx.state!=='running')return;
-    const trail=RULES.dismissalTrail(game,camera.floor,clock);
+    const late=game.day===2;
+    const pace=late && RULES.followingPace(game,seat,clock);
+    if(pace){
+      const cue='pace:'+pace.floor+':'+pace.step;
+      if(lastTread!==cue){
+        lastTread=cue;
+        soundTread(pace.dx,pace.dz,pace.step,.6);
+      }
+      return;
+    }
+    const trail=late?RULES.followingSteps(game,camera.floor,clock):RULES.dismissalTrail(game,camera.floor,clock);
     if(!trail || trail.stoppedAt!=null)return;
-    const cue=game.bell.ringAt+':'+camera.floor+':'+trail.count;
+    const cue=(late?trail.at:game.bell.ringAt)+':'+camera.floor+':'+trail.count;
     if(lastTread===cue)return;
     lastTread=cue;
     const dx=trail.x+trail.side*(13-trail.count)*.53-camera.x;
     const dz=trail.z+trail.side*(trail.count%2?.096:-.096)-camera.z;
+    if(trail.beat-(trail.count-1)>(late?.52:.32))return;
+    soundTread(dx,dz,trail.count);
+  }
+  function soundTread(dx,dz,count,level=1){
     const range=Math.hypot(dx,dz);
-    if(trail.beat-(trail.count-1)>.32 || range>10)return;
+    if(range>10)return;
     if(!rubberStep){
       const rate=audioCtx.sampleRate;
       rubberStep=audioCtx.createBuffer(1,Math.ceil(.24*rate),rate);
@@ -229,8 +280,8 @@
       }
     }
     const source=audioCtx.createBufferSource(),gain=audioCtx.createGain();
-    source.buffer=rubberStep;source.playbackRate.value=trail.count%2?.94:1.06;
-    gain.gain.value=.49/(1+range*.62);
+    source.buffer=rubberStep;source.playbackRate.value=count%2?.94:1.06;
+    gain.gain.value=level*.49/(1+range*.62);
     const pan=(dz*Math.sin(camera.yaw)-dx*Math.cos(camera.yaw))/Math.max(1,range);
     connectShot(source,gain,.87*pan);source.start();
   }
@@ -428,6 +479,7 @@
     const distance=Math.hypot(dx,dz);
     const clock=session?game.tickAt:soloClock,phase=RULES.bellPhase(game,clock);
     lockerSound(clock);
+    if(game.day===2 && game.afterSteps && !own().trapped)wetFootstep(clock);
     if(game.mystery?.cabinetAt!=null)cabinetSound(gameTime(t));
     if(phase==='warning'||phase==='ring'){
       themeTrack?.silence();bellSound(phase,clock);
@@ -441,10 +493,15 @@
   }
   function setPanel(name) {
     invalidateScene();
+    if(remoteChain.length && ['home','pause','end','shroud','departure'].includes(name))cancelChain();
     if(name!=='shroud')shroud=null;
-    if(panel==='pause' || name==='pause' || readingSolo() || (!session && (name==='journal'||name==='inspect')))lastTime=0;
-    keys.clear();padPointers.clear();drag=null; panel=name;
+    if(panel==='pause' || name==='pause' || readingSolo() || readingSolo(name))lastTime=0;
+    keys.clear();resetPad();drag=null; panel=name;
     if(name!=='inspect')study=null;
+    if(mixer){
+      pending=pending.filter(a=>!a.startsWith('pa:'));
+      mixer=null;
+    }
     if(deck){stopTape();deck=null;}
     if(tagStudy){
       pending=pending.filter(a=>!a.startsWith('tag:'));
@@ -627,7 +684,9 @@
     }
     copyPose(own());setPanel('');lockMouse();hud(true);
     if(!practice)showDay();
-    toast(practice?'N으로 수첩을 읽으세요. 문고리를 바라보고 E를 누르면 의식이 시작됩니다.':'WASD로 이동 · 마우스 또는 화면 드래그로 둘러보기');
+    const touch=matchMedia('(pointer:coarse)').matches;
+    toast(practice?(touch?'수첩을 읽고 문고리에 시선을 맞춰 조사하세요.':'N으로 수첩을 읽으세요. 문고리를 바라보고 E를 누르면 의식이 시작됩니다.'):
+      touch?'왼손으로 방향키를 밀고 오른손으로 화면을 돌려 보세요.':'WASD 이동 · 마우스로 둘러보기 · 시선을 맞추고 E로 조사');
   }
   function ending() {
     if(panel==='end'||departure)return;
@@ -692,11 +751,24 @@
     if(clockTick!==game.tickAt){clockTick=game.tickAt;clockSample=t;}
     return clockTick+Math.max(0,Math.min(t-clockSample,250));
   }
+  function inputPacket(){
+    const packet={...session,pose:pose(),action:'',seq:++seq};
+    // E may have been pressed while the previous poll was in flight. Keep
+    // sending the live pose, but never redirect the press to a new object.
+    while(pending.length){
+      const input=pending.shift();
+      if(!input.startsWith('use:')){packet.action=input;break;}
+      const target=input.slice(4);
+      if(RULES.context(game,seat,packet.pose).target!==target)continue;
+      packet.action='use';packet.target=target;break;
+    }
+    if(calling && !calling.outcome)packet.pose.rollMarks=calling.spoken.length;
+    return packet;
+  }
   async function sync() {
     if(!session||syncing)return;
     const epoch=generation;syncing=true;
-    const packet=retryPacket||{...session,pose:pose(),action:pending.shift()||'',seq:++seq};
-    if(!retryPacket && calling && !calling.outcome)packet.pose.rollMarks=calling.spoken.length;
+    const packet=retryPacket||inputPacket();
     retryPacket=packet;
     try{
       const result=await post('sync',packet);if(epoch!==generation)return;
@@ -706,7 +778,7 @@
       const teleported=result.teleport||own().warp!==camera.warp;
       const continuous=wasConnected && game.tickAt-previous.tickAt<2000;
       if(teleported){copyPose(own());pending=[];}
-      if(teleported || !continuous){washroomTrack?.silence();heardWash=false;}
+      if(teleported || !continuous){washroomTrack?.silence();heardWash=false;cancelChain();}
       if(previous.day!==game.day){
         enterSecondDay(previous.day===1 && previous.phase==='active' && continuous);
         return;
@@ -715,11 +787,14 @@
       if(previous.phase==='active' && game.phase==='active' && !teleported && continuous){
         const room=WORLD.roomAt(camera.floor,camera.x,camera.z);
         lightNotice=roomSwitchChange(room,previous.lights?.[room?.id]);
+        hearLatch(previous.eastLatch,previous.mystery.roll?.eastEchoAt);
       }
       if(previous.phase==='waiting' && game.phase==='active'){setPanel('');showDay();toast('동료가 도착했습니다. 화면을 클릭해 탐사를 시작하세요.');}
       if(wasTrapped!==own().trapped){setPanel('');toast(own().trapped?captureHint():releaseHint());}
       else if(wiping)refreshGlass(packet.action);
       else if(calling)refreshCall(packet.action,teleported);
+      else if(mixer)refreshMixer(packet.action,teleported);
+      else if(panel==='piano' && previous.mystery.pa?.usedAt==null && game.mystery.pa?.usedAt!=null)fuseClick();
       else if(result.examined && !panel)inspect(result);
       else if((deck||tagStudy||panel==='inspect' && inspected==='rollBook') && teleported)closePanel(false);
       else if(deck && packet.action.startsWith('tape:'))refreshTape(result.notice);
@@ -755,12 +830,20 @@
       }
       if(panel==='journal')journalText();
       if(panel==='map' || panel==='inspect' && inspected==='loanCard')refreshSlips();
+      if(panel==='map')refreshPlanLatch();
       if(!panel && !teleported && previous.day===1 && !previous.items.heart && game.items.heart && !result.examined)
         toast('동료가 심장을 찾았다. 배치도(M)에 공구 쪽지 두 장이 끼워졌다.');
       if(game.phase==='won'||game.phase==='lost')ending();hud(true);
     }catch(e){if(epoch===generation && [403,404,410].includes(e.status)){home();party('방이 닫혔습니다. 새 방에서 다시 만날 수 있습니다.');}
       else if(epoch===generation && (!netFail++||packet.action))toast(e.message||'서버 응답을 기다리고 있습니다.');}
-    finally{if(epoch===generation)syncing=false;}
+    finally{
+      if(epoch===generation){
+        syncing=false;
+        // Send a queued press promptly. Failed packets retain their exact
+        // sequence, pose and target for the next ordinary retry.
+        if(!retryPacket && game?.phase==='active' && pending[0]?.startsWith('use:'))sync();
+      }
+    }
   }
   function pose(){return {x:camera.x,z:camera.z,floor:camera.floor,yaw:camera.yaw,pitch:camera.pitch,lamp:camera.lamp,warp:camera.warp||0,fitting:Boolean(study?.fitting)};}
   function reflectedPose(view){
@@ -784,13 +867,18 @@
     return (session?'동료가 문을 열었다.':'잠금쇠가 열렸다.')+
       (!game.book && game.bookDrop && !game.bookDrop.id?' 수첩을 떨어뜨렸다. N으로 위치를 확인하자.':'');
   }
-  function command(action='') {
+  function command(action='',target) {
     if(!game || game.phase!=='active')return;
-    if(session){if(action && pending.length<10)pending.push(action);sync();return;}
+    if(session){
+      if(action && pending.length<10)pending.push(action==='use'?'use:'+target:action);
+      sync();return;
+    }
     const switchRoom=action==='use'?WORLD.roomAt(camera.floor,camera.x,camera.z):null;
     const previousLight=game.lights?.[switchRoom?.id],previousDay=game.day,before=own().trapped;
     const hadSurname=game.mystery?.roll?.letters[0];
+    const oldLatch=game.eastLatch,oldFuse=game.mystery.pa?.usedAt;
     const result=RULES.step(game,seat,pose(),action,soloClock);
+    if(game.eastLatch!==oldLatch)hearLatch(oldLatch);
     checkpoint(Boolean(action||result.teleport));
     if(previousDay!==game.day){enterSecondDay(previousDay===1 && action==='use');return;}
     if(switchRoom && !result?.teleport && game.phase==='active')roomSwitchChange(switchRoom,previousLight);
@@ -799,6 +887,8 @@
     else if(before && !own().trapped)toast(releaseHint());
     else if(wiping)refreshGlass(action);
     else if(calling)refreshCall(action,result.teleport);
+    else if(mixer && action.startsWith('pa:'))refreshMixer(action,result.teleport);
+    else if(panel==='piano' && oldFuse==null && game.mystery.pa?.usedAt!=null)fuseClick();
     else if(study?.fitting && action.startsWith('fit:'))updateFit(result);
     else if(study?.scraps && action.startsWith('align:'))refreshScraps(true);
     else if(deck && action.startsWith('tape:'))refreshTape(result.notice);
@@ -819,11 +909,11 @@
     }
     if(c.kind==='seal'){openLid();return;}
     if(c.kind==='piano' && !game.music.sealed){
-      command('use');
+      command('use',c.target);
       if(isPlaying()&&!own().trapped&&game.music.startedAt)piano();
       return;
     }
-    command(own().trapped?'knock':'use');
+    command(own().trapped?'knock':'use',c.target);
   }
   function openGlass(demo=false){
     const pane=WORLD.washroom.mirror;
@@ -1159,6 +1249,13 @@
     tray.hidden=!slips;
     const compact=panel==='inspect';
     const digest=slips&&[compact,slips.mine,slips.peer,...slips.rows.map(r=>r.done)].join(':');
+    // Follow a newly accepted personal slip once. Reviewing floor 1 or a
+    // partner claiming their own tool must not yank the plan back to floor 2.
+    const picked=slips?.mine && tray.slipState && tray.mine!==slips.mine;
+    tray.mine=slips?.mine;
+    if(picked && panel==='map' && mapFloor===1){
+      mapFloor=2;openMap(false);dlg.scrollTop=0;return;
+    }
     if(tray.slipState===digest)return;
     tray.slipState=digest;
     const list=$('loanSlips');
@@ -1244,6 +1341,11 @@
     deck.stops.push(tone(82,.048,.09,0,'sawtooth'));
     if(number===13||number===12)for(const dt of [1.51,1.94])
       deck.stops.push(tone(117,.07,.18,dt,'triangle'),tone(261,.033,.09,dt+.014));
+    if(number===13 && WORLD.eastLatch.ready(game)){
+      const dx=WORLD.spots.east1.x-camera.x,dz=WORLD.spots.east1.z-camera.z;
+      const pan=.72*(dz*Math.sin(camera.yaw)-dx*Math.cos(camera.yaw))/Math.max(1,Math.hypot(dx,dz));
+      for(const ms of WORLD.eastLatch.replyMs)deck.stops.push(...chainImpact(ms/1000,.63,pan));
+    }
   }
   function recorder(result){
     const controls=['back','play','next'].map((id,i)=>'<button data-tape="'+id+'"><small>'+
@@ -1284,8 +1386,10 @@
     $('deckNotes').hidden=game.book!==seat;
   }
   function tapeHint(ms){
-    const writing=deck.tape.track===13 && deck.tape.motion==='play' && ms<1940;
-    setText($('deckHint'),writing?'녹음기 뒤에서 나무 긁는 소리가 난다.':deck.hint);
+    const last=deck.tape.track===13 && deck.tape.motion==='play';
+    const answer=last && WORLD.eastLatch.ready(game) && ms>=WORLD.eastLatch.replyMs[0] && ms<4200;
+    setText($('deckHint'),answer?(ms<WORLD.eastLatch.replyMs[1]?'철컥.':'철컥. 철컥. 벽 너머에서 같은 간격으로.'):
+      last && ms<1940?'녹음기 뒤에서 나무 긁는 소리가 난다.':deck.hint);
   }
   function operateDeck(motion){
     if(!deck||!['back','play','next'].includes(motion))return;
@@ -1368,7 +1472,80 @@
       eyeHeight:.832+h+d*Math.sin(tilt),yaw:yaw+Math.PI,pitch:-tilt,lamp:camera.lamp,
       cropX,cropY,tagElapsed:ms};
   }
+  // The room's analogue meters and the four hit areas share a projection.
+  // The inspection clock drives the needle movement even in paused solo play.
+  function fitMixer(){
+    const width=Math.max(1,innerWidth),height=Math.max(1,innerHeight);
+    const top=$('paStatus').getBoundingClientRect().bottom+8;
+    const end=$('paLog').getBoundingClientRect().top-10;
+    const area=Math.max(80,end-top);
+    const w=Math.min(width*.94,area*2.15,1060),h=w/2.15;
+    const bounds={x:(width-w)/2,y:top+(area-h)/2,w,h};
+    for(const [name,value] of Object.entries(bounds))dlg.style.setProperty('--pa-'+name,value+'px');
+    const view=paMixerView(bounds);
+    mixer.view={...view,paMixer:{bounds,width,height,phase:1}};
+    for(const b of dlg.querySelectorAll('[data-line]')){
+      const {x,y,size}=view.buttons[Number(b.dataset.line)];
+      const edge=Math.max(44,Math.min(size,w*.223));
+      Object.assign(b.style,{left:x+'px',top:y+'px',width:edge+'px',height:edge+'px'});
+    }
+  }
+  function openMixer(){
+    study=null;inspected='paMixer';
+    clearTimeout(toastTimer);$('toast').textContent='';
+    const switches=[0,1,2,3].map(i=>'<button type="button" data-line="'+i+
+      '" aria-keyshortcuts="'+(i+1)+'"></button>').join('');
+    modal('inspect','방송실 차단기','<div id="paStatus" role="status"></div>'+
+      '<div class="paLines" role="group" aria-label="스피커 회선">'+switches+'</div>'+
+      '<div id="paLog"><p id="paMessage"></p><p id="paKeys"></p></div>','keyboardDialog paDialog');
+    mixer={revision:game.mystery.pa.revision,started:-Infinity,pending:false,view:null};
+    refreshMixer('');
+  }
+  function refreshMixer(action,teleported=false){
+    const state=game.mystery.pa;
+    if(teleported || !state || !MYSTERY.canMix(game,own())){
+      closePanel(false);
+      if(game.music.startedAt)toast('스피커에서 피아노 소리가 난다. 스위치가 굳었다.');
+      return;
+    }
+    if(action.startsWith('pa:'))mixer.pending=false;
+    if(mixer.revision===state.revision && mixer.view)return;
+    if(mixer.revision!==state.revision){
+      mixer.revision=state.revision;mixer.started=performance.now();
+      if(sound && !document.hidden && audioCtx?.state==='running' && audioCtx.createBufferSource){
+        const source=audioCtx.createBufferSource(),gain=audioCtx.createGain();
+        source.buffer=switchClip(false);gain.gain.value=.27;
+        connectShot(source,gain,.34*(state.last-1.5));source.start();
+        if(!state.mask)tone(91,.05,.23,.1,'triangle');
+      }
+    }
+    const off=!state.mask,spent=state.usedAt!=null;
+    const on=[];
+    for(const button of dlg.querySelectorAll('[data-line]')){
+      const i=Number(button.dataset.line),active=Boolean(state.mask&(1<<i));
+      if(active)on.push(i+1);
+      button.setAttribute('aria-label',(i+1)+'번 회선, '+(active?'켜짐':'꺼짐'));
+      button.setAttribute('aria-pressed',String(active));
+      button.disabled=off;
+    }
+    setText($('paStatus'),off?(spent?'퓨즈가 끊어졌다':'스피커 차단됨'):'켜진 회선　'+on.join(' · ')+'번');
+    setText($('paMessage'),spent?'퓨즈가 검게 탔다. 이제는 옆방의 발소리까지 선명하다.':
+      off?'잡음이 끊겼다. 한 음쯤 틀려도 문밖의 아이는 듣지 못할 거야.':
+      state.revision?'옆 회선도 같이 움직인다. 바늘이 전부 왼쪽에 누우면 이 잡음도 멎을까?':
+      '「바늘이 다 잠든 날, 건반을 한 번 잘못 눌렀는데도 그 애는 문밖을 지나갔다.」');
+    const touch=matchMedia('(pointer:coarse)').matches;
+    setText($('paKeys'),off?(touch?'닫기 버튼으로 돌아가기':'E 또는 Esc로 돌아가기'):
+      touch?'스위치를 눌러 보세요.':'스위치 클릭　·　숫자 1 – 4');
+    if(off && document.activeElement?.disabled)dlg.querySelector('.close')?.focus();
+    if(!mixer.view)fitMixer();
+  }
+  function flipLine(index){
+    if(!mixer || mixer.pending || !game.mystery.pa?.mask)return;
+    wakeAudio();mixer.pending=true;
+    command('pa:'+mixer.revision+':'+index);
+  }
   function inspect(result,newSurname=false){
+    if(result.examined==='paMixer'){openMixer();return;}
     if(result.examined==='mirrorKnock'){
       if(MYSTERY.mirrorBeat(game) && MYSTERY.mirrorVisible(game,pose()))openGlass(true);
       else toast(result.notice);
@@ -1525,7 +1702,7 @@
     const answer=spoken.map(i=>r.letters[i]).join('');
     setText($('spoken'),answer.padEnd(3,'□').split('').join('　'));
     setText($('rollLine'),outcome==='released'?'「네.」　13번 '+r.letters.join('')+', 출석.':
-      outcome==='retry'?'「거울 속에서는 끝부터 읽어.」':sent?'대답을 기다린다…':
+      outcome==='retry'?MYSTERY.rollRetry:sent?'대답을 기다린다…':
       spoken.length===3?'세 글자가 거울에 번졌다. 이대로 부를까?':'명찰에 번진 화살표… 거울 위 글자도 그쪽부터 짚어 볼까?');
     dlg.classList.toggle('answering',Boolean(outcome));
     dlg.classList.toggle('rejected',outcome==='retry');
@@ -1624,6 +1801,7 @@
     if(!pending.includes(action) && retryPacket?.action!==action)command(action);
   }
   function piano(){
+    clearTimeout(toastTimer);$('toast').textContent='';
     const keyboard=Object.keys(noteHz).map((n,i)=>'<button data-note="'+n+'" aria-label="'+n+', 숫자 '+(i+1)+'"><span>'+n+'<small>'+(i+1)+'</small></span></button>').join('');
     const score='<div id="fold" hidden><button id="consult" data-do="score" aria-controls="foundNotes" aria-expanded="false">악보 펼치기</button><span id="foundNotes" hidden></span></div>';
     const keys='<div class="playingKeys" role="group" aria-label="흰건반 일곱 개">'+keyboard+'</div>';
@@ -1633,10 +1811,19 @@
     fitKeyboard();
     pianoStatus();
   }
+  function fuseClick(){
+    // The keyboard footer already announces the fuse. Leave the score clear.
+    clearTimeout(toastTimer);$('toast').textContent='';
+    if(!sound || document.hidden || audioCtx?.state!=='running' || !audioCtx.createBufferSource)return;
+    const source=audioCtx.createBufferSource(),gain=audioCtx.createGain();
+    source.buffer=switchClip(false);gain.gain.value=.28;
+    connectShot(source,gain);source.start();
+  }
   function pianoHint(m,c){
     if(c.chalkNotes.length<2)return '앞의 두 칸에 하얀 분필 가루가 묻었다. 창가 쪽 칠판에도 이런 자국이 있었던가.';
     if(!c.mirrorNote)return c.mirrorRead?'마지막 한 칸은 물기에 번졌다. 어제 수도를 틀자 김이 서리던 화장실 거울이 떠오른다.':
-      '마지막 한 칸은 물기에 번졌다. 서윤이가 쪽지에 적은 화장실 거울이 떠오른다.';
+      c.deskRead?'마지막 한 칸은 물기에 번졌다. 서윤이가 쪽지에 적은 화장실 거울이 떠오른다.':
+      '마지막 한 칸만 물기에 번졌다. 칠판에 그려진 수도꼭지 아래 뭐가 있었더라.';
     if((session?game.tickAt:soloClock)<m.hushUntil)return '문고리를 돌린 순간, 소리가 뚝 끊겼다. 첫 음이 다시 울릴까.';
     if(RULES.supportsPianist(m,seat)){
       if(!game.book)return '건반은 잠잠한데 악보가 없다. 수첩을 찾아야 다시 읽을 수 있을 텐데.';
@@ -1704,7 +1891,11 @@
     $('consult').setAttribute('aria-expanded',String(open));
     const limit=m.due?'　·　4회차 끝까지 '+timeLeft(RULES.finalDeadline(m)):'';
     setText($('keyTimer'),'연주 '+m.round+'/4　·　건반 '+m.progress+'/3'+limit);
-    setText($('pianoInfo'),status);
+    const pa=game.mystery.pa;
+    const quiet=pa?.mask===0 && m.progress<3;
+    const used=quiet && pa.usedAt!=null && (session?game.tickAt:soloClock)-pa.usedAt<3150;
+    setText($('pianoInfo'),used?'딸깍. 틀린 음이 스피커 앞에서 끊겼다. 다음엔 숨길 수 없다.':
+      quiet && pa.usedAt==null?'[방송 차단 중] '+status:status);
     setText($('affix'),game.mystery.sealFit?'부적 두 조각 맞추기':'뚜껑에 부적 펼치기');
     $('affix').hidden=$('affix').disabled=m.progress!==3 || (Boolean(missing) && !game.mystery.sealFit);
     for(const b of dlg.querySelectorAll('[data-note]'))b.disabled=m.progress===3;
@@ -1728,8 +1919,41 @@
     $('thoughtDetail').hidden=!detail;
     setText($('thoughtDetail'),detail);
   }
+  // Keep pencil marks local. Never repair a missing entry from another
+  // player's client or reveal the contents of an unread page.
+  let pencil=[];
+  function drawComparison(){
+    const fold=$('comparison'),list=$('recordChoices'),quotes=$('recordPair');
+    const {pages,selected,thought}=MYSTERY.compareRecords(game,seat,pencil);
+    pencil=pencil.filter(key=>selected.some(entry=>entry.key===key));
+    fold.hidden=pages.length<2;
+    if(fold.hidden){
+      fold.open=false;list.innerHTML='';quotes.innerHTML='';list.keysRead='';
+      setText($('pencilThought'),'');pencil=[];return;
+    }
+    const order=pages.map(p=>p.key).join('.');
+    if(list.keysRead!==order){
+      list.keysRead=order;
+      list.innerHTML=pages.map(p=>'<button type="button" data-clue="'+p.key+'">'+escapeHtml(p.title)+'</button>').join('');
+    }
+    for(const button of list.querySelectorAll('[data-clue]')){
+      button.setAttribute('aria-pressed',String(pencil.includes(button.dataset.clue)));
+    }
+    const lines=selected.map(p=>'<p><b>'+escapeHtml(p.title)+'</b> '+escapeHtml(p.text)+'</p>').join('');
+    if(quotes.innerHTML!==lines)quotes.innerHTML=lines;
+    setText($('pencilThought'),thought||(selected.length?'옆에 놓을 기록을 하나 더 고르세요.':'기록 두 개를 골라 같은 흔적을 찾아보세요.'));
+    $('erasePair').hidden=!selected.length;
+  }
+  function pickRecord(key){
+    if(panel!=='journal')return;
+    if(!key)pencil=[];
+    else if(pencil.includes(key))pencil=pencil.filter(k=>k!==key);
+    else pencil=[...pencil.slice(-1),key];
+    drawComparison();
+  }
   function journalText(){
     const {current:notes,optional,archive}=RULES.journalPages(game,seat);
+    drawComparison();
     showCue('pageCue','reader');
     $('extraCase').hidden=!optional;
     $('shoeStudy').hidden=!optional || !game.mystery.roll.shoes || game.mystery.roll.released;
@@ -1765,8 +1989,16 @@
     }
     $('giveBook').hidden=game.mode==='solo' || game.book!==seat;
   }
+  let readingPlace=null;
+  function fieldTab(map){
+    return '<button class="fieldTab" data-do="'+(map?'fieldMap':'fieldNotes')+'" aria-keyshortcuts="'+(map?'M':'N')+'">'+
+      '<kbd>'+(map?'M':'N')+'</kbd> '+(map?'배치도':'수첩')+'</button>';
+  }
   function journal(){
     if(!game)return;
+    const back=panel==='map' && readingPlace;
+    readingPlace=null;
+    pencil=back && back.book===game.book && back.day===game.day?back.pencil:[];
     clearTimeout(toastTimer);$('toast').textContent='';
     const reflect='<button id="reflect" data-do="reflect" aria-expanded="false" aria-controls="thoughtSheet" hidden>생각 정리</button>';
     const question='<button type="button" id="pageCue" class="duetMark" data-do="cue" aria-live="polite" hidden></button>'+
@@ -1777,17 +2009,33 @@
     const scraps='<div id="sealRubbing" class="sealRubbing" role="img" hidden><i id="leftScrap" aria-hidden="true"></i><i id="rightScrap" aria-hidden="true"></i></div>';
     const extra='<details id="extraCase" hidden><summary id="extraTitle"></summary><div id="extraText" class="noteBody"></div><button id="traceStudy" data-item="wetTrace" hidden>발자국 다시 보기</button><button id="shoeStudy" data-item="rollShoes" hidden>실내화 다시 보기</button></details>';
     const tray='<div id="collected" role="group" aria-label="수집한 물건 자세히 보기" hidden></div>';
-    modal('journal','괴담 수첩',question+tray+scraps+'<div class="noteBody" id="journalText" aria-live="polite"></div>'+extra+past+'<div class="row"><button id="giveBook" data-do="give">곁의 동료에게 건네기</button></div>','notebook',reflect);
+    const compare='<details id="comparison" hidden><summary>단서 대조</summary>'+
+      '<div id="recordChoices" role="group" aria-label="대조할 기록 두 개"></div>'+
+      '<div id="recordPair"></div><p id="pencilThought" role="status"></p>'+
+      '<button id="erasePair" data-do="erasePair" hidden>선택 지우기</button></details>';
+    modal('journal','괴담 수첩',question+tray+compare+scraps+'<div class="noteBody" id="journalText" aria-live="polite"></div>'+extra+past+'<div class="row"><button id="giveBook" data-do="give">곁의 동료에게 건네기</button></div>','notebook',(game.practice?'':fieldTab(true))+reflect);
     dlg.scrollTop=0;
     showReflection(false);
     journalText();
+    if(back && back.book===game.book && back.day===game.day){
+      if(back.question && back.question===RULES.reflection(game,seat) && back.notes===$('journalText').textContent){
+        showReflection(true,Boolean(back.detail && back.detail===RULES.reflection(game,seat,true)));
+      }
+      $('past').open=back.past;
+      $('extraCase').open=back.extra;
+      $('comparison').open=back.compare && !$('comparison').hidden;
+      dlg.scrollTop=back.y;
+    }
   }
   function pause(){
     if(!game||game.phase!=='active'||shroud)return;
     flushSolo();
     const status=session?'방 코드 <strong>'+escapeHtml(session.code)+'</strong> · 동료의 탐사는 계속됩니다.':
       game.practice?'음악실 연습은 탐사 기록에 저장되지 않습니다.':saveStatus;
-    modal('pause','탐사 메뉴','<p>'+status+'</p><p>WASD 이동 · 마우스 또는 드래그로 시점 조절<br>E 바라보는 대상 조사 · F 손전등 · N 수첩 · M 배치도</p><p>방 안에서 문 옆 스위치를 보고 조사하면 형광등을 켜거나 끌 수 있습니다.</p><div class="row"><button class="primary" data-do="close">계속 탐사</button><button data-do="home">제목 화면으로</button></div>');
+    const looking=matchMedia('(pointer:coarse)').matches?
+      '앞으로 걷다가 손가락을 더 위로 밀면 달립니다. 왼손으로 방향키를 밀고 오른손으로 화면을 돌려 보세요.':
+      'WASD 이동 · Shift 달리기 · 마우스 또는 화면 드래그로 시점 조절<br>← → 좌우 보기 · I 위 보기 · K 아래 보기 · Home 정면 보기<br>E 조사 · F 손전등 · N 수첩 · M 배치도';
+    modal('pause','탐사 메뉴','<p>'+status+'</p><p>'+looking+'</p><p>방 안에서 문 옆 스위치를 보고 조사하면 형광등을 켜거나 끌 수 있습니다.</p><div class="row"><button class="primary" data-do="close">계속 탐사</button><button data-do="home">제목 화면으로</button></div>');
   }
   function castHud(clock){
     const cue=$('castCue'),m=game.science;
@@ -1810,6 +2058,26 @@
       contact?(side==='back'?'등 뒤다. 돌아서서 손전등을 비춰!':'닿을 것 같다. 손전등으로 얼굴을 비춰!'):
       urgent?where+' 긁는 소리가 커진다. 얼굴을 비춰!':
       m.strikeAt?where+' 플라스틱이 삐걱거린다.':'달각. '+where+' 무언가 끌린다.');
+  }
+  function passingHud(clock){
+    if(panel || own().trapped || !game.afterSteps || WORLD.roomAt(camera.floor,camera.x,camera.z)?.id!=='corridor'+camera.floor)return;
+    const pace=RULES.followingPace(game,seat,clock);
+    const trail=RULES.followingSteps(game,camera.floor,clock);
+    if(!pace && (!trail || clock-trail.at>5900 || game.mystery.roll.traceAt>=trail.at))return;
+    const dx=pace?pace.dx:trail.x+trail.side*(13-trail.count)*.53-camera.x;
+    const dz=pace?pace.dz:trail.z+trail.side*(trail.count%2?.096:-.096)-camera.z;
+    if(Math.hypot(dx,dz)>7)return;
+    const angle=Math.atan2(dx,dz)-camera.yaw;
+    const side=Math.cos(angle)<-.72?'back':Math.sin(angle)>.54?'left':Math.sin(angle)<-.54?'right':'front';
+    const cue=$('castCue');
+    cue.hidden=false;
+    cue.setAttribute('data-state','passing');
+    cue.setAttribute('data-side',side);
+    const owner=trail?.owner===seat;
+    const note=pace?'한 걸음마다 젖은 소리가 한 번 더 난다.':
+      trail.count<10 && owner?'난 멈췄는데.':!trail.settled?'찰박, 찰박. 누가 옆을 지나간다.':
+      game.mystery.roll.trace?'종이 울리던 날과 똑같은 자국이다.':'마지막 한 발만 마르지 않는다.';
+    setText($('castSound'),note);
   }
   function bellHud(clock){
     const phase=RULES.bellPhase(game,clock),cue=$('bellCue');
@@ -1868,6 +2136,7 @@
     setText($('sealed'),'봉인 '+(+a + +b)+' / 2');setText($('objective'),RULES.objective(game,seat));
     const clock=session?game.tickAt:soloClock,m=game.music;
     bellHud(clock);castHud(clock);showCue('handCue','reader');
+    if(game.day===2)passingHud(clock);
     $('musicCue').hidden=!m.due || m.sealed || game.phase!=='active';
     if (!$('musicCue').hidden) {
       const cue=clock<m.hushUntil?'문고리 너머의 정적':m.steadyBy?'메트로놈 고정':m.guardBy?'문틈 주시 중':'피아노 연주';
@@ -1885,18 +2154,49 @@
         '동료가 핀을 맞추고 있다. 불빛을 유지하자.':'동료가 핀을 맞추고 있다. 모형의 얼굴을 비추자.'):
       other?.trapped && knockAge>=0 && knockAge<1450?'똑, 똑. 2-B 분실물 사물함이 울린다.':
       helper?'철문 바로 앞에 동료가 있다.':'');
+    updateAim(clock);
+    setText($('lightBtn'),'손전등 '+(camera.lamp?'켬':'끔'));
+  }
+  // Reading the context is cheap. Keep the prompt on the same camera sample
+  // as E instead of waiting for a whole HUD refresh after a fast turn.
+  let aimChanged=true;
+  function updateAim(clock){
+    aimChanged=false;
     const ctx=RULES.context(game,seat,pose());
     const door=ctx?.target==='washKnock' && game.day===1 && game.mystery.knockBy===seat;
     const opening=ctx?.target==='heartCabinet' && MYSTERY.cabinetMoving(game,clock);
     $('use').classList.toggle('belowPrint',ctx?.target==='dutyPane'||ctx?.target==='chalkCode');
     $('use').hidden=!ctx?.label || game.phase!=='active'||opening||Boolean(door&&game.mystery.responseAt);
     if(ctx?.label)setText($('use').querySelector('span'),door?ctx.label+' ('+game.mystery.knocks+'/3)':ctx.label);
-    setText($('lightBtn'),'손전등 '+(camera.lamp?'켬':'끔'));
+    $('aim').classList.toggle('inReach',!$('use').hidden);
   }
   const roomLore={restroom:'서쪽 벽을 따라 세면대가 놓여 있다.',stairs1:'중간 계단참에서 돌아서면 2층으로 이어진다.',stairs2:'중간 계단참에서 돌아서면 1층으로 이어진다.',infirmary:'창가에 침대가 늘어서 있다.',broadcast:'숙직일지를 쓰던 방. 낡은 방송 마이크가 남아 있다.',entrance:'신발장과 벤치가 놓인 출입구.',class1a:'창가에 청소도구가 남아 있다.',class1b:'책걸상이 쓰러지고 종이가 흩어져 있다.',class1c:'칠판에 빗금이 끝없이 그어져 있다.',class2a:'교탁을 향해 줄 맞춘 책상들이 놓여 있다.',east1:'교사 동쪽 끝의 계단.',east2:'교사 동쪽 끝의 계단.',music:'문 너머로 피아노 연주가 들린다.',science:'표본장 너머에 준비실이 딸려 있다.',art:'창가에 이젤과 작업대가 남아 있다.',empty2:'창문이 판자로 막혀 있다.',corridor1:'남쪽 창으로 운동장이 보인다.',corridor2:'음악실에서 동쪽 계단까지 이어진다.'};
+  function refreshPlanLatch(){
+    const note=$('planLatch');
+    if(!note || !game || game.practice)return;
+    // Record only the party's own interactions, never an unseen solution.
+    const known=game.eastOpen || !!game.eastLatch;
+    note.hidden=!known;
+    if(known)setText(note,game.eastOpen?'비상계단 · 사슬 풀림':'비상계단 · 사슬이 걸려 있다');
+  }
+  function sizePlan(){
+    const scroll=dlg.querySelector('.mapScroll'),note=$('panNote');
+    if(!scroll || !note)return;
+    const wide=scroll.scrollWidth>scroll.clientWidth+1;
+    note.hidden=!wide;
+    scroll.tabIndex=wide?0:-1;
+    if(wide){
+      setText(note,matchMedia('(pointer:coarse)').matches?'좌우로 밀어 보기':'배치도를 선택하고 ← → 키로 이동');
+      return scroll;
+    }
+  }
   function openMap(initial=true) {
     const campaign=Boolean(game && !game.practice);
+    const pan=!initial && campaign?dlg.querySelector('.mapScroll')?.scrollLeft:undefined;
     if(initial){
+      readingPlace=panel==='journal'?{y:dlg.scrollTop,past:$('past').open,extra:$('extraCase').open,
+        question:$('question').textContent,detail:$('thoughtDetail').textContent,notes:$('journalText').textContent,
+        compare:$('comparison').open,pencil,book:game.book,day:game.day}:null;
       const loan=campaign && MYSTERY.loanSlip(game,seat);
       mapFloor=loan?.mine?2:game?camera.floor:2;
       selectedRoom=game?WORLD.roomAt(camera.floor,camera.x,camera.z)?.id:'music';
@@ -1927,7 +2227,8 @@
       const text=r.name.replace('동쪽 비상계단','비상계단').replace('과학실 · 준비실','과학실');
       const labelY=/^(stairs|east)/.test(r.id)?z+h-7:z+h/2+4;
       const group=campaign?'<g>':'<g tabindex="0" role="button" aria-label="'+r.name+'" data-room="'+r.id+'" style="cursor:pointer">';
-      return group+'<rect x="'+x+'" y="'+z+'" width="'+w+'" height="'+h+'" fill="'+fill+'"/><text x="'+(x+w/2)+'" y="'+labelY+'" text-anchor="middle" style="font-size:11px;paint-order:stroke;stroke:#243027;stroke-width:3px">'+text+'</text></g>';
+      const size=campaign?Math.min(16,(w-7)/text.length):11;
+      return group+'<rect x="'+x+'" y="'+z+'" width="'+w+'" height="'+h+'" fill="'+fill+'"/><text x="'+(x+w/2)+'" y="'+labelY+'" text-anchor="middle" style="font-size:'+size+'px;paint-order:stroke;stroke:#243027;stroke-width:3px">'+text+'</text></g>';
     }).join('');
     const walls=f.walls.map(w=>'<line x1="'+(w.x1*sx+p)+'" y1="'+(w.z1*sx+p)+'" x2="'+(w.x2*sx+p)+'" y2="'+(w.z2*sx+p)+'" stroke="#aeb9a5" stroke-width="2.4"/>').join('');
     const soundSpot=WORLD.spots.piano;
@@ -1940,11 +2241,15 @@
     const practice=!game&&room.id==='music'?'<button class="primary" data-do="musicPractice">음악실 봉인 연습</button>':'';
     const panes=f.windows.map(w=>'<line x1="'+((w.x-w.width/2)*sx+p)+'" x2="'+((w.x+w.width/2)*sx+p)+'" y1="'+(w.z*sx+p)+'" y2="'+(w.z*sx+p)+'" stroke="'+(w.kind==='yard'?'#81cdd7':'#71978f')+'" stroke-width="4"/>').join('');
     const previewTools=campaign?'':'<button data-do="rings" aria-pressed="'+showSounds+'">소리 반경 '+(showSounds?'켬':'끔')+'</button><button data-do="routes" aria-pressed="'+routes+'">동선 '+(routes?'켬':'끔')+'</button>';
-    const controls='<div class="tabbar">'+tab(1)+tab(2)+previewTools+'</div>';
-    const drawing='<div class="mapScroll"><svg viewBox="'+viewBox+'" aria-label="'+mapFloor+'층 배치도">'+rooms+'<g pointer-events="none">'+solids+stairPlans+legs+rings+walls+panes+dots+'<g id="slipMarks"></g></g></svg></div>';
+    const controls='<div class="tabbar">'+tab(1)+tab(2)+previewTools+(campaign?'<span id="planLatch" hidden></span>':'')+'</div>';
+    const scrollable=campaign?' tabindex="0" role="region" aria-label="층별 배치도, 좌우로 이동"':'';
+    const drawing='<div class="mapScroll"'+scrollable+'><svg viewBox="'+viewBox+'" aria-label="'+mapFloor+'층 배치도">'+rooms+'<g pointer-events="none">'+solids+stairPlans+legs+rings+walls+panes+dots+'<g id="slipMarks"></g></g></svg></div>';
     if(campaign){
-      modal('map','교사 배치도',controls+'<div class="maplayout floorPlan">'+drawing+'</div>'+loanTray(),'mapDialog');
-      refreshSlips();return;
+      modal('map','교사 배치도',controls+'<div class="maplayout floorPlan">'+drawing+'</div>'+
+        '<p id="panNote" hidden>좌우로 밀어 보기</p>'+loanTray(),'mapDialog',fieldTab(false));
+      const scroll=sizePlan();
+      if(scroll)scroll.scrollLeft=pan??((camera.x*sx+p)/(WORLD.width*sx+2*p)*scroll.scrollWidth-scroll.clientWidth/2);
+      refreshPlanLatch();refreshSlips();return;
     }
     let description=roomLore[room.id]||'중앙 복도로 이어지는 공간입니다.';
     if(game?.day===1 && (room.id==='music'||room.id==='corridor2'))description=room.id==='music'?'피아노 뚜껑 위에 먼지가 앉아 있다.':'복도 건너 과학실에서 플라스틱이 부딪히는 소리가 난다.';
@@ -1974,6 +2279,8 @@
     if(shroud){showSecondDay();lockMouse();return;}
     const b=e.target.closest('button,[data-room]');if(!b)return;
     if(b.dataset.item){inspectItem(b.dataset.item);return;}
+    if(b.dataset.clue){pickRecord(b.dataset.clue);return;}
+    if(b.dataset.line!==undefined){flipLine(Number(b.dataset.line));return;}
     if(b.dataset.slip){chooseSlip(b.dataset.slip);return;}
     if(b.dataset.note){keyNote(b.dataset.note);return;}
     if(b.dataset.stamp!==undefined){pressStamp(+b.dataset.stamp);return;}
@@ -1982,6 +2289,9 @@
     if(b.dataset.floor){mapFloor=Number(b.dataset.floor);selectedRoom=WORLD.floors[mapFloor].rooms[0].id;openMap(false);return;}
     if(b.dataset.room){selectedRoom=b.dataset.room;openMap(false);return;}
     switch(b.dataset.do){
+      case 'fieldMap':openMap();break;
+      case 'fieldNotes':journal();break;
+      case 'erasePair':pickRecord();break;
       case 'cue':passNote();break;
       case 'skipDeparture':if(panel==='departure')showConclusion();break;
       case 'turnTag':turnTag();break;
@@ -2068,6 +2378,7 @@
     }
   });
   function look(dx,dy,scale){
+    if(dx||dy)aimChanged=true;
     camera.yaw-=dx*scale;camera.pitch=Math.max(-1.25,Math.min(1.25,camera.pitch-dy*scale));
     if(own()?.trapped){
       camera.yaw=Math.max(-.78,Math.min(.78,camera.yaw));
@@ -2093,6 +2404,18 @@
   // Drag events bubble to the window even after the pointer leaves the canvas.
   // A pointer lock supplies its own relative mouse events when granted.
   window.addEventListener('pointermove',e=>{
+    if(padPointers.has(e.pointerId)){
+      if(!e.buttons || !isPlaying()){releasePointer(e);return;}
+      const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-key]');
+      // Keep tracking a finger crossing the gaps. Leaving the pad stops
+      // walking but the same finger can steer again without a fresh press.
+      const next=hit?.dataset.key||'';
+      if(next!==padPointers.get(e.pointerId)){
+        padPointers.set(e.pointerId,next);
+        paintPad();
+      }
+      return;
+    }
     if(wiping && e.pointerId===drag?.id){
       if(e.buttons)touchGlass(e);else releasePointer(e);
       return;
@@ -2131,20 +2454,32 @@
       if(drag?.sole && e.type==='pointerup' && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<7)tapSole(e.clientX,e.clientY);
       drag=null;endStroke();
     }
-    padPointers.delete(e.pointerId);
+    if(padPointers.delete(e.pointerId))paintPad();
   }
   for(const eventName of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(eventName,releasePointer);
   document.addEventListener('pointerlockchange',()=>{drag=null;if(!document.pointerLockElement && isPlaying())pause();});
-  document.querySelectorAll('[data-key]').forEach(b=>{
-    b.onpointerdown=e=>{if(isPlaying() && e.button===0){e.preventDefault();padPointers.set(e.pointerId,b.dataset.key);}};
+  const padKeys=document.querySelectorAll('[data-key]');
+  function paintPad(){
+    padKeys.forEach(b=>b.classList.toggle('pressed',held(b.dataset.key)));
+  }
+  function resetPad(){
+    if(!padPointers.size)return;
+    padPointers.clear();paintPad();
+  }
+  padKeys.forEach(b=>{
+    b.onpointerdown=e=>{
+      if(!isPlaying() || e.button!==0)return;
+      e.preventDefault();b.setPointerCapture?.(e.pointerId);
+      padPointers.set(e.pointerId,b.dataset.key);paintPad();
+    };
   });
-  window.addEventListener('blur',()=>{keys.clear();padPointers.clear();drag=null;if(game?.mode==='solo' && isPlaying())pause();});
+  window.addEventListener('blur',()=>{keys.clear();resetPad();drag=null;if(game?.mode==='solo' && isPlaying())pause();});
   document.addEventListener('visibilitychange',()=>{
     lastTime=0;invalidateScene();
     if(departure)departure.last=null;
     if(shroud)shroud.last=null;
     if(document.hidden){
-      keys.clear();padPointers.clear();drag=null;silenceOutput();heardWash=false;
+      keys.clear();resetPad();drag=null;silenceOutput();heardWash=false;
       if(game?.mode==='solo' && isPlaying())pause();
     }else enableOutput();
   });
@@ -2169,6 +2504,7 @@
     }
     if(e.key==='Escape'){if(!game&&panel==='home')return;e.preventDefault();if(panel)closePanel(false);else pause();return;}
     if(e.target.tagName==='INPUT')return;
+    if(e.altKey||e.metaKey||e.ctrlKey)return;
     if(e.code==='KeyQ' && !e.repeat){passNote();return;}
     if((e.key==='Enter'||e.key===' ') && e.target.dataset.room){e.preventDefault();selectedRoom=e.target.dataset.room;openMap(false);return;}
     if(panel==='sealing' && !e.repeat){
@@ -2187,6 +2523,11 @@
           if(e.code.endsWith('Enter'))callName();
           else typeName(e.code==='Backspace'?-1:Number(e.code.slice(-1))-1);
         }
+        return;
+      }
+      if(mixer && /^(Digit|Numpad)[1-4]$/.test(e.code)){
+        e.preventDefault();
+        if(!e.repeat)flipLine(Number(e.code.slice(-1))-1);
         return;
       }
       if(study?.scraps && ['ArrowUp','ArrowDown','Space'].includes(e.code)){
@@ -2221,12 +2562,13 @@
           e.code==='ArrowUp'?.075:e.code==='ArrowDown'?-.075:0);
         return;
       }
-      if(!e.repeat && panel==='inspect' && inspected==='loanCard' && e.code==='KeyM'){openMap();return;}
-      if(!e.repeat && panel==='inspect' && e.code==='KeyN')journal();
+      if(!e.repeat && (panel==='journal'||(panel==='inspect' && inspected==='loanCard')) && e.code==='KeyM'){e.preventDefault();openMap();return;}
+      if(!e.repeat && (panel==='inspect'||panel==='map') && e.code==='KeyN'){e.preventDefault();journal();}
       else if(!e.repeat && ((e.code==='KeyN'&&panel==='journal')||(e.code==='KeyM'&&panel==='map')||(e.code==='KeyE'&&panel==='inspect'))){e.preventDefault();closePanel();}
       return;
     }
-    if(['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft','ShiftRight'].includes(e.code)){e.preventDefault();keys.add(e.code);return;}
+    if(e.code==='Home'){e.preventDefault();camera.pitch=0;aimChanged=true;return;}
+    if(['KeyW','KeyA','KeyS','KeyD','KeyI','KeyK','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft','ShiftRight'].includes(e.code)){e.preventDefault();keys.add(e.code);return;}
     if(e.repeat)return;
     if(e.code==='KeyE')interact();if(e.code==='KeyF')lamp();if(e.code==='KeyM')openMap();if(e.code==='KeyN')journal();if(e.code==='KeyP')pause();
   });
@@ -2238,19 +2580,24 @@
   }
   function walk(dt,t) {
     if(!isPlaying())return;
+    const vertical=Number(held('KeyK'))-Number(held('KeyI'));
+    if(vertical)look(0,vertical,dt*1.24);
     if(own().trapped){
       look(Number(held('KeyD')||keys.has('ArrowRight'))-Number(held('KeyA')||keys.has('ArrowLeft')),
         Number(held('KeyS')||keys.has('ArrowDown'))-Number(held('KeyW')||keys.has('ArrowUp')),dt*1.5);
       return;
     }
-    camera.yaw+=((keys.has('ArrowLeft')?1:0)-(keys.has('ArrowRight')?1:0))*dt*1.85;
-    const f=Number(held('KeyW')||keys.has('ArrowUp'))-Number(held('KeyS')||keys.has('ArrowDown'));
+    const turn=Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'));
+    if(turn)look(turn,0,dt*1.85);
+    const running=held('Sprint');
+    const f=Number(running||held('KeyW')||keys.has('ArrowUp'))-Number(held('KeyS')||keys.has('ArrowDown'));
     const side=Number(held('KeyD'))-Number(held('KeyA'));
     if(!f&&!side){camera.eyeHeight=1.59;return;}
-    const speed=keys.has('ShiftLeft')||keys.has('ShiftRight')?4.3:2.75;
+    const speed=running||keys.has('ShiftLeft')||keys.has('ShiftRight')?4.3:2.75;
     const scale=dt*speed/Math.max(1,Math.hypot(f,side)),sy=Math.sin(camera.yaw),cy=Math.cos(camera.yaw);
     const next=WORLD.move(camera.floor,camera.x,camera.z,(sy*f-cy*side)*scale,(cy*f+sy*side)*scale,game.eastOpen,game.washroom,gameTime(t),game.science);
     if(Math.hypot(next.x-camera.x,next.z-camera.z)>.002){
+      aimChanged=true;
       camera.eyeHeight=1.59+Math.sin(t*.011)*.025;
       if(t-lastFoot>Math.max(300,1320/speed)){lastFoot=t;tone(67,.04,.095,0,'triangle');}
     }
@@ -2265,6 +2612,8 @@
     if(panel==='piano')fitKeyboard();
     if(panel==='sealing')fitLid(instrument.camera.back);
     if(deck)fitTape();
+    if(mixer)fitMixer();
+    if(panel==='map' && game && !game.practice)sizePlan();
     if(calling){fitRoll();paintCall();}
   }
   let lastPeers={};
@@ -2301,20 +2650,37 @@
         if(departure.elapsed>=departureDuration)showConclusion();
       }
     }
-    // Keep the last composited scene behind these two stationary overlays.
+    // Keep the last composited scene behind stationary solo overlays.
     // Inspections can still rotate and animate while the solo clock is stopped.
-    if(frameAt && !session && game?.mode==='solo' && (panel==='pause'||panel==='journal'))return;
+    if(frameAt && !session && game?.mode==='solo' && (panel==='pause'||panel==='journal'||panel==='map'))return;
     // WORLD.move subdivides the path at 16 cm. Keep normal walking speed down
     // to 10 fps without letting a long stall skip an entire doorway.
-    const dt=Math.min(.1,elapsed/1000);
-    if(!session && game?.phase==='active' && panel!=='pause' && !readingSolo())soloClock+=elapsed;
+    let dt=Math.min(.1,elapsed/1000);
+    if(!session && game?.phase==='active' && panel!=='pause' && !readingSolo()){
+      const finish=soloClock+elapsed;
+      // Client movement is per-frame, but rules normally sample it every
+      // 100 ms. Settle each side of the bell boundary on its own clock, so
+      // the last stride of the warning cannot be charged to the ring.
+      if(game.bell && isPlaying() && soloClock<game.bell.endAt){
+        for(const edge of [game.bell.ringAt,game.bell.endAt]){
+          if(soloClock>=edge || finish<edge)continue;
+          const portion=dt*(edge-soloClock)/(finish-soloClock);
+          soloClock=Math.max(soloClock,edge-1);
+          walk(portion,t-(finish-edge));
+          command('');
+          soloClock=edge;dt-=portion;
+        }
+      }
+      soloClock=finish;
+    }
     walk(dt,t);
     advanceSweep(t);
     if(game && t>stepAt){stepAt=t+(game.phase==='waiting'?650:session?125:100);if(session && ['active','waiting'].includes(game.phase))sync();else if(!session && game.phase==='active'&&panel!=='pause'&&!readingSolo())command('');hud();}
     ambient(t);
     const handling=panel==='inspect' && (inspected==='rollBook'||study?.keyMotion||study?.printAt!=null||study?.sliding||drag?.paper);
-    const frameRate=departure||shroud||wiping||instrument||deck||calling||handling?30:game&&!panel?(quality==='low'?30:60):(game?20:12);
+    const frameRate=departure||shroud||wiping||instrument||deck||mixer||calling||handling?30:game&&!panel?(quality==='low'?30:60):(game?20:12);
     if(t+.5<frameAt)return;
+    if(aimChanged && isPlaying())updateAim(gameTime(t));
     // Carry the fraction of a refresh forward on e.g. 75 and 144 Hz panels.
     // After a stall, start a new interval instead of submitting catch-up frames.
     const interval=1000/frameRate;
@@ -2329,7 +2695,8 @@
       return;
     }
     if(!game){camera.yaw=WORLD.title.yaw+Math.sin(t*.00014)*.028;camera.pitch=WORLD.title.pitch+Math.sin(t*.0002)*.004;}
-    const view=calling?calling.view:instrument?instrument.camera:wiping?glassCamera():panel==='inspect'?closeUp():own()?.trapped?lockupCamera():camera;
+    if(mixer)mixer.view.paMixer.phase=Math.min(1,Math.max(0,(t-mixer.started)/380));
+    const view=mixer?mixer.view:calling?calling.view:instrument?instrument.camera:wiping?glassCamera():panel==='inspect'?closeUp():own()?.trapped?lockupCamera():camera;
     renderer.draw({...view,playerPose:reflectedPose(view)},game,
       instrument||wiping||calling||panel==='inspect'?[]:peers(1/frameRate),quality,game?gameTime(t):undefined);
   }

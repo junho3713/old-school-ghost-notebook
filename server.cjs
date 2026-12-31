@@ -172,7 +172,7 @@ const server = http.createServer(async (req,res)=>{
   }
   const pose=body.pose && typeof body.pose==='object' ? body.pose : null;
   const action=typeof body.action==='string' && body.action.length<=32 && room.seats.size===2 ? body.action : '';
-  const result=rules.step(room.state,player.id,pose,action,now);
+  const result=rules.step(room.state,player.id,pose,action,now,body.target);
   if(sequenced){
     player.seq=body.seq;
     // Recover the caption of a lost playback response without turning the

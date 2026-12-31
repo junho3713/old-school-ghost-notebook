@@ -20,7 +20,11 @@
   <div id="dayNotice" role="status" hidden><small id="dayLead"></small><strong id="dayTitle"></strong></div>
   <div id="aim"></div><div class="interact"><button id="use"><kbd>E</kbd> <span></span></button></div>
   <div class="bottomControls"><div class="keys desktopOnly"><span><kbd>WASD</kbd> <span id="motionLabel">이동</span></span><span>마우스 시점</span><span><kbd>F</kbd> 손전등</span></div><div class="hudButtons"><button id="lightBtn">손전등</button><button id="mapBtn"><kbd>M</kbd> 배치도</button><button id="bookBtn"><kbd>N</kbd> 수첩</button></div></div>
-  <div class="touchPad"><button data-key="KeyW" aria-label="앞으로">▲</button><div><button data-key="KeyA" aria-label="왼쪽">◀</button><button data-key="KeyS" aria-label="뒤로">▼</button><button data-key="KeyD" aria-label="오른쪽">▶</button></div></div>
+  <div class="touchPad">
+    <button data-key="Sprint" class="runPad" aria-label="앞으로 달리기">달리기</button>
+    <button data-key="KeyW" aria-label="앞으로">▲</button>
+    <div><button data-key="KeyA" aria-label="왼쪽">◀</button><button data-key="KeyS" aria-label="뒤로">▼</button><button data-key="KeyD" aria-label="오른쪽">▶</button></div>
+  </div>
 </div>
 <div id="overlay" hidden><section id="dialog" role="dialog" aria-modal="true" tabindex="-1"></section></div>
 <div id="toast" role="status" aria-live="polite"></div>

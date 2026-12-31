@@ -99,7 +99,7 @@
   };
   function operateTape(s,p,motion,now){
     const r=s.mystery.roll,tape=r.tape;
-    if(!['back','next','play'].includes(motion) || s.practice || !s.mystery.bookFound ||
+    if(!['back','next','play'].includes(motion) || s.practice || !p || p.away || !s.mystery.bookFound ||
        tape?.at==null || !canRead(s,p,'rollTape'))return '';
     if(!p.lamp && !s.lights.class1c)return '녹음기 눈금이 안 보인다. 책상에 불빛이 필요하다.';
     const track=tape.track+(motion==='back'?-1:motion==='next'?1:0);
@@ -108,16 +108,22 @@
     r.tape={track,motion,at:now};
     if(motion!=='play')return track+'번. '+(motion==='back'?'릴이 한 칸 거꾸로 돌았다.':'테이프가 한 칸 앞으로 감겼다.');
     if(track!==13)return voices[track];
+    if(!s.eastOpen && r.letters[2])r.eastReplayed=true;
     r.letters[2]=r.pupil[2];
-    return '「13번, …'+r.letters[2]+'!」 이름의 끝 글자만 들린다. 바로 옆에서 누군가 책상을 두 번 친다.';
+    const voice='「13번, …'+r.letters[2]+'!」 끝 글자만 들린다. 누군가 책상을 두 번 친다.';
+    if(s.eastOpen)return voice;
+    r.eastEchoAt=now;
+    return voice+(s.eastLatch?.floor===1?' 릴이 멎자 아까 당긴 사슬이 같은 박자로 울린다.':
+      ' 릴이 멎자 동쪽 벽 너머에서 쇠고리가 같은 박자로 울린다.');
   }
+  const rollRetry='「네 쪽에서 읽는 이름이 내 쪽에서도 똑같이 보일까?」';
   function callName(s,p,answer,now){
     if(!rollReady(s,p))return '거울 속 아이가 입을 다물었다.';
     const r=s.mystery.roll;
     r.seen=true;
     if(answer!==r.letters.slice().reverse().join('')){
       r.retryAt=now+3800;
-      return '입김이 목덜미에 닿았다. 「거울 속에서는 끝부터 읽어.」';
+      return '입김이 목덜미에 닿았다. '+rollRetry;
     }
     r.released=true;r.releasedAt=now;
     return '「네.」 거울 속 아이가 손을 들었다. 현관에서 신발 한 켤레가 사라졌다.';
@@ -138,6 +144,7 @@
     const lines=['여백에 번진 글씨 · 13번　'+r.letters.map(v=>v||'□').join(' ')];
     if(r.vent)lines.push('2-B 사물함　손전등을 끄자 쪽지에 「1-B　13번」이 비쳤다. 누군가 번호에 빨간 동그라미를 쳤다.');
     if(r.trace)lines.push(r.shoes?'복도에서 본뜬 발자국. 젖은 실내화 밑창에도 같은 자리가 닳아 있다.':
+      r.traceNight===2?'내가 멈춰도 젖은 발소리는 나를 지나쳐 갔다. 뒤축에 딱 한 줄이 비었다. 현관의 분실 실내화장 아래에도 물이 고여 있었다.':
       '하교 종이 멎자 젖은 발자국이 남았다. 뒤축에서 딱 한 줄이 비었다. 현관의 분실 실내화장에서도 물이 떨어진다.');
     if(r.shoes)lines.push('현관 13번 칸　왼쪽에 1-B, 오른쪽에 13. 이름을 지운 자리가 아직 젖어 있다.');
     if(a)lines.push('1-B 출석부　성만 남고 이름 두 글자는 긁혀 있다. 손도 대지 않은 빨간 연필이 13번에 동그라미를 두 번 쳤다. 화살표는 「1-C 방송반」 카세트 도장을 가리켰다.');
@@ -156,11 +163,41 @@
   function pullLit(s,p){
     return p.lamp || (s.lights.music && w().roomAt(p.floor,p.x,p.z)?.id==='music');
   }
+  // Bit zero is the leftmost circuit. The two end switches have one neighbour.
+  const paFlips=[0b0011,0b0111,0b1110,0b1100];
+  // XORs of two or three distinct switches. Omit solved, one-press and four-press boards.
+  const paStarts=[4,13,15,9,11,2,10,8,1,5];
+  function mixerAvailable(s,p){
+    return s?.day===2 && s.phase==='active' && !s.practice && !s.music.startedAt && !s.music.sealed &&
+      p?.floor===1 && !p.away && !p.trapped && p.z>w().spots.paMixer.targetZ;
+  }
+  function canMix(s,p){
+    return mixerAvailable(s,p) && (p.lamp || s.lights.broadcast) && canRead(s,p,'paMixer');
+  }
+  function inspectMixer(s,p,now){
+    if(!mixerAvailable(s,p) || !canRead(s,p,'paMixer'))return '';
+    if(!p.lamp && !s.lights.broadcast)return '스위치가 만져진다. 어두워서 계기판의 눈금이 보이지 않는다.';
+    if(!s.mystery.pa){
+      const mask=paStarts[Math.floor(Math.random()*paStarts.length)];
+      s.mystery.pa={mask,revision:0,last:-1,previous:mask,at:now,usedAt:null};
+    }
+    const pa=s.mystery.pa;
+    if(pa.usedAt!=null)return '퓨즈가 까맣게 탔다. 스위치가 움직이지 않는다.';
+    return pa.mask?'네 회선 아래에 스위치가 하나씩 달렸다. 불이 켜진 회선에서 잡음이 샌다.':'계기판이 전부 멎었다. 스피커에 작은 울림만 남아 있다.';
+  }
+  function switchCircuit(s,p,action,now){
+    const pa=s.mystery.pa,match=/^pa:(0|[1-9]\d*):([0-3])$/.exec(action);
+    if(!match || !pa?.mask || pa.usedAt!=null || +match[1]!==pa.revision ||
+       !Number.isSafeInteger(pa.revision+1) || !canMix(s,p))return '';
+    const last=+match[2],mask=pa.mask^paFlips[last];
+    s.mystery.pa={...pa,mask,previous:pa.mask,last,revision:pa.revision+1,at:now};
+    return mask?'딸깍. 옆 회선의 바늘도 함께 움직였다.':'네 회선의 불이 모두 꺼졌다. 스피커에서 피아노 한 음이 짧게 울렸다.';
+  }
   function create(){
     return {bookFound:false,clockRead:false,deskRead:false,paneAt:null,paneRead:false,broadcastRead:false,knocks:0,knockBy:null,responseAt:0,
       knockX:0,knockZ:0,scareAt:0,answerAt:0,keyRevealed:false,keyTaken:false,cabinetOpen:false,cabinetAt:null,
       ragSpot:ragSpots[Math.floor(Math.random()*ragSpots.length)],chalkAt:null,chalkNotes:[],mirrorAt:null,mirrorNote:'',mirrorRead:false,mirrorKnockAt:null,
-      chestPin:false,stubDriver:false,sealLeft:false,sealRight:false,pullRead:false,roll:newRoll()};
+      chestPin:false,stubDriver:false,sealLeft:false,sealRight:false,pullRead:false,pa:null,roll:newRoll()};
   }
   function mirrorVisible(s,p){
     return Boolean(s && p?.lamp && !s.lights.restroom && s.washroom?.taps.some(Boolean) && canRead(s,p,'mirrorCode'));
@@ -262,7 +299,12 @@
         return keys;
       }
       case 'class1a':return s.day!==1?[]:paneReady(s)&&facesPane(p,true)?['deskMemo','dutyPane']:['deskMemo'];
-      case 'broadcast':return s.day===1?['broadcastLog']:findVisible(s,p,'sealRight',room)?['sealRight']:[];
+      case 'broadcast':{
+        if(s.day===1)return ['broadcastLog'];
+        const keys=findVisible(s,p,'sealRight',room)?['sealRight']:[];
+        if(mixerAvailable(s,p))keys.push('paMixer');
+        return keys;
+      }
       case 'science':return findVisible(s,p,'chestPin',room)?['chestPin']:[];
       case 'art':return findVisible(s,p,'stubDriver',room)?['stubDriver']:[];
       case 'empty2':return findVisible(s,p,'sealLeft',room)?['sealLeft']:[];
@@ -286,6 +328,7 @@
   }
   function label(s,key,p){
     const m=s.mystery;
+    if(key==='paMixer')return m.pa?'방송실 차단기 다시 보기':'방송실 차단기 살펴보기';
     if(key==='pullNote')return m.pullRead?'연습 쪽지 다시 읽기':'문고리 옆 쪽지 읽기';
     if(finds[key])return finds[key].name+' 줍기';
     if(fragments.includes(key))return ({rollBook:'13번 출석부 펼치기',rollTape:'방송반 녹음기 살펴보기',rollTag:'실내화 주머니 살펴보기'})[key];
@@ -323,7 +366,7 @@
     const elapsed=s.washKnockAt===null?Infinity:now-s.washKnockAt;
     // A teammate listening at the door must not disturb or extend this attempt.
     if(m.knockBy && m.knockBy!==p.id)return m.responseAt?'문 안쪽에서 누가 숨을 들이켰다.':'동료가 두드린 소리가 아직 울린다.';
-    if(elapsed<450)return m.knocks && !m.responseAt?'너무 빨랐다. 고리가 돌아온 뒤에 두드리자.':'';
+    if(elapsed<450)return m.knocks && !m.responseAt?'너무 빨랐다. 고리가 아직 제자리로 돌아오지 않았다.':'';
     s.washKnockAt=now;
     if(!m.bookFound || !(m.deskRead || m.mirrorRead)){
       if(elapsed<5000)disturb(m,now);
@@ -335,12 +378,12 @@
     }
     if(m.responseAt){
       disturb(m,now);
-      return '한 번 더 두드리자 대답이 끊겼다. 처음부터 세 번만, 그 뒤엔 듣기만 해야겠다.';
+      return '한 번 더 두드리자 안쪽이 조용해졌다. 처음부터 아무도 없었던 것처럼.';
     }
     m.knocks++;m.knockBy=p.id;m.knockX=p.x;m.knockZ=p.z;
     if(m.knocks<3)return m.knocks===1?'똑.':'똑, 똑.';
     m.responseAt=now+w().washroom.replyDelay;
-    return '똑, 똑, 똑. 쇠붙이가 떨어질 때까지 불을 켜지 말고 가만히 듣자.';
+    return '똑, 똑, 똑. 손을 뗐는데도 안쪽에서 고리가 움직인다.';
   }
   function tick(s,now){
     const m=s.mystery;
@@ -357,7 +400,7 @@
       Object.values(s.players).some(p=>!p.away && p.floor===2 && chalkVisible(s,p)))m.chalkAt=now;
     if(!m.knockBy || s.day!==1)return;
     const p=s.players[m.knockBy];
-    const interrupted=!p || p.floor!==1 || p.trapped || p.lamp || s.lights.restroom;
+    const interrupted=!p || p.away || p.floor!==1 || p.trapped || p.lamp || s.lights.restroom;
     const moved=p?Math.hypot(p.x-m.knockX,p.z-m.knockZ):Infinity;
     if(!m.responseAt){
       // Let a partial rhythm fade quietly. Only the reply requires absolute stillness.
@@ -373,8 +416,9 @@
   }
   function use(s,p,key,now){
     const m=s.mystery;
+    if(key==='paMixer')return inspectMixer(s,p,now);
     if(key==='pullNote'){
-      if(!pullLit(s,p))return '종이에 눌린 연필 자국이 있다. 손전등을 비춰 보자.';
+      if(!pullLit(s,p))return '연필 자국이 깊다. 손전등 불빛에 비스듬히 비치면 읽힐 텐데.';
       m.pullRead=true;return pullWarning;
     }
     if(key==='washKnock')return knock(s,p,now);
@@ -382,7 +426,7 @@
     if(key==='rollMirror'||fragments.includes(key))return register(s,p,key,now);
     if(key==='dutyPane'){
       if(!paneReady(s) || !facesPane(p,true))return '';
-      if(!p.lamp)return '유리 안쪽에 세 줄이 남았다. 손전등을 비춰 보자.';
+        if(!p.lamp)return '유리 안쪽에 세 줄이 남았다. 손전등 없이는 그 사이가 보이지 않는다.';
       if(!m.bookFound)return '현관 벤치의 수첩에 이 그림을 옮길 수 있겠다.';
       m.paneRead=true;
       if(s.items.cloth)return '챙긴 흰 천과 똑같은 모양이다. 그 옆에 세 줄의 물기가 흐른다.';
@@ -391,7 +435,7 @@
     if(key==='wetTrace'){
       if(m.roll.trace)return '';
       if(!p.lamp)return '바닥에 물기가 남았다. 손전등을 비춰 보자.';
-      m.roll.trace=true;m.roll.traceAt=now;
+      m.roll.trace=true;m.roll.traceAt=now;m.roll.traceNight=s.day;
       return m.roll.shoes?'발자국을 본떴다. 수첩 별지에서 실내화 밑창과 비교해 보자.':
         '뒤축에 한 줄이 비었다. 현관의 분실 실내화 중에 이런 신발이 있었을까?';
     }
@@ -449,7 +493,7 @@
           m.cabinetOpen=true;m.cabinetAt=now;
           return '열쇠를 돌리자 약품장 안에서 무언가 두 번 뛰었다.';
         }
-        if(cabinetMoving(s,now))return '받침이 저절로 밀려 나온다. 멎을 때까지 기다리자.';
+        if(cabinetMoving(s,now))return '받침이 저절로 밀려 나온다. 아직 손이 닿지 않는다.';
         if(s.items.heart)return '교구를 받치던 자리에 파란 물감이 말라붙어 있다.';
         s.items.heart=true;return '심장을 꺼내고 뒤에 꽂힌 교구 대출표를 수첩에 베껴 뒀다.';
       case 'chalkCode':
@@ -479,6 +523,7 @@
       case 'deskMemo':return c.deskRead;
       case 'dutyPane':return c.paneRead;
       case 'broadcastLog':return c.broadcastRead;
+      case 'paMixer':return Boolean(c.pa);
       case 'mirrorCode':return s.day===1?c.mirrorRead:Boolean(c.mirrorNote);
       case 'chalkCode':return c.chalkNotes.length===2;
       case 'stallKey':return c.keyTaken;
@@ -490,7 +535,7 @@
   function traceRecord(s){
     const r=s?.mystery?.roll;
     if(!r?.trace || r.released || s.practice)return null;
-    return {key:'wetTrace',title:'젖은 발자국',from:'4:44 하교 종　/　복도의 마지막 발자국',
+    return {key:'wetTrace',title:'젖은 발자국',from:r.traceNight===2?'둘째 밤　/　앞질러 간 발자국':'4:44 하교 종　/　복도의 마지막 발자국',
       note:'바닥에서 종이를 떼자 찬물이 손목까지 흘렀다. 뒤축에서 두 번째 줄만 하얗게 비어 있다.',
       lead:r.shoes?'실내화를 뒤집어 보니 밑창 한쪽만 유난히 닳았다. 비어 있는 줄이 어디였지?':
         '현관의 분실 실내화장에 이 자국을 남긴 신발이 있을까?'};
@@ -611,6 +656,74 @@
     return items;
   }
   // Only the reader at the actual writing can see an undiscovered fragment.
+  // The two excerpts are deliberately independent of the hint ladder. Only
+  // an actual observation can supply a page. No answer key or future room
+  // state is read here, even when a peer hands over the notebook mid-read.
+  const connections={
+    'desk-log':'서윤이는 빌린 걸 잃어버렸다고 했다. 그런데 반납란에서 서윤이 이름을 지운 사람은 누구지?',
+    'desk-glass':'거울에 쓴 번호는 지워졌다고 했다. 그 아래 남은 글씨는 누가 썼을까?',
+    'clock-desk':'가만히 있어야 들리는 소리와, 걸을 때만 들리는 소리. 둘 다 내 뒤에서 났다.',
+    'desk-window':'수도에서 샌 물은 아래로 흐를 텐데, 복도 유리엔 왜 손가락 너비로 자국이 남았을까?',
+    'glass-window':'둘 다 유리에 남은 자국이다. 손가락이 먼저 닿은 자리와 나중에 번진 자리가 다르다.',
+    'glass-key':'문 아래에 적힌 건 칸 번호였을까, 열쇠 번호였을까?',
+    'key-log':'두 약병 그림이 꼭 맞는다. 그런데 한밤중에 흰 커튼 뒤에서 뛰던 건 누구 심장이지?',
+    'clock-key':'발소리가 두 겹이 된 건 복도에서뿐이다. 종이 울릴 때 내가 한 걸음도 떼지 않으면?',
+    'heart-log':'침대는 비어 있었다. 일지에 적힌 소리가 유리문 안에서 나던 바로 그 박동일까?',
+    'heart-pin':'구멍에서 끊긴 파란 금과 둥근 머리의 금. 한 번에 그은 선이라면 원래 각도가 있을 거야.',
+    'driver-pin':'핀의 홈은 하나, 날도 하나. 파란 물감은 두 사람이 따로 묻힌 걸까?',
+    'driver-log':'이젤을 고치던 손에 묻은 파랑이 손잡이와 반납란에 같이 남았다.',
+    'log-pin':'해골 표본을 옮긴 날 사라진 게 이 작은 금속 조각이었구나.',
+    'cloth-left':'자수와 종이를 맞대 보니 갈라진 꽃잎 한쪽만 남는다. 서명 나머지는 원고에 남았을까?',
+    'cloth-right':'천 위에서 끊긴 꽃잎이 도장 가장자리에 이어진다. 도장 틈의 가루는 분필보다 거칠다.',
+    'left-right':'날짜의 높이가 어긋난다. 글씨를 읽는 쪽에서 찢긴 획부터 맞춰 볼까?',
+    'chalk-last':'칠판의 물방울이 떨어질 자리에 거울의 글씨가 꼭 들어맞는다.',
+    'chalk-handle':'세 칸짜리 악보와 네 번 반복된 연주. 네 번째는 음표를 세는 숫자가 아니었구나.',
+    'register-tape':'출석부에 그린 동그라미 두 개. 책상을 친 소리도 두 번이었다.',
+    'latch-tape':'쇠고리가 부딪힌 간격까지 같다. 테이프의 잡음이라면 벽 너머에서 울릴 리 없는데.',
+    'register-shoe':'출석부에서 긁어낸 줄과 한 짝씩 갈라 쓴 반, 번호가 겹친다.',
+    'shoe-trace':'종이를 뒤꿈치에 맞대면 어느 쪽 실내화에만 똑같은 빈 줄이 남을까?',
+    'mirror-tag':'명찰의 화살표를 유리에 비추면 시작점도 같은 쪽일까?'
+  };
+  function compareRecords(s,id,selection=[]){
+    const pages=[],empty={pages,selected:[],thought:''};
+    if(s.book!==id || s.phase!=='active' || s.practice || !s.players[id] || s.players[id].away)return empty;
+    const c=s.mystery,r=c.roll;
+    const record=(seen,key,title,text)=>{if(seen)pages.push({key,title,text});};
+    if(s.day===1){
+      record(c.deskRead,'desk','당번 쪽지','서윤 · 거울에 쓴 번호가 지워졌다. 숙직실 열쇠는 사라졌는데 멈추면 뒤에서 짤랑거린다.');
+      record(c.paneRead,'window','복도 유리','당번 자리 건너편. 물기 위에 손가락이 지나간 자리.');
+      record(c.mirrorRead,'glass','세면대 거울','김이 서린 유리. 「03번 칸 · 문 아래」');
+      record(c.clockRead,'clock','괘종시계','4시 44분. 한 발을 내디디자 뒤에서도 한 발.');
+      record(c.keyTaken,'key','03번 열쇠','약병이 찍힌 가죽표. 뒤에는 종이 울릴 때 복도에서 겹친 발소리.');
+      record(c.broadcastRead,'log','숙직 일지','흰 커튼과 빈 침대. 약병 도장 옆에 쓰다 지운 김서윤의 이름.');
+      record(s.items.heart,'heart','심장 뒷면','금속판 위에서 파란 금이 구멍을 만나 끊겼다.');
+      record(c.chestPin,'pin','황동 핀','둥근 머리에 일자 홈, 나사산에 묻은 파란 물감.');
+      record(c.stubDriver,'driver','드라이버','납작한 날과 짧은 손잡이에 같은 파란 물감.');
+    }else if(!s.music.sealed){
+      record(s.items.cloth,'cloth','흰 천의 자수','피아노 곁에서 반으로 갈라진 붉은 꽃잎.');
+      record(c.sealLeft,'left','왼쪽 조각','찢긴 도장과 서명. 「마지막 교내 방송」');
+      record(c.sealRight,'right','오른쪽 조각','도장 틈에 낀 나뭇가루. 접힌 자리에 「2-B」.');
+      record(c.chalkNotes.length===2,'chalk','칠판','악보 앞의 두 칸. 끝에는 수도꼭지와 거울 그림.');
+      record(c.mirrorNote,'last','거울에 쓴 음','물기가 걷히자 한 음만 남았다.');
+      record(c.pullRead,'handle','문고리 쪽지','손을 댄 건 한 번. 같은 곡이 네 번.');
+    }
+    if(!r.released){
+      record(r.trace,'trace','본뜬 발자국','뒤축에서 두 번째 줄, 고무가 닿지 않은 자리.');
+      record(r.shoes,'shoe','실내화','왼쪽에 1-B, 오른쪽에 13. 젖은 밑창 한쪽이 닳았다.');
+      record(r.letters[0],'register','출석부','13번의 이름을 긁어내고 빨간 동그라미를 두 번 그렸다.');
+      record(r.letters[2],'tape','출석 녹음','13번을 부른 뒤 책상을 두 번 두드렸다.');
+      record(r.eastEchoAt!=null && s.eastLatch?.floor===1,'latch','비상계단','사슬에 걸린 고리. 벽 너머에서 철컥, 철컥.');
+      record(r.letters[1],'tag','명찰','붉은 끈 아래 접힌 면. 이름 옆에 그린 화살표.');
+      record(r.seen,'mirror','전신거울','거울 속 아이. 「이름을 돌려줘.」');
+    }
+    const selected=pages.filter(p=>selection.includes(p.key)).slice(0,2);
+    let thought='';
+    if(selected.length===2){
+      const key=selected.map(p=>p.key).sort().join('-');
+      thought=key==='left-right' && !c.sealFit?'모서리를 맞추자 도장 하나가 이어졌다. 꽃잎 사이로 피아노 그림이 비친다.':connections[key]||'두 기록에 함께 남은 흔적이 있을까?';
+    }
+    return {pages,selected,thought};
+  }
   function view(s,id){
     const p=s.players[id],m=s.mystery;
     const visibleChalk=chalkVisible(s,p)?s.music.pattern.slice(0,2):[];
@@ -626,6 +739,7 @@
         pattern:complete && s.book===id?s.music.pattern:[]}};
   }
   root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,traceRecord,keyRecord,sealRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,papers,paneTrace,pullWarning,pullLead,pullLit,
-    newRoll,rollNotes,rollLead,rollReady,callName,operateTape,turnTag,cabinetDelay,cabinetMoving,loanCard,loanSlip,takeSlip,mirrorBeat};
+    newRoll,rollNotes,rollLead,rollReady,rollRetry,callName,operateTape,turnTag,cabinetDelay,cabinetMoving,loanCard,loanSlip,takeSlip,mirrorBeat,compareRecords,
+    canMix,switchCircuit};
   if(typeof module!=='undefined' && module.exports)module.exports=root.MYSTERY;
 })(globalThis);

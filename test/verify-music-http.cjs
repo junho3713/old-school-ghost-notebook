@@ -125,6 +125,23 @@ const pause=t=>new Promise(r=>setTimeout(r,t));
     assert(!host.state.mystery.sealFit && !guest.state.mystery.sealFit);
     assert(Number.isInteger(guest.state.music.sealCode));
     assert.equal(host.state.music.sealCode,guest.state.music.sealCode);
+    // Set the desk for a single safety catch. Solve from the four public
+    // meter positions, and replay every press as though the reply was lost.
+    await walk(host,'paMixer');
+    assert.equal((await sync(host,null,'use')).examined,'paMixer');
+    const start=host.state.mystery.pa.mask;
+    const retry=(who,action)=>api('sync',{code:host.code,token:who.token,seq:who.seq,action});
+    const presses=Array.from({length:16},(_,i)=>i).find(keys=>
+      [3,7,14,12].reduce((mask,flip,i)=>keys&(1<<i)?mask^flip:mask,start)===0);
+    assert(presses);
+    for(let i=0;i<4;i++)if(presses&(1<<i)){
+      const command='pa:'+host.state.mystery.pa.revision+':'+i;
+      await sync(host,null,command);
+      assert.deepEqual((await retry(host,command)).state.mystery.pa,host.state.mystery.pa);
+    }
+    await sync(guest);
+    assert.equal(guest.state.mystery.pa.mask,0);
+    assert.deepEqual(guest.state.music.pattern,[]);
     await Promise.all([walk(host,'tap:1'),walk(guest,'chalkCode')]);await sync(host,null,'use');await sync(guest,null,'use');
     assert(host.state.washroom.taps[0]);assert.equal(guest.state.mystery.chalkNotes.length,2);
     await walk(host,'mirrorCode');
@@ -150,7 +167,6 @@ const pause=t=>new Promise(r=>setTimeout(r,t));
     assert.equal(host.state.music.steadyBy,host.id);
     assert.equal(host.state.music.pattern.length,3);
     assert.equal(guest.state.music.pattern.length,0);
-    const retry=(who,action)=>api('sync',{code:host.code,token:who.token,seq:who.seq,action});
     for(let i=0;i<3;i++){
       const ask='cue:ask:'+i,send='cue:send:'+i;
       assert.equal(rules.duet(guest.state,guest.id).note,'');
@@ -167,6 +183,17 @@ const pause=t=>new Promise(r=>setTimeout(r,t));
       const n=shown.note;
       assert.equal(n,reader.note);
       assert.deepEqual(guest.state.music.pattern,[]);
+      if(i===1){
+        const wrong='note:'+rules.pitches.find(pitch=>pitch!==n);
+        await sync(guest,null,wrong);
+        const used=guest.state.mystery.pa.usedAt;
+        assert(Number.isFinite(used));
+        const repeated=await retry(guest,wrong);
+        assert.equal(repeated.state.mystery.pa.usedAt,used);
+        assert.equal(repeated.state.music.progress,i);
+        assert.equal(rules.duet(repeated.state,guest.id).note,n);
+        assert(!repeated.state.players.p2.trapped);
+      }
       await sync(guest,null,'note:'+n);
       assert.equal(guest.state.music.progress,i+1);
       assert.equal((await retry(host,send)).state.music.cue,null);

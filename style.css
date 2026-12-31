@@ -497,3 +497,136 @@ body:has(#overlay:not([hidden]) :is(.departure,.departureEnd)) :is(header,.vigne
   .departureEnd h2::before { display: none; }
   .departureEnd .row,.departureEnd .dialogHead { margin: .4rem 0; }
 }
+
+/* Field controls stay on the edges, with a quiet focus ring at the sight. */
+#aim.inReach::after {
+  content: ""; position: absolute; inset: -6px; border-radius: 50%;
+  border: 1px solid #f7f4d5de; box-shadow: 0 0 2px #1119, inset 0 0 2px #1119;
+}
+.mapDialog .dialogHead h2 { margin-right: auto; }
+.dialogHead button.fieldTab {
+  display: inline-flex; align-items: center; gap: .4rem; min-height: 38px;
+  white-space: nowrap; padding: .42rem .7rem; font-size: .88rem;
+}
+.notebook .dialogHead .fieldTab { color: #324537; border-color: #626b55; background: transparent; }
+.notebook .dialogHead .fieldTab:hover { background: #3f493a; color: #fffce7; }
+.fieldTab kbd { color: inherit; border-color: currentColor; }
+.floorPlan .mapScroll {
+  overflow-x: auto; overscroll-behavior-x: contain;
+  scrollbar-width: thin; scrollbar-color: #71846b #162219;
+}
+.floorPlan .mapScroll:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.floorPlan .mapScroll svg { display: block; min-width: 845px; }
+#planLatch { font: 600 .88rem/1.45 var(--serif); color: #e6d9a6; margin-left: auto; }
+#panNote { font-size: .8rem; margin: .5rem 0 0; color: #b3c3ae; text-align: right; }
+@media (pointer: coarse) {
+  .touchPad button { width: 48px; height: 48px; padding: 0; }
+  .touchPad button.pressed { background: #bfceaa; color: #17231b; border-color: #dfebcc; }
+  .touchPad button.runPad {
+    position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%);
+    width: 68px; font-size: .82rem; visibility: hidden;
+  }
+  #hud:not(:has(#use.inLocker)) .touchPad:has(.pressed) .runPad { visibility: visible; }
+  .hudButtons button, .mapDialog .tabbar button, .dialogHead button.fieldTab,
+  .mapDialog .close { min-width: 44px; min-height: 44px; }
+  #use kbd, .fieldTab kbd { display: none; }
+}
+@media (max-width: 600px) {
+  .fieldTab kbd { display: none; }
+  .mapDialog .dialogHead, .notebook .dialogHead { gap: .4rem; }
+  .dialogHead button.fieldTab, .notebook button#reflect { padding-inline: .55rem; }
+  .notebook .dialogHead h2 { font-size: clamp(1rem,5.15vw,1.3rem); }
+  #planLatch { font-size: .78rem; }
+}
+@media (max-width: 369px) {
+  .notebook .dialogHead { gap: .23rem; }
+  .notebook button#reflect, .notebook button.fieldTab { padding-inline: .35rem; font-size: .81rem; }
+  .touchPad { left: 8px; }
+  .touchPad button { width: 44px; height: 44px; }
+  .hudButtons button { padding-inline: .3rem; font-size: .8rem; }
+  .bottomControls { right: 7px; }
+}
+@media (pointer:coarse) and (max-height:420px) {
+  .touchPad { bottom: 8px; }
+  .touchPad button { width: 44px; height: 44px; }
+}
+
+/* The margin of the same ruled page doubles as a place to compare notes. */
+#comparison { border-block: 1px solid #756b513f; margin: .45rem 0 .75rem; }
+#comparison summary { font: 700 1rem/1.8 var(--serif); color: #693325; }
+#comparison[open] { padding-bottom: .65rem; }
+#recordChoices { display: flex; flex-wrap: wrap; gap: .12rem .7rem; }
+#comparison button {
+  font: 700 .9rem/1.4 var(--serif); padding: .36rem .18rem; min-height: 36px;
+  background: transparent; border: 0; color: #424231;
+}
+#recordChoices button { position: relative; }
+#recordChoices button:hover, #comparison #erasePair { text-decoration: underline; text-underline-offset: 4px; }
+#recordChoices button[aria-pressed=true] { color: #802e1e; }
+#recordChoices button[aria-pressed=true]::after {
+  content: ""; position: absolute; inset: 12% -4% 8%; pointer-events: none;
+  border: 2px solid #8f3c2aab; border-width: 1px 2px 2px 1px;
+  border-radius: 53% 42% 55% 45%; transform: rotate(-3deg);
+}
+#recordPair:not(:empty) {
+  margin-top: .7rem;
+  font: 600 .94rem/1.62 var(--serif); color: #393321;
+}
+#recordPair p { margin: .48rem 0; color: #393321; font: inherit; }
+#recordPair b { margin-right: .22rem; color: #673827; }
+#pencilThought { color: #523325; font: 700 .96rem/1.62 var(--serif); margin: .7rem 0 0; }
+#comparison #erasePair { font-family: var(--sans); font-size: .8rem; }
+@media (pointer:coarse) {
+  #comparison button { min-height: 44px; }
+}
+
+#overlay:has(.paDialog) { background: none; }
+#dialog.paDialog::before {
+  content: ""; position: absolute; pointer-events: none;
+  left: var(--pa-x); top: var(--pa-y); width: var(--pa-w); height: var(--pa-h);
+  background:
+    linear-gradient(#0a100f 0%,transparent 18% 77%,#0a100f 100%),
+    linear-gradient(90deg,#0a100f 0%,transparent 7% 93%,#0a100f 100%);
+  box-shadow: 0 0 0 120vmax #0a100f;
+}
+#paStatus {
+  position: relative;
+  font: 600 clamp(.85rem,2vh,1rem)/1.5 var(--sans);
+  color: #d2c9ae; margin: .3rem var(--rim) 0; font-variant-numeric: tabular-nums;
+}
+.paDialog .paLines button {
+  position: absolute; padding: 0; border: none; transform: translate(-50%,-50%);
+  touch-action: manipulation; background: transparent; box-shadow: none;
+}
+.paDialog .paLines button:is(:focus-visible,:hover:not(:disabled)) {
+  outline: 2px solid #f5e9b6d9; outline-offset: 1px;
+}
+#paLog {
+  position: absolute; left: var(--rim); right: var(--rim); bottom: clamp(10px,4vh,48px);
+  min-height: calc(clamp(1rem,2.6vh,1.32rem) * 3.1 + 1.75rem);
+  margin: 0 auto; max-width: 48rem; text-align: center; pointer-events: none;
+}
+#paLog p {
+  margin: 0; font: 600 clamp(1rem,2.6vh,1.32rem)/1.55 var(--serif); color: #f1e6ce;
+  word-break: keep-all; text-wrap: balance; text-shadow: 0 1px 5px #000;
+}
+#paLog #paKeys:not(:empty) {
+  margin-top: .5rem; color: #c3c8b5; font: 500 .88rem/1.35 var(--sans);
+}
+@media (max-height: 490px) {
+  #paStatus { position: absolute; right: calc(var(--rim) + 51px); top: calc(1.8vh + 10px); margin: 0; }
+  #paLog { bottom: 2vh; min-height: 2.75rem; }
+  #paLog #paKeys { display: none; }
+  #paLog #paMessage { font-size: clamp(.85rem,3.8vh,1rem); line-height: 1.34; }
+}
+@media (pointer: coarse) {
+  .paDialog .close { min-height: 44px; min-width: 44px; }
+  .paDialog .paLines button, #use, .touchPad button { -webkit-tap-highlight-color: transparent; }
+  .paDialog .paLines button:active { outline: 2px solid #e8d8a5; }
+  #use:active { background: #42543e; }
+}
+@media (max-aspect-ratio: 3/4) {
+  .paDialog .dialogHead { padding-top: clamp(5vh,calc(50vh - 45vw),23vh); }
+  #paLog { bottom: clamp(6vh,calc(48vh - 48vw),21vh); min-height: 6.6rem; }
+  #paLog #paMessage { font-size: clamp(1rem,4.5vw,1.15rem); }
+}

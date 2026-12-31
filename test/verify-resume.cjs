@@ -4,6 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const WORLD=require('../world.js'),RULES=require('../rules.js'),MYSTERY=require('../mystery.js');
 const slot='old-school-solo-v1';
 const client=fs.readFileSync(path.join(__dirname,'../client.js'),'utf8');
+const paMixerView=vm.runInNewContext(fs.readFileSync(require.resolve('../render.js'),'utf8')+'\npaMixerView',{WORLD});
 function storage(state){
   const data=new Map();
   if(state)data.set(slot,JSON.stringify(state));
@@ -16,10 +17,14 @@ function tab(localStorage,clock=performance){
   let lastView;
   function el(id){
     if(!nodes.has(id))nodes.set(id,{textContent:'',focus:noop,setAttribute:noop,classList:{toggle:noop},
-      addEventListener:(k,f)=>listeners.set(id+'-'+k,f),querySelector:()=>el(id+'Child'),querySelectorAll:()=>[]});
+      style:{setProperty:noop},getBoundingClientRect:()=>({top:500,bottom:68}),
+      addEventListener:(k,f)=>listeners.set(id+'-'+k,f),querySelector:()=>el(id+'Child'),
+      querySelectorAll:q=>q==='[data-line]'?[0,1,2,3].map(line=>Object.assign(el('circuit'+line),{dataset:{line}})):[]});
     return nodes.get(id);
   }
-  const document={getElementById:el,hidden:false,addEventListener:(k,f)=>listeners.set('doc-'+k,f),querySelectorAll:()=>[]};
+  const pads=['KeyW','KeyS','KeyA','KeyD','Sprint'].map(key=>({dataset:{key},classList:{toggle:noop}}));
+  const document={getElementById:el,hidden:false,addEventListener:(k,f)=>listeners.set('doc-'+k,f),
+    elementFromPoint:x=>({closest:()=>pads[x]}),querySelectorAll:q=>q==='[data-key]'?pads:[]};
   const sandbox=vm.createContext({WORLD,RULES,MYSTERY,localStorage,sessionStorage:storage(),document,
     location:{protocol:'file:',search:'?muted=1'},URLSearchParams,performance:clock,devicePixelRatio:1,innerWidth:960,innerHeight:600,
     window:{addEventListener:(k,f)=>listeners.set(k,f)},matchMedia:()=>({matches:false}),
@@ -28,6 +33,7 @@ function tab(localStorage,clock=performance){
   const glass='globalThis.glassView=glassCamera;globalThis.finishSweep=()=>advanceSweep(performance.now()+1500);';
   const team='globalThis.drawPeers=peers;globalThis.frame=drawFrame;globalThis.playPose=pose;globalThis.castAt=(id,t)=>{seat=id;copyPose(own());setPanel("");castHud(t);};';
   const duet='globalThis.visit=(s,id)=>{seat=id;game=s;soloClock=s.tickAt;copyPose(own());setPanel("");if(id==="p2")piano();hud(true);};';
+  sandbox.paMixerView=paMixerView;
   vm.runInContext(fs.readFileSync(require.resolve('../slip-ink.js'),'utf8'),sandbox);
   vm.runInContext(client.replace("  window.addEventListener('resize',sceneSize);",harness+glass+team+duet+"  window.addEventListener('resize',sceneSize);"),sandbox);
   return {el,click:id=>el(id).onclick(),hide:()=>listeners.get('pagehide')(),peek:sandbox.peek,coop:sandbox.coop,
@@ -35,6 +41,13 @@ function tab(localStorage,clock=performance){
     view:sandbox.studyView,captiveView:sandbox.captiveView,turn:sandbox.turn,peers:sandbox.drawPeers,
     frame:sandbox.frame,pose:sandbox.playPose,castAt:sandbox.castAt,visit:sandbox.visit,
     key:code=>listeners.get('doc-keydown')({code,key:code,target:{tagName:'BODY',dataset:{}},preventDefault:noop}),
+    release:code=>listeners.get('doc-keyup')({code}),
+    pad:(action,key)=>{
+      const clientX=pads.findIndex(p=>p.dataset.key===key);
+      const e={pointerId:12,button:0,buttons:1,clientX,clientY:0,preventDefault:noop};
+      if(action==='pointerdown')pads[clientX].onpointerdown(e);
+      else listeners.get(action)(e);
+    },
     glass:sandbox.glassView,finishSweep:sandbox.finishSweep,
     tap:(x,y,type='pointerup')=>{
       const e={pointerId:2,button:0,buttons:1,target:el('overlay'),clientX:x,clientY:y,preventDefault:noop};
@@ -84,6 +97,73 @@ test('two muted screens exchange just the current mark by button, keyboard and o
   RULES.step(s,'p1',null,'use',s.tickAt+100);
   pianist.visit(s,'p2');assert(pianist.el('keyCue').hidden);
   assert.equal(s.music.cue,null);
+});
+test('look up or down from the keyboard, level the view and switch field notes without advancing solo time',()=>{
+  const s=RULES.create('solo',1000);s.book='p1';s.bookDrop=null;s.mystery.bookFound=true;
+  const b=tab(storage(s));b.click('continueSolo');b.frame(1000);
+  b.key('Home');b.key('KeyK');b.frame(1100);b.release('KeyK');assert(b.pose().pitch<-.1);
+  b.key('Home');assert.equal(b.pose().pitch,0);
+  b.key('KeyI');b.frame(1200);b.release('KeyI');assert(b.pose().pitch>.1);
+  const clock=b.peek().soloClock;
+  b.key('KeyN');b.choose('reflect');b.choose('reflectMore');
+  const question=b.el('question').textContent,detail=b.el('thoughtDetail').textContent;
+  assert(question && detail);b.el('dialog').scrollTop=189;b.el('extraCase').open=true;
+  b.key('KeyM');b.frame(1360);
+  assert.equal(b.peek().panel,'map');b.frame(4450);
+  b.choose('fieldNotes');b.frame(4550);
+  assert.equal(b.peek().panel,'journal');
+  assert.equal(b.el('dialog').scrollTop,189);assert.equal(b.el('extraCase').open,true);
+  assert.equal(b.el('question').textContent,question);assert.equal(b.el('thoughtDetail').textContent,detail);
+  b.choose('fieldMap');b.frame(4560);
+  b.peek().game.mystery.deskRead=true;
+  b.key('KeyN');b.frame(4700);
+  assert(b.el('question').hidden && b.el('thoughtDetail').hidden);
+  b.key('KeyN');b.frame(4800);
+  assert.equal(b.peek().panel,'');assert.equal(b.peek().soloClock,clock);
+  b.frame(4850);assert.equal(b.peek().soloClock,clock+50);
+});
+test('a final step before the bell is safe at 10, 30, 60 and 144 fps, a step during the ring is not',()=>{
+  for(const fps of [10,30,60,144])for(const stop of [3555,3860]){
+    const s=RULES.create('solo',1000);
+    s.book='p1';s.bookDrop=null;Object.assign(s.mystery,{bookFound:true,keyTaken:true});
+    Object.assign(s.players.p1,{x:16,z:9.1,yaw:Math.PI/2});
+    const b=tab(storage(s));b.click('continueSolo');b.frame(1000);b.key('KeyW');
+    const dt=1000/fps;
+    for(let i=1;i*dt<4200;i++){
+      if(i*dt>=stop)b.release('KeyW');
+      b.frame(1000+i*dt);
+    }
+    const {game}=b.peek();
+    assert.equal(game.players.p1.trapped,stop>3600,'at '+fps+' fps with release after '+stop+' ms');
+  }
+});
+test('a continuous touch can walk, run and strafe, then stop on leaving the controls or cancelling',()=>{
+  const s=RULES.create('solo',1000);
+  Object.assign(s.players.p1,{x:15,z:9.1,yaw:Math.PI/2});
+  const b=tab(storage(s));b.click('continueSolo');b.frame(1000);
+  b.pad('pointerdown','KeyW');b.frame(1100);assert(Math.abs(b.pose().x-15.275)<.001);
+  b.pad('pointermove','Sprint');b.frame(1200);assert(Math.abs(b.pose().x-15.705)<.001);
+  b.pad('pointermove','KeyD');b.frame(1300);assert(Math.abs(b.pose().z-9.375)<.001);
+  b.pad('pointermove',null);b.frame(1400);assert(Math.abs(b.pose().z-9.375)<.001);
+  b.pad('pointermove','KeyA');b.frame(1500);assert(Math.abs(b.pose().z-9.1)<.001);
+  b.pad('pointercancel');b.frame(1600);assert(Math.abs(b.pose().z-9.1)<.001);
+});
+test('the physical PA view resumes with the same switches and keeps the protection after closing the panel',()=>{
+  const s=RULES.create('solo',1000),p=s.players.p1,t=WORLD.spots.paMixer;
+  s.book='p1';s.bookDrop=null;s.mystery.bookFound=true;s.day=2;s.science.sealed=true;
+  s.music.pattern=RULES.pitches.slice(0,3);
+  s.mystery.pa={mask:9,previous:9,at:800,last:-1,revision:0,usedAt:null};
+  Object.assign(p,{floor:t.floor,x:t.x,z:t.z,yaw:t.yaw,pitch:Math.atan2(t.targetY-1.59,Math.hypot(t.targetX-t.x,t.targetZ-t.z))});
+  const disk=storage(s),b=tab(disk);
+  b.click('continueSolo');b.click('use');assert.equal(b.peek().panel,'inspect');
+  assert.match(b.el('paStatus').textContent,/1 · 4/);
+  b.key('Digit2');b.frame(1400);b.hide();
+  assert.equal(disk.read().mystery.pa.mask,14);
+  const resumed=tab(disk);resumed.click('continueSolo');resumed.click('use');resumed.key('Numpad3');
+  assert.match(resumed.el('paStatus').textContent,/차단됨/);
+  resumed.key('Digit1');resumed.key('KeyE');
+  assert.equal(resumed.peek().panel,'');assert.equal(resumed.peek().game.mystery.pa.revision,2);
+  assert.equal(disk.read().mystery.pa.mask,0);
 });
 test('a second of walking at 10 fps covers normal distance and one long stall cannot skip the hall',()=>{
   const s=RULES.create('solo',1000);
@@ -319,6 +399,8 @@ test('a wrong mirror call keeps its response on screen and resumes the remaining
   b.click('continueSolo');b.click('use');
   for(const code of ['Digit1','Digit2','Digit3','Enter'])b.key(code);
   const r=b.peek().game.mystery.roll,deadline=r.retryAt,after=b.el('spoken').textContent;
+  assert.equal(b.el('rollLine').textContent,MYSTERY.rollRetry);
+  assert.doesNotMatch(b.el('rollLine').textContent,/끝부터|거꾸로|역순/);
   assert(!r.released);assert(deadline>b.peek().soloClock);assert.equal(b.peek().panel,'roll');
   for(const code of ['Backspace','Digit2','Enter'])b.key(code);
   assert.equal(b.el('spoken').textContent,after);

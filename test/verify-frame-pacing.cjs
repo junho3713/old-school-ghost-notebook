@@ -69,7 +69,7 @@ test('input and solo time advance on skipped refreshes without a burst after a s
 });
 
 test('stationary solo overlays repaint once on entry, resize, app return and exit',()=>{
-  for(const panel of ['pause','bookBtn']){
+  for(const panel of ['pause','bookBtn','mapBtn']){
     const b=browser();b.click('solo');b.frame(1000);b.click(panel);b.frame(1001);
     for(let t=1010;t<4000;t+=10)b.frame(t);
     assert.equal(b.draws.length,2);
@@ -95,10 +95,10 @@ test('the notebook still opens a live, rotatable close-up with its game clock pa
   assert.notEqual(b.draws[1].turn,b.draws[2].turn);assert(b.draws.every(d=>d.clock===1000));
 });
 
-test('co-op pause and notebook continue drawing and syncing the other investigator',async()=>{
+test('co-op pause, map and notebook continue drawing and syncing the other investigator',async()=>{
   const room=RULES.create('coop',1000);RULES.addPlayer(room,1000);
   const b=browser({room});await flush();
-  for(const [i,panel] of ['pause','bookBtn'].entries()){
+  for(const [i,panel] of ['pause','bookBtn','mapBtn'].entries()){
     const start=1000+i*1000;
     b.frame(start);await flush();b.click(panel);b.draws.length=0;
     const count=b.requests.length;

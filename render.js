@@ -392,6 +392,91 @@ function investigatorLife(clock,id){
   return [u*u*(3-2*u),breath,Math.sin(phase*1.54-.36),Math.sin(phase*2.2)];
 }
 
+// Corridor enamel is painted once into the same 256 × 80 atlas cells as
+// the ordinary labels. The map keeps the full room names from the plan.
+function paintHallSign(c,text,type){
+  const classroom=/^([12]-[A-C]) (교실|폐교실)$/.exec(text);
+  const turn=type==='direction',stair=turn || text.endsWith('계단');
+  const green=stair || type==='landing' || text==='비상구';
+  const paper=green?'#204d42':'#dcd2b4',ink=green?'#f5ebca':'#17241f';
+  c.fillStyle=paper;c.fillRect(0,0,256,80);
+  c.strokeStyle=ink;c.lineWidth=2;c.strokeRect(5,5,246,70);
+  c.textAlign='center';c.textBaseline='middle';
+  function write(value,x,y,size,width,color=ink){
+    c.fillStyle=color;
+    c.font='bold '+size+'px Arial, Malgun Gothic, sans-serif';
+    c.fillText(value,x,y,width);
+  }
+  if(classroom){
+    write(classroom[1],85,43,71,130);
+    if(classroom[2]==='폐교실'){
+      // An old reassignment stamp leaves the original class number intact.
+      c.save();c.translate(195,40);c.rotate(-.044);
+      c.fillStyle='#773e30';c.fillRect(-41,-29,82,58);
+      write('폐교실',0,-11,26,76,paper);
+      write('분실물',0,14,23,72,paper);
+      c.restore();
+    }else{
+      c.fillStyle='#746e59';c.fillRect(156,16,2,48);
+      write('교실',197,43,35,70);
+    }
+  }else if(stair){
+    c.fillStyle=ink;
+    if(turn){
+      // Facing the east end wall, the stair door lies to the viewer's left.
+      c.beginPath();c.moveTo(19,40);c.lineTo(48,13);c.lineTo(48,32);
+      c.lineTo(72,32);c.lineTo(72,48);c.lineTo(48,48);c.lineTo(48,67);
+      c.closePath();c.fill();
+    }else{
+      for(let i=0;i<4;i++)c.fillRect(20+i*13,53-i*12,14,12+i*12);
+      c.lineWidth=5;c.beginPath();c.moveTo(20,42);c.lineTo(49,15);c.stroke();
+    }
+    write(text==='중앙 계단'?'중앙계단':'비상계단',157,43,46,157);
+  }else{
+    const name=text.replace(' · ','·');
+    write(name,128,43,name.length>4?39:58,216);
+  }
+  c.fillStyle=ink;
+  for(const x of [12,244]){c.beginPath();c.arc(x,40,2.4,0,Math.PI*2);c.fill();}
+}
+
+// Locations on the front of the original PA desk, in metres relative to its
+// Blender origin. The close-up and the normal walkable room share this rack.
+const paRack={
+  centre:-.1515,step:.243,meterY:1.197,needleY:1.137,needleZ:-.016,
+  switchY:1.075,switchZ:-.011,capZ:.018,aimY:1.176,aimZ:-.030,lens:1.78,
+  lane(i){return this.centre+(i-1.5)*this.step;}
+};
+function paMixerView(bounds){
+  const desk=WORLD.floors[1].props.find(p=>p.type==='broadcast');
+  const {x,y,w,h}=bounds,tilt=.18,c=Math.cos(tilt),s=Math.sin(tilt);
+  // A longer lens keeps the near rocker from hiding the outermost number
+  // plates. Share the projection with the shader, including the cap depth.
+  const f=paRack.lens*h,range=Math.max(f*1.16/w,.52);
+  const dy=paRack.switchY-paRack.aimY,dz=paRack.switchZ+paRack.capZ-paRack.aimZ;
+  const scale=f/(range-dy*s-dz*c);
+  const buttons=Array.from({length:4},(_,i)=>({
+    x:x+w/2+(i-1.5)*paRack.step*scale,
+    y:y+h/2+(dz*s-dy*c)*scale,
+    size:Math.max(44,.14*scale)
+  }));
+  return {floor:1,x:desk.x+paRack.centre,z:desk.z+paRack.aimZ+range*c,
+    eyeHeight:paRack.aimY+range*s,yaw:Math.PI,pitch:-tilt,lamp:true,buttons};
+}
+function paControlPose(pa,i,phase=1){
+  const bit=1<<i,mask=pa?.mask??0;
+  const on=(mask&bit)?1:0,from=((pa?.previous??mask)&bit)?1:0;
+  const pressed=pa?.last===i,delay=pressed?0:.085;
+  const t=(pa?.last??-1)<0?1:Math.max(0,Math.min(1,(phase-delay)/(1-delay)));
+  // A rocker snaps over its detent. The moving coil follows with a slower
+  // damped overshoot and comes to rest exactly on its painted sector.
+  const u=Math.min(1,t*3.1),snap=u*u*(3-2*u);
+  const coil=t===1?1:1-Math.exp(-6.8*t)*(Math.cos(7.8*t)+6.8/7.8*Math.sin(7.8*t));
+  const travel=from+(on-from)*snap,reading=from+(on-from)*coil;
+  return {needle:Math.max(-.825,-.76+1.35*reading),rocker:(travel*2-1)*.34,
+    press:pressed && u<1 ? .005*Math.sin(Math.PI*u) : 0,lit:travel>.5};
+}
+
 function createSchoolRenderer(canvas) {
   const gl = canvas.getContext('webgl', {alpha:false, antialias:true, powerPreference:'low-power'});
   if (!gl) throw new Error('WebGL을 시작할 수 없습니다. 브라우저의 그래픽 가속 설정을 확인해 주세요.');
@@ -1689,6 +1774,14 @@ function createSchoolRenderer(canvas) {
         vec3 shade=base*(vec3(1.,.962,.86)*light+vec3(.14,.21,.25)*max(0.,dot(N,vec3(.4,.2,-.8))));
         shade+=vec3(.85,.73,.52)*gloss*(.08+.57*metal);
         shade+=base*max(0.,style.y);
+        if(study.z< -2.5){
+          // A warm bench lamp catches the vertical VU glass. The reel deck,
+          // tabletop and room fall off naturally beyond the raised panel.
+          vec2 d=abs(vec2(world.x-eye.x,world.y-1.18));
+          float edge=max(smoothstep(.45,.62,d.x),smoothstep(.145,.22,d.y));
+          shade+=base*vec3(.21,.17,.12)*max(0.,N.z);
+          shade*=1.-.69*edge;
+        }
         gl_FragColor=vec4(toneAndFog(shade),1.);return;
       }
       if(study.z>.5){
@@ -1872,6 +1965,12 @@ function createSchoolRenderer(canvas) {
       }
       illumination+=vec3(1.,.925,.776)*lamp*cone*(.39+.61*max(0.,dot(n,-toSurface)))*2.18/(1.+dist2*.075);
       illumination+=partnerLight(n);
+      // Worn reflective enamel returns more light towards the torch. Only
+      // raised wayfinding plates use this finish; desk notes stay unlit.
+      if(abs(m+1.)<.01 && style.y>.10 && h>2.25){
+        float enamel=lamp*smoothstep(.77,.965,angle)/(1.+dist2*.005);
+        illumination+=vec3(.97,.96,.87)*(.034+.32*enamel);
+      }
       if(face){
         // A broad diffuse lobe keeps direct flashlight highlights below
         // clipping, with a softer falloff along cheekbones and under the jaw.
@@ -2467,12 +2566,18 @@ function createSchoolRenderer(canvas) {
     const sx=213/256;
     if(y>=640)throw Error('School sign rows overlap the prop atlas');
     lc.save();lc.scale(sx,.75);
-    const palette=type==='exit'?['#286153','#e3f2d8']:type==='red'?['#773933','#f2ddbe']:type==='paper'?['#cec5a6','#383f37']:['#c9c3ac','#252e29'];
-    lc.fillStyle=palette[0];lc.fillRect(x,y,256,80);lc.strokeStyle=palette[1];lc.lineWidth=2;
-    lc.strokeRect(x+5,y+5,246,70);lc.fillStyle=palette[1];lc.textAlign='center';lc.textBaseline='middle';
-    lc.font='bold '+(text.length>9?24:text.length>6?29:38)+'px Malgun Gothic, sans-serif';
-    lc.fillText(text,x+128,y+42,224);
-    for(const side of [12,244]){lc.beginPath();lc.arc(x+side,y+40,2.2,0,Math.PI*2);lc.fill();}
+    lc.textAlign='center';lc.textBaseline='middle';
+    if(type==='room'||type==='direction'||type==='landing'||text==='비상구'){
+      lc.translate(x,y);
+      paintHallSign(lc,text,type);
+    }else{
+      const palette=type==='exit'?['#286153','#e3f2d8']:type==='red'?['#773933','#f2ddbe']:type==='paper'?['#cec5a6','#383f37']:['#c9c3ac','#252e29'];
+      lc.fillStyle=palette[0];lc.fillRect(x,y,256,80);lc.strokeStyle=palette[1];lc.lineWidth=2;
+      lc.strokeRect(x+5,y+5,246,70);lc.fillStyle=palette[1];
+      lc.font='bold '+(text.length>9?24:text.length>6?29:38)+'px Malgun Gothic, sans-serif';
+      lc.fillText(text,x+128,y+42,224);
+      for(const side of [12,244]){lc.beginPath();lc.arc(x+side,y+40,2.2,0,Math.PI*2);lc.fill();}
+    }
     if(type==='lockerInk'){
       lc.fillStyle='#d4c098';lc.fillRect(x,y,256,80);
       lc.save();lc.translate(x+128,y+40);lc.rotate(-.04);
@@ -3138,6 +3243,67 @@ function createSchoolRenderer(canvas) {
     mirrors.push({mesh:pane.finish(),floor,room:p.room,wash:material===14,x,z:p.z,half,low,high,
       bounds:{x1:x,x2:x,z1:p.z-half,z2:p.z+half,y1:low,y2:high,indoor:true,portal:portals[floor].get(p.room)}});
   }
+  function paFaceplate(m){
+    const {centre:cx,meterY:vy,switchY:sy}=paRack,B=m.box;
+    const frame='#25312f',nickel='#9c9983',brass='#ad8956';
+    // A second, hand-fitted panel lies over the original four meter wells.
+    // Keep its edge below the wood cheeks and the two tape reels free.
+    B(cx,1.182,-.07,1.006,.322,.054,frame,STEEL);
+    B(cx,1.183,-.041,.998,.303,.008,'#4b5750',STEEL);
+    for(const side of [-1,1]){
+      B(cx,1.182+side*.154,-.036,1.001,.008,.018,nickel,STEEL);
+      B(cx+side*.494,1.182,-.035,.011,.301,.017,'#78735f',STEEL);
+      if(side===-1)for(let j=0;j<3;j++){
+        B(cx+side*.325,1.295+j*.009,-.036,.197,.005,.003,'#1b2422',PLAIN);
+        B(cx+side*.325,1.292+j*.009,-.035,.197,.001,.002,'#838473',STEEL);
+      }
+      for(const y of [1.305,1.050]){
+        const x=cx+side*.475;
+        turned(m,x,y,-.036,[[0,.008],[.003,.007],[.004,0]],nickel,STEEL,true,8);
+        m.beam([x-.004,y-.003,-.031],[x+.004,y+.003,-.031],.0014,frame);
+      }
+    }
+    B(cx,1.304,-.035,.355,.052,.007,'#443a2f',STEEL);
+    m.front('paPlate',cx,1.304,-.030,.341,.046,'#fff6dd',.18);
+    const fuse=cx+.325;
+    B(fuse,1.304,-.034,.194,.045,.008,'#242824',STEEL);
+    B(fuse,1.304,-.029,.129,.022,.005,'#4c5750',GLASS);
+    for(const side of [-1,1]){
+      B(fuse+side*.078,1.304,-.023,.012,.033,.017,'#786348',STEEL);
+      m.beam([fuse+side*.055,1.304,-.022],[fuse+side*.077,1.304,-.022],.013,'#c1bda0',STEEL,12);
+      B(fuse,1.304+side*.01,-.021,.110,.0018,.003,side>0?'#ccc9af':'#817456',STEEL);
+    }
+    B(cx,1.12,-.033,.98,.004,.008,'#a08b69',STEEL);
+    for(let i=0;i<4;i++){
+      const x=paRack.lane(i);
+      B(x,vy,-.033,.227,.148,.014,'#222b28',STEEL);
+      B(x,vy,-.027,.216,.138,.007,brass,STEEL);
+      m.front('meter',x,vy,-.022,.205,.128,'#fff6dc',.19);
+      for(const side of [-1,1])
+        B(x,vy+side*.066,-.022,.217,.004,.006,side===1?'#cac0a0':'#665946',STEEL);
+      B(x,paRack.needleY-.004,-.015,.044,.014,.015,frame,STEEL);
+      turned(m,x,paRack.needleY,-.012,[[0,.009],[.003,.008],[.004,0]],brass,STEEL,true,12);
+      B(x,sy,-.030,.125,.084,.017,nickel,STEEL);
+      B(x,sy,-.020,.118,.078,.015,'#111614',PLAIN);
+      for(const side of [-1,1])
+        B(x+side*.055,sy,-.011,.006,.076,.009,'#454944',STEEL);
+      B(x-.089,sy,-.030,.046,.041,.016,'#57472c',STEEL);
+      m.front('paLine'+i,x-.089,sy,-.021,.044,.039,'#ffffef',.09);
+      turned(m,x+.086,sy,-.036,[[0,.017],[.005,.017],[.009,.015],[.009,0]],nickel,STEEL,true,16);
+      turned(m,x+.086,sy,-.026,[[0,.0135],[.005,.012],[.008,.009],[.009,0]],'#55271e',STEEL,true,16);
+      // A pencilled bridge, one strip of old masking tape per adjacent pair.
+      if(i<3){
+        const link=x+paRack.step/2,yy=1.115;
+        B(link,yy,-.031,.115,.017,.003,'#bbaa7b',PAPER);
+        const path=[[-.049,-.005],[-.046,.003],[.002,.002+i*.0007],[.045,.003],[.048,-.005]];
+        for(let k=1;k<path.length;k++){
+          const p=path[k-1],q=path[k];
+          m.beam([link+p[0],yy+p[1],-.028],[link+q[0],yy+q[1],-.028],.0012,'#392e24',PLAIN);
+        }
+      }
+    }
+  }
+
   function furniture(m,p){
     const {box:B,round:R,label:L}=m;
     const w=p.w||1,d=p.d||.65,y=p.y||0;
@@ -3636,12 +3802,7 @@ function createSchoolRenderer(canvas) {
           m.asset('paConsole',[1,1,1],[0,.83,0]);
           m.front('speaker',-.817,1.15,-.093,.314,.24);
           m.front('radio',-.794,.905,.357,.338,.076);
-          for(let i=0;i<4;i++){
-            const x=-.516+i*.243;
-            m.front('meter',x,1.175,-.065,.194,.131,'#ffefd3',.18);
-            tube([x,1.114,-.062],[x+[.035,-.048,-.012,.056][i],1.213,-.062],.0036,'#31291f');
-            B(x,1.104,-.061,.052,.014,.01,dark,STEEL);
-          }
+          paFaceplate(m);
           for(const x of [.512,.802]){
             for(let j=0;j<3;j++){
               const a=2*Math.PI*j/3+x*3;
@@ -3655,6 +3816,7 @@ function createSchoolRenderer(canvas) {
             const c=i===10||i===0?'#bc4939':'#ded1aa';
             m.asset('fader',[1,1,1],[x,.991,z],{'#c9cbb8':c});
             for(let j=0;j<2;j++){
+              if(!j && x<.36)continue; // behind the new breaker housing
               const d=-.091+.081*j;
               pot(x,.987,d,[[0,.034],[.012,.031],[.043,.026],[.046,.023],[.046,0]],j?'#83978b':'#232b2b',STEEL,16);
               m.beam([x,1.034,d],[x+.019*Math.sin(i+j),1.034,d+.019*Math.cos(i+j)],.0026,cream);
@@ -4316,17 +4478,20 @@ function createSchoolRenderer(canvas) {
       S(s.x,s.z,s.yaw);
       if(s.type==='room'){
         // One enamel blade. The same lettering faces visitors from either end of the hall.
-        B(0,s.y+.074,0,.13,.24,.065,'#545b52',STEEL);
-        B(0,s.y+.166,.435,.059,.052,.90,'#64685b',STEEL);
-        B(0,s.y,.458,.068,.294,.79,'#655f4f',STEEL);
-        const cx=s.x+Math.sin(s.yaw)*.458,cz=s.z+Math.cos(s.yaw)*.458;
+        B(0,s.y+.095,0,.13,.28,.065,'#545b52',STEEL);
+        B(0,s.y+.212,.52,.059,.052,1.092,'#64685b',STEEL);
+        B(0,s.y,.552,.068,.386,1.05,'#655f4f',STEEL);
+        const cx=s.x+Math.sin(s.yaw)*.552,cz=s.z+Math.cos(s.yaw)*.552;
         for(const side of [-1,1]){
           S(cx,cz,s.yaw+side*Math.PI/2);
-          L(0,s.y,.0355,.764,.26,s.text,'room',.12);
+          L(0,s.y,.0355,1.018,.352,s.text,'room',.12);
         }
+      }else if(s.type==='direction'){
+        B(0,s.y,.028,1.05,.386,.068,'#515a50',STEEL);
+        L(0,s.y,.065,1.018,.352,s.text,s.type,.26);
       }else{
-        B(0,s.y,.028,.64,.242,.068,'#515a50',STEEL);
-        L(0,s.y,.065,.61,.208,s.text,'exit',.26);
+        B(0,s.y,.028,.81,.302,.068,'#515a50',STEEL);
+        L(0,s.y,.065,.78,.268,s.text,'landing',.26);
       }
     }
     for(const [i,light] of plan.lights.entries()){
@@ -4652,6 +4817,50 @@ function createSchoolRenderer(canvas) {
     return m.finish();
   }
   const plans={1:buildFloor(WORLD.floors[1],1),2:buildFloor(WORLD.floors[2],2)};
+  const paDesk=WORLD.floors[1].props.find(p=>p.type==='broadcast');
+  const paBounds={x1:paDesk.x+paRack.centre-.51,x2:paDesk.x+paRack.centre+.51,
+    y1:1.018,y2:1.35,z1:paDesk.z-.105,z2:paDesk.z+.038,portal:portals[1].get('broadcast')};
+  const paParts=(()=>{
+    const needle=meshBuilder(),key=meshBuilder(),lamp=meshBuilder();
+    needle.face([[0,0,-.004],[.004,.098,-.004],[.007,.098,-.004],[.006,0,-.004]],
+      [0,0,1],'#a38151',PLAIN);
+    needle.beam([0,0,0],[0,.099,0],.00175,'#21190f',STEEL,6);
+    needle.box(0,.008,0,.006,.014,.005,'#31231a',STEEL);
+    // Bake the rocker sideways. The instance roll then acts about its
+    // horizontal axle, while the actual needle turns in the XY plane.
+    key.set(0,0,Math.PI/2);
+    key.box(0,0,0,.100,.065,.026,'#202522',STEEL);
+    key.box(0,0,.013,.094,.061,.009,'#444844',STEEL);
+    key.front('paRocker',0,0,paRack.capZ,.091,.058,'#fff8ea',.10);
+    for(const side of [-1,1])
+      key.box(0,side*.03,.016,.094,.003,.005,side>0?'#66664e':'#191d1b',STEEL);
+    lamp.round(0,0,0,.012,.012,.008,'#ef411a',PLAIN,3);
+    lamp.round(-.002,.003,.007,.004,.0035,.002,'#ffbd65',PLAIN,3);
+    const fuses=[false,true].map(blown=>{
+      const wire=meshBuilder(),tint=blown?'#483b2b':'#e4c37e';
+      for(const side of [-1,1]){
+        const end=blown?side*.017:0;
+        wire.beam([side*.056,0,0],[side*.024,.002,0],.0017,tint,STEEL);
+        wire.beam([side*.024,.002,0],[end,blown?-.005:.0005,0],.0017,tint,STEEL);
+        if(blown)wire.round(end,-.004,0,.005,.003,.002,'#241b11',PLAIN);
+      }
+      return wire.finish();
+    });
+    return {needle:needle.finish(),key:key.finish(),lamp:lamp.finish(),fuses};
+  })();
+  function drawPaControls(game,clock,phase){
+    const state=game?.mystery?.pa;
+    bind(paParts.fuses[state?.usedAt!=null?1:0],paDesk.x+paRack.centre+.325,1.304,paDesk.z-.019);
+    // The close-up runs on its own clock in paused solo play. On return
+    // to the desk, show the settled state instead of replaying the click.
+    const t=phase??(game?.mode==='coop' && state?.at!=null?(clock-state.at)/380:1);
+    for(let i=0;i<4;i++){
+      const a=paControlPose(state,i,t),x=paDesk.x+paRack.lane(i),z=paDesk.z;
+      bind(paParts.needle,x,paRack.needleY,z+paRack.needleZ,0,-a.needle);
+      bind(paParts.key,x,paRack.switchY,z+paRack.switchZ-a.press,-Math.PI/2,a.rocker);
+      if(a.lit)bind(paParts.lamp,x+.086,paRack.switchY,z-.021);
+    }
+  }
   templates.clear();
   const entry=WORLD.washEntry;
   const entryLeaves=entry.panels.map((_,index)=>{
@@ -4857,30 +5066,43 @@ function createSchoolRenderer(canvas) {
   foldedPaper(.35,0,.22,.25,'#d7bf7e',edgeZ);
   for(const [dx,y,w,h] of [[0,-.012,.017,.205],[0,-.047,.115,.016],[-.043,-.075,.017,.064],[.033,-.132,.075,.018],[0,-.2,.105,.016]])
     foldedPaper(.35+dx,y,w,h,'#96372e',edgeZ+.003);
-  const sealMesh=seal.finish(),barrier=meshBuilder(true),secondary=WORLD.stairs.find(s=>s.id==='east');
-  for(const [index,flight] of secondary.flights.entries()){
-    barrier.interior(portals[index+1].get('east'+(index+1)));
-    const level=index===0?0:rise,z=index===0?flight.bottomZ:flight.topZ,center=(flight.x1+flight.x2)/2;
-    // Suspend the latch between the existing end posts, clear of the treads.
-    const edge=(flight.x2-flight.x1)/2-.048;
-    barrier.asset('linkLock',[1,1,1],[center,level+.582,z-.035]);
-    for(const sign of [-1,1]){
-      const stud=center+sign*edge;
-      barrier.box(stud,level+.847,z,.079,.082,.073,'#5b5445',STEEL);
-      const steps=Math.ceil((edge-.277)/.052);
-      for(let i=0;i<=steps;i++){
-        const t=i/steps,x=center+sign*(.277+(edge-.277)*t);
-        const y=level+.897+.012*Math.sin(t*Math.PI)-.05*t;
-        const ring=a=>[x+.037*Math.cos(a),y+(i%2?.019:.008)*Math.sin(a),z+(i%2?.004:.017)*Math.sin(a)];
-        for(let j=0;j<10;j++)barrier.beam(ring(j*Math.PI/5),ring((j+1)*Math.PI/5),.0075,i%2?'#786753':'#584a3d',STEEL);
-      }
-    }
+  const sealMesh=seal.finish(),secondary=WORLD.stairs.find(s=>s.id==='east');
+  // Bake the padlock sideways so roll can tip it onto the landing. The two
+  // cuts in its brass face echo those scratched into the recorder desk.
+  const latch=meshBuilder(),chain=meshBuilder();
+  latch.set(0,0,Math.PI/2);
+  latch.asset('linkLock',[1,1,1],[0,0,-.035]);
+  for(const x of [.022,.038]){
+    latch.beam([x,.032,.046],[x+.01,.091,.046],.0045,'#513122',STEEL);
+    latch.beam([x+.003,.033,.046],[x+.013,.091,.046],.002,'#f0d496',STEEL);
   }
-  const barrierMesh=barrier.finish();
+  // Both flights have matching posts. Each run of links swings about its own
+  // stud and remains hanging there after either player clears the passage.
+  const studOffset=(secondary.flights[0].x2-secondary.flights[0].x1)/2-.048;
+  const chainLength=Math.hypot(studOffset-.277,.05),linkCount=Math.ceil(chainLength/.052);
+  chain.box(0,0,0,.079,.082,.073,'#5b5445',STEEL);
+  for(let i=0;i<=linkCount;i++){
+    const t=i/linkCount,x=chainLength*t,y=-.012*Math.sin(t*Math.PI);
+    const ring=a=>[x+.037*Math.cos(a),y+(i%2?.019:.008)*Math.sin(a),(i%2?.004:.017)*Math.sin(a)];
+    for(let j=0;j<10;j++)chain.beam(ring(j*Math.PI/5),ring((j+1)*Math.PI/5),.0075,i%2?'#786753':'#584a3d',STEEL);
+  }
+  const latchMesh=latch.finish(),chainMesh=chain.finish();
   const barrierBounds=secondary.flights.map((f,i)=>({
-    x1:f.x1-.16,x2:f.x2+.16,y1:i*rise,y2:i*rise+1.35,z1:secondary.z2-.3,z2:secondary.z2+.3,
+    x1:f.x1-.16,x2:f.x2+.16,y1:i*rise,y2:i*rise+1.35,z1:secondary.z2-.3,z2:secondary.z2+.48,
     portal:portals[i+1].get('east'+(i+1))
   }));
+  function drawEastLatch(game,clock){
+    for(let i=0;i<barrierBounds.length;i++){
+      const bounds=barrierBounds[i];
+      if(!inView(bounds))continue;
+      const {drop,fall}=WORLD.eastLatch.pose(game,i+1,clock);
+      const x=(bounds.x1+bounds.x2)/2,level=bounds.y1,z=secondary.z2;
+      const angle=Math.asin((.05-drop)/chainLength)*(1-fall)-1.52*fall;
+      bind(chainMesh,x-studOffset,level+.847,z,0,angle);
+      bind(chainMesh,x+studOffset,level+.847,z,Math.PI,angle);
+      bind(latchMesh,x,level+(.582-drop)*(1-fall)+.052*fall,z+.08*fall,-Math.PI/2,-Math.PI/2*fall);
+    }
+  }
   const washBounds={x1:.01,x2:7.5,y1:0,y2:2.48,z1:.85,z2:5.4,portal:portals[1].get('restroom')};
   const leafBounds={x1:2.5,x2:5.9,y1:0,y2:2.35,z1:7.08,z2:7.62};
   const exitBounds={x1:gate.x-1.6,x2:gate.x+1.6,y1:0,y2:2.62,z1:gate.z-.7,z2:gate.z+.34,indoor:true};
@@ -5041,14 +5263,16 @@ function createSchoolRenderer(canvas) {
     }
   }
   const investigation=makeInvestigationProps(WORLD,meshBuilder,signTexture,{paper:PAPER,metal:STEEL,paint:PAINT,wood:WOOD,glass:GLASS,chalk:CHALK},portals);
-  const tracks=meshBuilder();
-  for(let step=0;step<13;step++){
-    const side=step%2?-1:1;
-    tracks.set(side*.096,(step-12)*.53,.065*side);
-    const uv=[[-80,-160],[80,-160],[80,160],[-80,160]];
-    tracks.face(uv.map(([x,z])=>[x*.001,.004,z*.001]),[0,1,0],'#ffffff',-6,step,uv);
+  function wetTrail(first){
+    const tracks=meshBuilder(),uv=[[-80,-160],[80,-160],[80,160],[-80,160]];
+    for(let step=first;step<13;step++){
+      const side=step%2?-1:1;
+      tracks.set(side*.096,(step-12)*.53,.065*side);
+      tracks.face(uv.map(([x,z])=>[x*.001,.004,z*.001]),[0,1,0],'#ffffff',-6,step,uv);
+    }
+    return tracks.finish();
   }
-  const wetPrints=tracks.finish();
+  const wetPrints=wetTrail(0),passingPrints=wetTrail(6);
   // Reuse the exact outsole with the broken tread from the dismissal bell.
   // A rigid half turn reverses both stride and toe direction on the landing.
   const yardTracks=meshBuilder();
@@ -5548,15 +5772,19 @@ function createSchoolRenderer(canvas) {
     const floorBase=(floor-1)*rise, feet=floorBase+WORLD.relativeHeight(floor,x,z),y=feet+(camera.eyeHeight||1.59);
     viewHeight=y;
     const cp=Math.cos(pitch),sp=Math.sin(pitch),sy=Math.sin(yaw),cy=Math.cos(yaw);
-    const width=Math.round(canvas.width*(camera.cropX||1)),height=Math.round(canvas.height*(camera.cropY||1));
+    const pa=camera.paMixer,rect=pa?.bounds;
+    const scaleX=rect?canvas.width/(pa.width||canvas.width):1,scaleY=rect?canvas.height/(pa.height||canvas.height):1;
+    const width=Math.round(rect?rect.w*scaleX:canvas.width*(camera.cropX||1));
+    const height=Math.round(rect?rect.h*scaleY:canvas.height*(camera.cropY||1));
     if(!width||!height||!plans[floor])return;
-    const sx=1.48*height/width;
-    viewPlanes=[[-cy*sx,0,sy*sx],[cy*sx,0,-sy*sx],[-sy*sp*1.48,cp*1.48,-cy*sp*1.48],
-      [sy*sp*1.48,-cp*1.48,cy*sp*1.48]].map(([i,j,k])=>{
+    const syScale=rect?2*paRack.lens:1.48,sx=syScale*height/width;
+    viewPlanes=[[-cy*sx,0,sy*sx],[cy*sx,0,-sy*sx],[-sy*sp*syScale,cp*syScale,-cy*sp*syScale],
+      [sy*sp*syScale,-cp*syScale,cy*sp*syScale]].map(([i,j,k])=>{
         i+=sy*cp;j+=sp;k+=cy*cp;return [i,j,k,i*x+j*y+k*z];
       });
-    gl.viewport(0,canvas.height-height,width,height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    gl.uniform2f(uniforms.scale,1.48*height/width,1.48);
+    gl.viewport(rect?Math.round(rect.x*scaleX):0,canvas.height-height-(rect?Math.round(rect.y*scaleY):0),width,height);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    gl.uniform2f(uniforms.scale,sx,syScale);
     gl.uniform3f(uniforms.eye,x,y,z);gl.uniform4f(uniforms.basis,sy,cy,cp,sp);
     gl.uniform3f(uniforms.direction,sy*cp,sp,cy*cp);
     gl.uniform1f(uniforms.lamp,ritual?.49:camera.lamp?(camera.locked?.26:1):0);
@@ -5575,6 +5803,13 @@ function createSchoolRenderer(canvas) {
     const cast=floor===2&&!game?.science?.sealed?game?.science:null;
     gl.uniform2f(uniforms.castCentre,cast?.x??-1,cast?.z??0);
     if(cast)gl.uniform2f(uniforms.castAxes,Math.cos(cast.yaw||0),Math.sin(cast.yaw||0));
+    if(rect){
+      gl.uniform3f(uniforms.study,0,0,-3);
+      viewRoom=WORLD.floors[1].rooms.find(r=>r.id==='broadcast');
+      bind(plans[1].opaque);
+      drawPaControls(game,gameNow??game?.tickAt,pa.phase);
+      return;
+    }
     if(camera.study){
       const kind=({stallKey:1,chestPin:2,stubDriver:3,sealPair:9,loanCard:5,rollShoes:6,heart:7,fitting:7,wetTrace:8})[camera.study]||4;
       gl.uniform3f(uniforms.study,Math.cos(camera.turn),Math.sin(camera.turn),kind);
@@ -5716,7 +5951,8 @@ function createSchoolRenderer(canvas) {
         for(let i=0;i<entryLeaves.length;i++)bind(entryLeaves[i],entry.panelX(i,opening),0,entry.panels[i].z);
       }
     }
-    if(!game?.eastOpen && barrierBounds.some(b=>inView(b)))bind(barrierMesh);
+    drawEastLatch(game,clock);
+    if(floor===1 && inView(paBounds))drawPaControls(game,clock);
     if(viewWashroom)drawBasinParts();
     if(floor===2||nearStairs){
       // Both figures fit inside a 1.15 m sphere centred a metre above their base.
@@ -5780,7 +6016,10 @@ function createSchoolRenderer(canvas) {
         if(!drop||drop.id==='book'){
           if(floor===WORLD.spots.book.floor && inView({x1:p.x-.31,x2:p.x+.31,z1:p.z-.31,z2:p.z+.31,
             y1:p.y-.06,y2:p.y+.13},floorBase,true))bind(p.mesh,p.x,floorBase+p.y,p.z,p.yaw);
-        }else if(drop.floor===floor)bind(p.mesh,drop.x,floorBase+.03+WORLD.relativeHeight(floor,drop.x,drop.z),drop.z,p.yaw);
+        }else{
+          const tread=WORLD.stairBookPosition(drop);
+          if(tread || drop.floor===floor)bind(p.mesh,drop.x,(tread?.y??floorBase)+.03,tread?.z??drop.z,p.yaw);
+        }
     }
     for(const peer of peers||[])if(peer&&!peer.away&&!peer.trapped&&(peer.floor===floor||nearStairs)){
       if(portraitPending)continue;
@@ -5811,11 +6050,11 @@ function createSchoolRenderer(canvas) {
     if(escape && escape.beat>=0){
       gl.uniform2f(uniforms.traceTime,escape.beat,1);
       bind(yardSoles,gate.x,0,20.72,escape.returned?0:Math.PI);
-    }else if(!escape && game?.bell?.paths?.[floor] && !viewRoom){
-      const mark=RULES.dismissalTrail(game,floor,gameNow??game.tickAt);
+    }else if(!escape && (game?.bell?.paths?.[floor] || game?.afterSteps?.paths?.[floor]) && !viewRoom){
+      const mark=(game.day===2?RULES.followingSteps:RULES.dismissalTrail)(game,floor,gameNow??game.tickAt);
       if(mark && Math.abs(mark.x-x)<17){
         gl.uniform2f(uniforms.traceTime,Math.min(20,mark.beat),mark.fade);
-        bind(wetPrints,mark.x,floorBase,mark.z,-mark.side*Math.PI/2);
+        bind(game.day===2?passingPrints:wetPrints,mark.x,floorBase,mark.z,-mark.side*Math.PI/2);
       }
     }
     if(viewWashroom)drawBasinWater(game,now);

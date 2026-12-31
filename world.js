@@ -23,6 +23,36 @@ const WORLD = (() => {
     switchback('central',11.86,14.34,16.82,true),
     switchback('east',51.39,53.37,55.35,false)
   ];
+  // Two desk taps on track 13, then the same interval through the party wall.
+  // Use the recorded syllable, not the current reel position or a timer.
+  // This also works with old saves and the redacted letters of a co-op peer.
+  const eastLatch={
+    replyMs:[2340,2770],
+    ready(s){
+      return s?.phase==='active' && !s.practice && !s.eastOpen &&
+        Boolean(s.mystery?.bookFound && s.mystery.roll?.letters?.[2]);
+    },
+    pose(s,floor,now=s?.tickAt??0){
+      const roll=s?.mystery?.roll,touch=s?.eastLatch;
+      const loose=floor===1 && (this.ready(s) || (s?.eastOpen && roll?.letters?.[2]));
+      const age=touch?.at==null?Infinity:Math.max(0,now-touch.at);
+      // Distances in metres. The two impacts lower the shackle in stages.
+      // The spring motion is cosmetic and never delays an interaction.
+      const kick=t=>t>=0 && t<540 ? Math.sin(t*.043)*Math.exp(-t/150):0;
+      let drop=0;
+      if(loose){
+        const elapsed=roll?.eastEchoAt==null?Infinity:now-roll.eastEchoAt;
+        for(const delay of this.replyMs){
+          const t=elapsed-delay;
+          const lowered=roll.eastReplayed?1:Math.max(0,Math.min(1,t/82));
+          drop+=.044*lowered+.037*kick(t);
+        }
+      }
+      if(!s?.eastOpen && touch?.floor===floor)drop+=.065*kick(age);
+      const fall=s?.eastOpen?Math.min(1,age/360)**2:0;
+      return {drop,fall};
+    }
+  };
   const regions = [
     [
       ['restroom', '화장실', 0,0,11.25,north],
@@ -414,6 +444,8 @@ const WORLD = (() => {
   spot('dutyPane','유리창의 손자국',1,35.65,6.20,{x:dutyPane.x,z:dutyPane.z-.091,targetY:1.56});
   spots.dutyPane.readAfter=3300;
   spot('broadcastLog','숙직 일지',1,28.02,3.58,{x:28.22,z:2.91,targetY:.857});
+  // Aim over the chair at the four PA meters, clear of the sheet on the right.
+  spot('paMixer','방송실 차단기',1,29.33,4.40,{x:29.33,z:2.615,targetY:1.175});
   spot('stallKey','녹슨 열쇠',1,8.26,3.77,{x:8.26,z:2.98,targetY:.05});
   spot('heartCabinet','잠긴 보관함',1,23.24,1.86,{x:24.38,z:1.85,targetY:1.12});
   spot('chalkCode','지워진 악보',2,1.14,1.87,{x:.278,z:2.10,targetY:1.56});
@@ -479,6 +511,17 @@ const WORLD = (() => {
     const f=flightAtX(s,x);
     const absolute=z<=s.landing.z2?s.landing.y:f.base+f.rise*(z-f.bottomZ)/(f.topZ-f.bottomZ);
     return absolute-(floor-1)*floorHeight;
+  }
+  // Floor IDs on the stairs record the entrance, not the current height.
+  // A dropped book rests on a solid tread, above the smooth walking ramp.
+  function stairBookPosition({x,z}){
+    const stair=stairAt(x,z);
+    if(!stair)return null;
+    const {landing}=stair;
+    if(z<=landing.z2)return {x,y:landing.y,z:Math.min(z,landing.z2-.16)};
+    const f=flightAtX(stair,x),going=(f.topZ-f.bottomZ)/f.steps;
+    const i=Math.min(f.steps-1,Math.floor((z-f.bottomZ)/going));
+    return {x,y:f.base+(i+1)*f.rise/f.steps,z:f.bottomZ+(i+.5)*going};
   }
   function canStand(floor,x,z,radius=.23,washState,now=Date.now(),cast) {
     const plan=floors[floor];
@@ -553,7 +596,7 @@ const WORLD = (() => {
   };
   const spawn={floor:1,x:6.08,z:14.1,yaw:-2.43,pitch:-.17,lamp:true};
   const title={floor:2,x:4.36,z:8.78,yaw:1.46,pitch:.015,lamp:true};
-  return {width,depth,floorHeight,stairs,routes,floors,spots,lightSwitches,spawn,title,washroom,washEntry,stallPose,stallSweep,propBounds,blocksLamp,basinVolume,canStand,move,roomAt,stairAt,relativeHeight,lockup,keybed,keyView,nameTag,rollGlass,rollView,lid,lidView,musicPulls};
+  return {width,depth,floorHeight,stairs,eastLatch,routes,floors,spots,lightSwitches,spawn,title,washroom,washEntry,stallPose,stallSweep,propBounds,blocksLamp,basinVolume,canStand,move,roomAt,stairAt,relativeHeight,stairBookPosition,lockup,keybed,keyView,nameTag,rollGlass,rollView,lid,lidView,musicPulls};
 })();
 if(typeof globalThis!=='undefined') globalThis.WORLD=WORLD;
 if(typeof module!=='undefined' && module.exports) module.exports=WORLD;

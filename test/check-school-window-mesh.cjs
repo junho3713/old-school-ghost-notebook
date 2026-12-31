@@ -131,7 +131,7 @@ for(const floor of [1,2]){
   assert.equal(roomLabels.length,4*roomSigns.length,'projecting sign should carry exactly two sides');
   assert.equal(new Set(roomSigns.map(s=>s.room)).size,roomSigns.length);
   for(const s of roomSigns){
-    const cz=s.z+Math.cos(s.yaw)*.458;
+    const cz=s.z+Math.cos(s.yaw)*.552;
     for(const side of [-1,1]){
       const a=[s.x+side*1.26,1.59,cz+.25],aim=[s.x+side*.0355,s.y,cz+.047];
       const b=a.map((n,i)=>n+(aim[i]-n)*1.05);
@@ -142,6 +142,12 @@ for(const floor of [1,2]){
       const t=roomLabels.find(t=>Math.abs(t.min[0]-(s.x+side*.0355))<.0001
         && cz>t.min[2] && cz<t.max[2] && t.u0!==t.u1);
       assert(t && Math.sign(t.abc[1][2]-t.abc[0][2])===-side,s.text+' mirrored text');
+      // At 1024 × 640 the next classroom should occupy at least 44 × 15
+      // pixels even from ten metres down a straight corridor.
+      const projection=.74*640/10;
+      assert((t.max[2]-t.min[2])*projection>=44 && (t.max[1]-t.min[1])*projection>=15,
+        s.text+' too small on approach');
+      assert(t.min[1]>2.35 && t.max[1]<3.0,s.text+' intrudes into headroom or the ceiling');
       signRays++;
     }
   }

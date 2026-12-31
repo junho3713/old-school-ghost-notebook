@@ -1025,14 +1025,21 @@ function makeSchoolPrints(c,cast){
     });
   });
   tile('meter',928,1152,288,180,'#dfc389',()=>{
-    for(let j=0;j<=30;j++){
-      const a=(j-17)*.048,x=144+Math.sin(a)*152,y=190-Math.cos(a)*152;
-      const v=j%5?8:16,t=j<22?ink:'#a5331b';
-      line(x,y,x-v*Math.sin(a),y+v*Math.cos(a),t,j%5?1:3);
-      if(j%5===0)text(['20','10','7','5','3','0','+3'][j/5],x+16*Math.sin(a),y-15*Math.cos(a),14,t);
+    // The printed arc and the moving needle pivot both sit 174 pixels
+    // below the upper edge of this 288 by 180 insert.
+    const dark='#342b1f',hot='#ac2616';
+    for(let j=0;j<=32;j++){
+      const a=(j-16)*.05,s=Math.sin(a),v=Math.cos(a);
+      const long=j%4===0,r=long?115:124,col=j>=20?hot:dark;
+      line(144+s*135,174-v*135,144+s*r,174-v*r,col,long?3.6:1.5);
+      if(long)text(['−20','10','7','5','3','0','1','2','+3'][j/4],144+154*s,174-154*v,16,col,29);
     }
-    text('VU',142,102,24,ink);text('LEVEL',143,125,11,ink);
-    frame(3,3,282,174,'#63422f',7);
+    c.beginPath();c.arc(144,174,134,-Math.PI/2-.805,-Math.PI/2+.2);c.strokeStyle=dark;c.lineWidth=3;c.stroke();
+    c.beginPath();c.arc(144,174,134,-Math.PI/2+.2,-Math.PI/2+.815);c.strokeStyle=hot;c.lineWidth=12;c.stroke();
+    text('VU',144,101,30,dark);text('LEVEL',144,126,12,dark);
+    // Soft shadow from the bezel, with a narrow reflection in the glass.
+    for(let j=0;j<17;j++)frame(j,j,288-2*j,180-2*j,j<6?'#4a33199c':'#67462324',2);
+    line(12,42,40,13,'#fffbe447',7);line(13,59,58,13,'#fffbe426',3);
   });
   tile('seal',928,1332,288,156,'#e6cf97',()=>{
     if(typeof drawSealFace==='function'){
@@ -1069,7 +1076,10 @@ function makeSchoolPrints(c,cast){
       line(x+1,y,z+1,y+15.2,'#ffeab580',1.4);
     }
   });
-  tile('mix',1216,1152,768,336,'#404945',()=>{
+  // Share the existing mixer print area with its breaker. Nothing spills
+  // into the sign cells, sheet fragments or scratched recorder desk.
+  tile('mix',1216,1152,768,284,'#404945',()=>{
+    c.scale(1,284/336);
     for(let i=0;i<11;i++){
       const x=(i+.5)*768/11;
       line(x-34,8,x-34,313,'#b7b9a272',1.5);
@@ -1082,6 +1092,23 @@ function makeSchoolPrints(c,cast){
       rect(x-25,292,50,23,i===10?'#b06349':'#c1b892');text(i+1,x,304,16,ink);
       for(let j=0;j<2;j++)circle(x,49+j*57,21,'#161b1a',6);
     }
+  });
+  tile('paPlate',1216,1436,370,52,'#d4bb80',()=>{
+    frame(5,5,360,42,'#564126',2);
+    rect(11,10,93,32,'#853523');
+    text('방 송',58,26,23,'#ffedbd',82);
+    text('회 선 차 단 기',232,27,29,'#30281b',230);
+  });
+  for(let i=0;i<4;i++)tile('paLine'+i,1586+i*80,1436,80,52,'#c5bda3',()=>{
+    frame(4,4,72,44,'#67543b',1.8);
+    c.translate(40,27);c.scale(1.28,1);
+    text(String(i+1),0,0,43,'#241d17',51,'Arial, sans-serif');
+  });
+  tile('paRocker',1906,1436,78,52,'#262b29',()=>{
+    for(let j=0;j<4;j++)line(5,3+j,73,3+j,'#ffffff18',1);
+    line(39,9,39,22,'#f4e5c3',4);
+    circle(39,37,6,'#e1dac1',2.3);
+    line(8,48,70,48,'#0c110e',2);
   });
   tile('clock',0,1488,304,304,'#ecdfbd',()=>{
     for(let i=0;i<60;i++){
