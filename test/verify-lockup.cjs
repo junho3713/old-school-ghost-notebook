@@ -179,12 +179,78 @@ test('the paper records a roster clue, never a pupil name or a required stamp',(
   const s=caught(),at=s.tickAt+10;
   R.step(s,'p1',{...s.players.p1,lamp:false},'knock',at);
   R.tick(s,at+2700);
+  assert(!s.mystery.roll.vent,'a stale torch setting cannot read the paper');
+  R.step(s,'p1',{...s.players.p1,lamp:false},'',at+2750);
   const copy=JSON.parse(JSON.stringify(s));
   const page=M.rollNotes(copy);
   assert.match(page,/2-B 사물함.+1-B.+13번/);
   assert.match(page,/창가.+출석부/);
   assert(!page.includes(copy.mystery.roll.pupil));
   assert(!copy.mystery.roll.letters.some(Boolean));
+});
+test('only missing the entire ink window permits a single second look, without another visitor',()=>{
+  const {lockerVisit:visit,lockerNoteLift:lift}=vm.runInNewContext(
+    fs.readFileSync(require.resolve('../render.js'),'utf8')+'\n({lockerVisit,lockerNoteLift})');
+  for(const delay of [2799,2800]){
+    const s=caught(),p=s.players.p1,first=s.tickAt+10,back=first+20000;
+    R.step(s,p.id,{...p,lamp:false},'knock',first);
+    R.step(s,p.id,{...p},'',first+2599);
+    R.step(s,'p2',null,'',first+2970);
+    R.step(s,p.id,{...p,warp:p.warp-1},'',first+3400);
+    R.step(s,p.id,null,'',first+4150);
+    R.step(s,p.id,{...p,lamp:true},'',back);
+    assert(!s.mystery.roll.vent);
+    assert.match(R.objective(s,p.id),/종이가 걸려/);
+    assert.doesNotMatch(R.objective(s,'p2'),/종이가 걸려/);
+    R.step(s,p.id,{...p,warp:p.warp-1},'knock',back+5);
+    assert.equal(s.lockup.noteAt,undefined);
+    const tap=back+100;
+    R.step(s,p.id,{...p},'knock',tap);
+    assert.match(R.lockerThought(s),/빛이 닿는/);
+    assert.equal(s.lockup.noteAt,tap);
+    assert(lift(s,tap)>lift(s,tap+200) && lift(s,tap+200)>0);
+    assert.equal(lift(s,tap+400),0);
+    R.step(s,p.id,{...p},'knock',tap+600);
+    beam(s,tap+1300);
+    assert.equal(s.lockup.firstKnockAt,first);
+    assert.equal(s.lockup.drivenAt,null);
+    assert.equal(visit(s,tap+1600,W.lockup),null);
+    R.step(s,p.id,{...p,lamp:false},'',tap+delay);
+    assert.equal(s.mystery.roll.vent,delay<2800);
+    R.step(s,p.id,{...p},'knock',tap+6000);
+    R.step(s,p.id,{...p},'',tap+6100);
+    assert.equal(s.lockup.noteAt,tap);
+    assert.equal(s.mystery.roll.vent,delay<2800);
+    assert(p.trapped);
+    const q=s.players.p2,front=W.spots.rescue;
+    Object.assign(q,{x:front.x,z:front.z,yaw:Math.PI,pitch:-.35,floor:2});
+    R.step(s,q.id,null,'use',tap+6200);
+    assert(!p.trapped);
+    assert.equal(lift(s,tap+6200),0);
+  }
+});
+test('opening the door before the next knock cancels the loose paper',()=>{
+  const s=caught(),p=s.players.p1,first=s.tickAt+10;
+  R.step(s,p.id,{...p,lamp:false},'knock',first);
+  const old={...p},front=W.spots.rescue;
+  Object.assign(s.players.p2,{x:front.x,z:front.z,yaw:Math.PI,pitch:-.35,floor:2});
+  R.step(s,'p2',null,'use',first+7000);
+  assert(!p.trapped && !s.mystery.roll.vent);
+  assert(R.step(s,p.id,old,'knock',first+7500).teleport);
+  assert.equal(s.lockup.noteAt,undefined);
+  assert(!s.mystery.roll.vent);
+});
+test('a live captive who kept the light on has only the original window',()=>{
+  for(const age of [2600,5399]){
+    const s=caught(),p=s.players.p1,first=s.tickAt+10;
+    R.step(s,p.id,{...p},'knock',first);
+    R.step(s,p.id,{...p,lamp:true},'',first+age);
+    R.step(s,p.id,{...p,lamp:false},'knock',first+20000);
+    R.step(s,p.id,{...p},'',first+20100);
+    assert.equal(s.lockup.noteAt,first+2600);
+    assert(!s.mystery.roll.vent);
+    assert.doesNotMatch(R.lockerThought(s),/종이가 걸려|쪽지가 떨어/);
+  }
 });
 test('five windows in the exported steel pass sight lines through the door, with metal between them',()=>{
   const src=fs.readFileSync(require.resolve('../school-props.js'),'utf8');

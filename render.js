@@ -378,6 +378,16 @@ function musicPullAngle(game,door,clock,sweep){
   }
   return sweep;
 }
+// Keep the loose edge just below the lowest louvre. A second knock
+// releases the paper without restarting the figure outside the locker.
+function lockerNoteLift(game,clock){
+  const door=game.lockup,roll=game.mystery?.roll;
+  if(game.mode!=='coop' || game.phase!=='active' || game.practice || roll?.released ||
+     !Number.isFinite(door?.firstKnockAt) || door.freedAt!=null || clock<door.firstKnockAt+5400)return 0;
+  if(door.noteAt==null)return roll?.vent?0:.034;
+  const seconds=Math.max(0,(clock-door.noteAt)*.001);
+  return Math.max(0,.034-.30*seconds*seconds);
+}
 // Both pupils see the same visit from opposite sides of the steel. Only
 // the first knock in a capture can start it, even across a solo reload.
 function lockerVisit(game,clock,cell){
@@ -4983,7 +4993,7 @@ function createSchoolRenderer(canvas) {
     bind(cellDoor,x,rise,z,yaw);
     if(camera.locked){
       const r=game.mystery?.roll,ink=r?.vent && !r.released && !camera.lamp;
-      bind(cellNotes[ink?2:game.mode==='solo'?0:1],x,rise,z,yaw);
+      bind(cellNotes[ink?2:game.mode==='solo'?0:1],x,rise+lockerNoteLift(game,clock),z,yaw);
     }
     return visitor;
   }

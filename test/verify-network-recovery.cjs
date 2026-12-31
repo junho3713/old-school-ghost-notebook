@@ -149,6 +149,35 @@ test('two HTTP clients hear one knock on retry, share the lamp and reunite at th
   assert(Math.hypot(p1.x-p2.x,p1.z-p2.z)>.68);
   await api('leave',a);
 });
+test('an interrupted locker clue survives a reconnect without replaying the first knock',async()=>{
+  const [a,b]=await join();
+  await walk(a,'p1','mannequin',false);
+  let view=await api('sync',a);
+  for(let i=0;i<50 && !view.state.players.p1.trapped;i++)view=await api('sync',a);
+  const prisoner=view.state.players.p1;
+  assert(prisoner.trapped && !prisoner.lamp);
+  const signal={...a,seq:1,action:'knock',pose:prisoner};
+  const first=(await api('sync',signal)).state.lockup.firstKnockAt;
+  view=await api('sync',b);
+  for(let i=0;i<35 && !view.peerAway;i++)view=await api('sync',b);
+  assert(view.peerAway && !view.state.mystery.roll.vent);
+  assert(view.state.tickAt-first>=15000);
+  const resumed=await api('sync',a);
+  assert.equal(resumed.lastSeq,1);
+  assert.equal((await api('sync',signal)).state.players.p1.knocks,1);
+  const tap={...signal,seq:2,pose:{...prisoner,lamp:true}};
+  const second=(await api('sync',tap)).state;
+  assert.equal(second.lockup.noteAt,second.tickAt);
+  const reading=(await api('sync',{...a,seq:3,pose:prisoner})).state;
+  assert(reading.mystery.roll.vent);
+  await api('sync',tap);
+  const seen=(await api('sync',b)).state;
+  assert.equal(seen.players.p1.knocks,2);
+  assert.equal(seen.lockup.firstKnockAt,first);
+  assert.equal(seen.lockup.noteAt,second.tickAt);
+  assert(seen.mystery.roll.vent && !seen.mystery.roll.letters.some(Boolean));
+  await api('leave',a);
+});
 test('the second player sees the ending even if the first one already went home',async()=>{
   const [a,b]=await join();
   for(const [who,id] of [[a,'p1'],[b,'p2']]){

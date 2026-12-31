@@ -598,16 +598,32 @@
     }
     Object.assign(g,{due:0,pursuing:null,stepAt:null,stoppedAt:null,strikeAt:null});
   }
+  const inkDelay=2600,visitEnd=5400,inkDuration=visitEnd-inkDelay;
+  // The visitor follows the first knock on both screens. A partner's polls
+  // cannot read the inscription using a captive's last known flashlight.
+  function readLockerPaper(s,p,now){
+    const door=s.lockup,roll=s.mystery.roll;
+    if(!Number.isFinite(door?.firstKnockAt) || door.id!==p.id || door.freedAt!=null ||
+       !p.trapped || p.away || s.practice || roll.released || roll.vent)return;
+    const age=now-door.firstKnockAt;
+    if(age<inkDelay)return;
+    const start=door.firstKnockAt+inkDelay;
+    if(s.mode==='coop' && age<visitEnd)door.noteAt??=start;
+    if(now-(door.noteAt??start)<inkDuration && p.lamp===false)roll.vent=true;
+  }
+  function loosePaper(s){
+    const door=s.lockup;
+    return s.mode==='coop' && !s.practice && Number.isFinite(door?.firstKnockAt) &&
+      door.freedAt==null && door.noteAt==null && s.tickAt>=door.firstKnockAt+visitEnd &&
+      !s.mystery.roll.released && !s.mystery.roll.vent;
+  }
   function tickLocker(s,free,now){
     const door=s.lockup;
     if(!Number.isFinite(door?.firstKnockAt) || door.freedAt!=null)return;
     const age=now-door.firstKnockAt,captive=s.players[door.id];
-    if(age<300 || age>=5400 || !captive?.trapped || captive.away)return;
-    // Light from outside can drive the visitor off but cannot erase the mark
-    // behind the grille. Only the captive can see it in the dark.
-    const roll=s.mystery.roll;
-    if(age>=2600 && !s.practice && !roll.released && captive.lamp===false)roll.vent=true;
-    if(s.mode!=='coop' || door.drivenAt!=null)return;
+    if(age<300 || age>=visitEnd || !captive?.trapped || captive.away)return;
+    if(s.mode==='solo')return readLockerPaper(s,captive,now);
+    if(door.drivenAt!=null)return;
     const cell=world().lockup,vent={x:cell.x,y:cell.eye,z:cell.z};
     for(const p of free){
       if(p.away || p.trapped || p.fitting || !p.lamp || p.floor!==cell.floor ||
@@ -756,6 +772,11 @@
   }
   // Capture drops the book. The same thought must still reach the HUD.
   function lockerThought(s){
+    if(loosePaper(s))return '통풍구에 종이가 걸려 있다. 철문을 한 번 더 두드리면 떨어질까?';
+    const door=s.lockup;
+    if(Number.isFinite(door?.noteAt) && door.noteAt>=door.firstKnockAt+visitEnd &&
+       s.tickAt<door.noteAt+inkDuration && !s.mystery.roll.vent)
+      return '쪽지가 떨어졌다. 빛이 닿는 곳부터 글씨가 지워진다.';
     return s.mode==='solo'?'아까처럼 세 번 두드리면 이 빗장도 열릴까?':'철문을 두드리면 동료에게 닿을까? 틈으로 손전등 불빛도 샌다.';
   }
   function lastRollPending(s){
@@ -1176,6 +1197,9 @@
       if(s.mode==='coop' && door.knockAt!=null && now-door.knockAt<460)return '';
       // Old saves with earlier knocks have already spent the encounter.
       if(p.knocks===0 && door.firstKnockAt==null)door.firstKnockAt=now;
+      // The captive missed the entire reading window. One fresh knock
+      // dislodges only the paper, never the visitor or the rescue latch.
+      if(loosePaper(s))door.noteAt=now;
       door.knockAt=now;
       p.knocks++;
       if(s.mode==='solo' && p.knocks>=3) {release(s,p,now); return '잠금쇠가 열렸다.';}
@@ -1353,7 +1377,10 @@
     if(!pose || s.phase!=='active') return true;
     if((pose.warp ?? 0)!==p.warp) return false;
     if(p.trapped){
-      if(typeof pose.lamp==='boolean')p.lamp=pose.lamp;
+      if(typeof pose.lamp==='boolean'){
+        p.lamp=pose.lamp;
+        if(s.mode==='coop')readLockerPaper(s,p,now);
+      }
       return true;
     }
     if(!Number.isFinite(pose.x)||!Number.isFinite(pose.z)) return false;

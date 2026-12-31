@@ -90,6 +90,27 @@ test('opening the lobby during refresh accepts one guest reconnect and the serve
   b.choose('home');assert.equal(b.requests.at(-1).path,'/api/leave');
   assert(!b.tab.has('old-school-session'));
 });
+test('a returning guest learns about the missed paper without needing the notebook',async()=>{
+  const room=RULES.create('coop',1000);
+  RULES.addPlayer(room,1000);
+  room.day=2;room.science.sealed=true;room.book='p1';room.bookDrop=null;
+  room.mystery.bookFound=true;
+  const p=room.players.p2,spot=WORLD.spots.rescue;
+  Object.assign(p,{floor:2,x:spot.x,z:spot.z,trapped:true,knocks:1,warp:1});
+  room.lockup={id:p.id,caughtAt:1100,firstKnockAt:1200,knockAt:1200,freedAt:null};
+  RULES.tick(room,18000);
+  const b=browser({room,seat:p.id,defer:true});
+  b.requests[0].reply(200,{lastSeq:98,peerAway:true});await flush();
+  assert.match(b.el('objective').textContent,/통풍구.*한 번 더/);
+  assert.match(b.el('partner').textContent,/동료 연결/);
+  assert.doesNotMatch(b.el('toast').textContent,/1-B|13번/);
+  b.key('KeyE');await flush();
+  assert.equal(b.requests[1].packet.action,'knock');
+  assert.equal(b.requests[1].packet.seq,99);
+  assert.equal(room.lockup.noteAt,room.tickAt);
+  assert.equal(room.lockup.firstKnockAt,1200);
+  assert(p.trapped && !room.mystery.roll.vent);
+});
 test('a returning host sees the existing code until the other player arrives',async()=>{
   const room=RULES.create('coop',1000),b=browser({room,defer:true});
   b.el('party').onclick();b.requests[0].reply();await flush();
