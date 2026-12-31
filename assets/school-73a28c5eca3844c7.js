@@ -3061,6 +3061,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     const scrap=key==='sealLeft'||key==='sealRight';
     const firstPickup=(key==='stallKey'||key==='wetTrace'||scrap) && !mystery().recorded(s,key);
     const notice=interact(s,id,key,action,now);
+    // Watching the shadow is a private inspection. It must never arm the bell
+    // or grant a footprint. The actual warning can be read before the book.
+    if(action==='use' && key==='hallClock' && notice && (p.lamp || s.lights.entrance))
+      return {notice,examined:key,teleport:false};
     if(action==='use' && key==='paMixer' && mystery().canMix(s,p))
       return {notice,examined:key,teleport:false};
     if(action==='use' && key==='pullNote' && mystery().pullLit(s,p))
@@ -11187,6 +11191,40 @@ function createSchoolRenderer(canvas) {
     exitBinding.print('charm',[[x-.061,1.706,.317],[x+.062,1.693,.317],[x+.095,1.152,.36],[x-.036,1.16,.36]],[0,0,1]);
   }
   const lockMesh=exitBinding.finish();
+  // Both hands and the red second hand belong to the Blender model.
+  // Its extra shadow lives between the printed dial and the brass spindle.
+  // Allocate the three small meshes only on first inspection.
+  let dialInk;
+  function clockInk(){
+    const shade=meshBuilder();
+    shade.face([[-.002,-.039,0],[.002,-.039,0],[.0018,.187,0],[-.0018,.187,0]],[0,0,1],'#442924');
+    shade.face([[0,.194,0],[-.005,.17,0],[.005,.17,0]],[0,0,1],'#442924');
+    function shoe(right){
+      const m=meshBuilder(),side=right?-1:1,scale=right?.00087:.00107;
+      const xy=(a,b)=>[(right?-.046:-.093)+side*(a-.094*b)*scale,
+        (right?.042:-.06)+(b+.094*a)*scale,0];
+      // Rubber ribs are separated by bare enamel, including the missing
+      // second heel bar on the smaller shoe from the lost property shelf.
+      const widths=[7,11,13,14,14,13,12,11,10,9,8,8,9,10,10,10,9,7];
+      for(let i=0;i<widths.length-1;i++){
+        if(i===11 || (right && i===13))continue;
+        const y=36-i*4.2,top=widths[i],base=widths[i+1];
+        const l=i<8?-1.3:i<13?2:0;
+        const mark=[xy(l-base,y-3.25),xy(l+base,y-3.25),xy(l+top,y),xy(l-top,y)];
+        m.face(right?mark.reverse():mark,[0,0,1],right?'#713a2c':'#473930');
+      }
+      return m.finish();
+    }
+    return {shadow:shade.finish(),first:shoe(false),echo:shoe(true)};
+  }
+  function drawClockInk({shift,marks}){
+    const {targetX:x,targetY:y,targetZ:z}=WORLD.spots.hallClock;
+    const ink=dialInk??=clockInk();
+    const angle=Math.atan2(.108,.151)+shift*Math.PI/30;
+    bind(ink.shadow,x,y,z+.002,0,-angle);
+    if(marks)bind(ink.first,x,y,z+.001);
+    if(marks>1)bind(ink.echo,x,y,z+.001);
+  }
   const seal=meshBuilder();
   const stripY=x=>1.24+(x/piano.w+.48)*.68+.006;
   function paperMark(x,z,w,d,color,level=0){
@@ -12091,6 +12129,7 @@ function createSchoolRenderer(canvas) {
       drawDutyPane(game.mystery,clock);
     else gl.uniform4f(uniforms.dutyGlass,0,0,0,0);
     if(floor===1||nearStairs){
+      if(camera.regulator)drawClockInk(camera.regulator);
       if(escape || inView(exitBounds)){
         for(const [index,leaf] of gateLeaves.entries()){
           const side=1-2*index;
@@ -13059,6 +13098,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
     $('home').hidden = name!=='home'; $('hud').hidden = !game || name==='home' || cinematic;
     $('pause').hidden = !game || cinematic; $('overlay').hidden = !name || name==='home';
     $('hud').inert=!$('overlay').hidden;
+    $('readingBell').hidden=true;
     if(!$('overlay').hidden){dlg.className='';dlg.focus({preventScroll:true});}
   }
   function modal(name,title,body,cls='',actions='') {
@@ -13337,7 +13377,8 @@ function createWashroomAudio(context, world, destination=context.destination) {
       else if(panel==='piano' && previous.mystery.pa?.usedAt==null && game.mystery.pa?.usedAt!=null)fuseClick();
       else if(result.examined && !panel)inspect(result);
       else if(panel==='inspect' && inspected==='looseThread' && (teleported || !MYSTERY.threadVisible(game,own())))closePanel(false);
-      else if((deck||tagStudy||panel==='inspect' && inspected==='rollBook') && teleported)closePanel(false);
+      else if((deck||tagStudy||panel==='inspect' && ['rollBook','hallClock'].includes(inspected)) && teleported)closePanel(false);
+      else if(panel==='inspect' && inspected==='hallClock' && !camera.lamp && !game.lights.entrance)closePanel(false);
       else if(deck && packet.action.startsWith('tape:'))refreshTape(result.notice);
       else if(result.notice && !(packet.action.startsWith('slip:') && panel && result.notice.startsWith('배치도')) &&
         !packet.action.startsWith('align:') && !(study?.fitting && packet.action.startsWith('fit:')) &&
@@ -13534,6 +13575,41 @@ function createWashroomAudio(context, world, destination=context.destination) {
   }
   let inspected='',tapeHiss,study=null,deck=null,tagStudy=null,inspectedPull;
   let registerStart=-Infinity;
+  let clockStart=null;
+  const clockSmudge='초침 끝에 묻은 검은 얼룩. 빛을 기울이면 가장자리가 갈라진다.';
+  function readClock(notice){
+    clockStart=null;
+    modal('inspect','멈춘 괘종시계','<div class="evidenceLine">현관　/　유리 안쪽의 글씨</div>'+
+      '<p>'+escapeHtml(notice)+'</p><p id="clockLine" class="evidenceBack" role="status">'+clockSmudge+'</p>'+
+      '<div class="row"><button data-do="tiltClock" id="tiltClock">비스듬히 비추기</button>'+
+      '<button data-do="close">물러서기　E</button></div>','evidence clockStudy');
+  }
+  function tiltClock(){
+    if(panel!=='inspect'||inspected!=='hallClock')return;
+    if(clockStart!==null){clockStart=null;return;}
+    clockStart=matchMedia('(prefers-reduced-motion: reduce)').matches?-Infinity:performance.now();
+  }
+  function clockCamera(spot,cropX,cropY){
+    // Ten marks on a motionless dial. This observation is independent of
+    // the real bell and keeps running while the solo simulation is paused.
+    const active=clockStart!==null;
+    const age=active?Math.max(0,performance.now()-clockStart):0;
+    const progress=(t,d)=>{const k=Math.max(0,Math.min(1,(age-t)/d));return k*k*(3-2*k);};
+    const focus=progress(0,540),ticks=Math.min(10,Math.floor(age/1000));
+    const shadow=ticks+(ticks<10?progress(ticks*1000+842,158):0);
+    const marks=age>=3200?2:age>=2000?1:0;
+    setText($('tiltClock'),active?'빛 거두기':'비스듬히 비추기');
+    setText($('clockLine'),!active?clockSmudge:
+      ticks===10?'그림자가 열 칸 만에 멎었다. 작은 발자국은 뒤축에 한 줄이 비었다.':
+      marks===2?'한 걸음 뒤에 또 하나. 내 신발과는 크기가 다르다.':
+      marks===1?'유리 안에 젖은 발자국이 찍혔다.':'붉은 초침은 그대론데 그림자만 움직인다.');
+    const ratio=innerHeight*cropY/(innerWidth*cropX);
+    const d=Math.max(.884-.424*focus,(.54-.12*focus)*ratio);
+    const side=.115*focus;
+    return {floor:1,x:spot.targetX-side,z:spot.targetZ+d,eyeHeight:spot.targetY-.195*(1-focus),
+      yaw:Math.PI-Math.atan2(side,d),pitch:0,lamp:camera.lamp,cropX,cropY,
+      regulator:{shift:shadow,marks}};
+  }
   function resetStudy(){
     const sheet=inspected.startsWith('seal')||inspected==='loanCard';
     study={sheet,flip:false,compare:0,turn:inspected==='chestPin'?.83:sheet?.04:inspected==='heart'?0:-.19,
@@ -14132,6 +14208,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
     if(result.examined==='rollShoes'){showStudy(MYSTERY.shoeRecord(game));return;}
     study=null;
     inspected=result.examined;
+    if(inspected==='hallClock'){readClock(result.notice);return;}
     if(inspected==='pullNote')inspectedPull=WORLD.musicPulls[result.mount];
     clearTimeout(toastTimer);$('toast').textContent='';
     if(inspected==='rollTape'){recorder(result);return;}
@@ -14166,6 +14243,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
     if(tagStudy)return tagCamera();
     const spot=WORLD.spots[inspected],small=innerWidth<=680;
     const cropX=small?1:.61,cropY=small?(deck&&innerHeight<=700?.44:.54):1;
+    if(inspected==='hallClock')return clockCamera(spot,cropX,cropY);
     if(inspected==='looseThread'){
       const d=Math.max(.425,.34*innerHeight*cropY/(innerWidth*cropX)),tilt=1.31;
       return {floor:1,x:spot.targetX,z:spot.targetZ+d*Math.cos(tilt),eyeHeight:spot.targetY+d*Math.sin(tilt),
@@ -14669,6 +14747,8 @@ function createWashroomAudio(context, world, destination=context.destination) {
   }
   function bellHud(clock){
     const phase=RULES.bellPhase(game,clock),cue=$('bellCue');
+    const strip=$('readingBell');
+    strip.hidden=!(session && phase && panel && !own().trapped && ['inspect','map','journal','pause','glass'].includes(panel));
     cue.hidden=!phase||own().trapped;
     if(cue.hidden)return;
     cue.setAttribute('data-phase',phase);
@@ -14688,6 +14768,11 @@ function createWashroomAudio(context, world, destination=context.destination) {
       call='발은 그대로. '+where+' 바닥에 물소리가 난다.';
     }else if(hall)call='종이 멎을 때까지 움직이지 마.';
     setText($('bellCall'),call);
+    if(!strip.hidden){
+      strip.setAttribute('data-phase',phase);
+      setText($('readingTime'),$('bellDetail').textContent);
+      setText($('readingCall'),clear?'종이 멎었다.':hall?'발을 움직이지 마.':'복도로 나가지 마.');
+    }
   }
   function lockerHint(clock){
     const e=game.lockup;
@@ -14881,6 +14966,7 @@ function createWashroomAudio(context, world, destination=context.destination) {
       case 'fieldMap':openMap();break;
       case 'fieldNotes':journal();break;
       case 'erasePair':pickRecord();break;
+      case 'tiltClock':tiltClock();break;
       case 'cue':passNote();break;
       case 'skipDeparture':if(panel==='departure')showConclusion();break;
       case 'turnTag':turnTag();break;
