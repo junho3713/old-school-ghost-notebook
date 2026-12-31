@@ -32,7 +32,8 @@ function browser({save,room}={}){
     },
     requestAnimationFrame(fn){assert(!next,'only one frame must be queued');next=fn;},
     createSchoolRenderer:()=>({draw(view,game,peers,quality,clock){
-      draws.push({now,clock,quality,yaw:view.yaw,turn:view.turn,study:view.study,peers:peers.length});
+      draws.push({now,clock,quality,yaw:view.yaw,turn:view.turn,study:view.study,peers:peers.length,
+        keyAngle:view.keyAngle,sealFit:view.sealFit,traceElapsed:view.traceElapsed});
     }})};
   vm.runInNewContext(client,env);
   return {env,draws,requests,el,click:id=>el(id).onclick(),emit:name=>events.get(name)(),
@@ -91,8 +92,72 @@ test('the notebook still opens a live, rotatable close-up with its game clock pa
   save.book='p1';save.mystery.bookFound=true;save.mystery.keyTaken=true;
   const b=browser({save});b.click('continueSolo');b.click('bookBtn');b.frame(1000);
   b.choose({item:'stallKey'});b.frame(1001);b.choose({do:'turnRight'});b.frame(1051);b.frame(1101);
-  assert.equal(b.draws.length,4);assert.equal(b.draws[1].study,'stallKey');
+  assert.deepEqual(b.draws.map(d=>d.now),[1000,1001,1051]);assert.equal(b.draws[1].study,'stallKey');
   assert.notEqual(b.draws[1].turn,b.draws[2].turn);assert(b.draws.every(d=>d.clock===1000));
+});
+
+test('an idle key stays composited across refreshes and wakes for motion, resize and focus',()=>{
+  for(const low of [true,false]){
+    const save=RULES.create('solo',1000);
+    save.book='p1';save.bookDrop=null;Object.assign(save.mystery,{bookFound:true,keyTaken:true});
+    const b=browser({save});
+    if(low)b.click('quality');
+    b.click('continueSolo');b.click('bookBtn');b.choose({item:'stallKey'});
+    for(let i=0;i<600;i++)b.frame(1000+i*1000/60);
+    assert.equal(b.draws.length,1);
+    assert.equal(b.draws[0].quality,low?'low':'normal');
+    b.choose({do:'flipKey'});
+    for(let i=0;i<61;i++)b.frame(11000+i*1000/60);
+    assert(b.draws.some(d=>d.keyAngle>0 && d.keyAngle<Math.PI));
+    assert.equal(b.draws.at(-1).keyAngle,Math.PI);
+    const count=b.draws.length;
+    b.frame(12100);assert.equal(b.draws.length,count);
+    for(const [i,event] of ['resize','visibilitychange','focus','pageshow'].entries()){
+      b.emit(event);b.frame(12200+i*200);b.frame(12300+i*200);
+    }
+    assert.equal(b.draws.length,count+4);
+    assert(b.draws.every(d=>d.clock===b.draws[0].clock));
+  }
+});
+
+test('mending stops repainting at rest but a rotation or shift of one scrap is visible',()=>{
+  const save=RULES.createMusicPractice(1000);save.practice=false;
+  save.mystery.sealFit={dy:2,turned:true,revision:0};
+  const b=browser({save});b.click('continueSolo');b.click('bookBtn');b.choose({item:'sealPair'});
+  b.frame(1000);b.frame(1200);assert.equal(b.draws.length,1);
+  assert.equal(b.draws[0].sealFit.turn,Math.PI);
+  b.choose({do:'rotatePaper'});b.frame(1400);b.frame(1650);
+  assert(Math.abs(b.draws[1].sealFit.turn-Math.PI/2)<1e-6);
+  assert.equal(b.draws.at(-1).sealFit.turn,0);
+  b.choose({do:'raisePaper'});b.frame(1730);b.frame(1950);b.frame(2100);
+  assert(b.draws.some(d=>d.sealFit.z>.026 && d.sealFit.z<.052));
+  assert.equal(b.draws.at(-1).sealFit.z,.026);
+  const count=b.draws.length;b.frame(3000);assert.equal(b.draws.length,count);
+});
+
+test('a footprint keeps developing for five seconds although the sheet itself does not turn',()=>{
+  const save=RULES.create('solo',100),p=save.players.p1;
+  save.book='p1';save.bookDrop=null;Object.assign(save.mystery,{bookFound:true,keyTaken:true});
+  Object.assign(p,{x:14,z:9.6,lamp:true,yaw:Math.PI/2});
+  RULES.tick(save,200);RULES.tick(save,save.bell.ringAt);
+  const mark=RULES.dismissalTrail(save,1);
+  p.yaw=Math.atan2(mark.targetX-p.x,mark.targetZ-p.z);
+  p.pitch=Math.atan2(mark.targetY-1.59,Math.hypot(mark.targetX-p.x,mark.targetZ-p.z));
+  RULES.tick(save,save.bell.endAt+50);
+  const b=browser({save});b.click('continueSolo');b.click('use');
+  for(const t of [0,1000,4000,5000,6000,7000])b.frame(t);
+  assert.deepEqual(b.draws.map(d=>d.traceElapsed),[0,1000,4000,5000]);
+});
+
+test('the solo item cache never suppresses an online inspection or its sync',async()=>{
+  const room=RULES.create('coop',1000);RULES.addPlayer(room,1000);
+  room.book='p1';room.bookDrop=null;Object.assign(room.mystery,{bookFound:true,keyTaken:true});
+  const b=browser({room});await flush();
+  b.click('bookBtn');b.choose({item:'stallKey'});
+  const before=b.requests.length;
+  for(const t of [1000,1200,1400]){b.frame(t);await flush();}
+  assert.deepEqual(b.draws.map(d=>d.study),['stallKey','stallKey','stallKey']);
+  assert.equal(b.requests.length,before+3);
 });
 
 test('co-op pause, map and notebook continue drawing and syncing the other investigator',async()=>{
