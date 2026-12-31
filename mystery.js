@@ -720,7 +720,7 @@
     'cloth-left':'자수와 종이를 맞대 보니 갈라진 꽃잎 한쪽만 남는다. 서명 나머지는 원고에 남았을까?',
     'cloth-right':'천 위에서 끊긴 꽃잎이 도장 가장자리에 이어진다. 도장 틈의 가루는 분필보다 거칠다.',
     'left-right':'날짜의 높이가 어긋난다. 글씨를 읽는 쪽에서 찢긴 획부터 맞춰 볼까?',
-    'chalk-last':'칠판의 물방울이 떨어질 자리에 거울의 글씨가 꼭 들어맞는다.',
+    'chalk-last':'거울에 남은 글씨와 칠판 끝의 붉은 글씨. 마지막 획이 똑같이 아래로 흘러내렸다.',
     'chalk-handle':'세 칸짜리 악보와 네 번 반복된 연주. 네 번째는 음표를 세는 숫자가 아니었구나.',
     'handle-last':'맨 끝 물방울은 문고리에 손을 댄 모양으로 번졌다. 유리 건너에서도 내 손을 잡았을까?',
     'chalk-cloth':'천에 수놓은 피아노에도 건반 사이로 분필 가루가 끼어 있었다.',
@@ -765,8 +765,11 @@
       record(s.items.cloth,'cloth','흰 천의 자수','피아노 곁에서 반으로 갈라진 붉은 꽃잎.');
       record(c.sealLeft,'left','왼쪽 조각','찢긴 도장과 서명. 「마지막 교내 방송」');
       record(c.sealRight,'right','오른쪽 조각','도장 틈에 낀 나뭇가루. 접힌 자리에 「2-B」.');
-      record(c.chalkNotes.length===2,'chalk','칠판','악보 앞의 두 칸. 끝에는 수도꼭지와 거울 그림.');
-      record(c.mirrorNote,'last','거울에 쓴 음','물기가 걷히자 한 음만 남았다.');
+      // If the mirror was wiped first, the board never drew a washbasin.
+      record(c.chalkNotes.length===2,'chalk','칠판',c.mirrorNote?
+        '흰 분필로 쓴 두 음. 맨 끝 한 칸만 붉게 젖어 있다.':'앞의 두 칸에 흰 분필 자국. 끝에는 수도꼭지와 거울 그림.');
+      record(c.mirrorNote,'last','거울에 쓴 음',c.chalkNotes.length?
+        '김을 닦아 내자 유리 안쪽에 한 음만 남았다.':'유리 안쪽에 남은 한 음. 그 옆에 작은 칠판이 그려져 있다.');
       record(c.pullRead,'handle','문고리 쪽지','손을 댄 건 한 번. 같은 곡이 네 번.');
       if(c.pa)record(true,'pa','차단기',c.pa.usedAt!=null?'틀린 음이 울린 순간 퓨즈가 검게 탔다.':
         c.pa.mask?'스위치 하나에 옆 바늘이 따라 움직인다.':'바늘이 모두 누웠다. 잡음 사이로 피아노가 한 번 울렸다.');

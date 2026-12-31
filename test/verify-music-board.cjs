@@ -115,6 +115,7 @@ test('a first-frame E by the partner records only two notes and leaves the chalk
 
 for(const first of ['chalk','mirror'])test(first+' first: shutting the tap preserves the final note and its timestamp',()=>{
   const s=night('coop'),m=s.mystery,score=s.music.pattern;
+  const compare=()=>M.compareRecords(M.view(s,'p1'),'p1',['last','chalk']);
   function readBoard(){
     aim(s);step(s,'p1','use');
     assert.equal(m.chalkAt,s.tickAt);assert.deepEqual(m.chalkNotes,score.slice(0,2));
@@ -123,7 +124,11 @@ for(const first of ['chalk','mirror'])test(first+' first: shutting the tap prese
     aim(s,'p2',W.spots['tap:2']);assert.equal(R.context(s,'p2').target,'tap:2');
     step(s,'p2','use');
   }
-  if(first==='chalk'){readBoard();partialScore(s,'p1');}
+  if(first==='chalk'){
+    readBoard();partialScore(s,'p1');
+    assert.match(compare().selected[0].text,/수도꼭지와 거울/);
+    assert.equal(compare().thought,'');
+  }
   toggleTap();aim(s,'p2',W.spots.mirrorCode);
   for(let zone=0;zone<5;zone++){
     assert.equal(R.context(s,'p2').kind,'wipe');
@@ -137,10 +142,19 @@ for(const first of ['chalk','mirror'])test(first+' first: shutting the tap prese
   toggleTap();assert(!s.washroom.taps.some(Boolean));assert.equal(s.washroom.printAt,null);
   if(first==='mirror'){
     assert(m.chalkAt==null);assert.deepEqual(M.view(s,'p1').music.pattern,[]);
+    assert.match(compare().selected[0].text,/작은 칠판/);
+    assert.equal(compare().thought,'');
     readBoard();
   }
   R.tick(s,s.tickAt+3000);
   assert.equal(m.mirrorAt,at);assert.equal(m.mirrorNote,score[2]);
   assert.deepEqual(M.view(s,'p1').music.pattern,score);
   assert.deepEqual(M.view(s,'p2').music.pattern,[]);
+  const record=compare();
+  assert.match(record.selected.find(item=>item.key==='chalk').text,/붉게/);
+  assert.match(record.thought,/붉은 글씨/);
+  assert.ok(R.journalPages(s,'p1').current.split('\n').includes(score.join('　·　')));
+  assert(!R.journalPages(s,'p2').current.includes(score.join('　·　')));
+  assert.doesNotMatch(JSON.stringify(record.selected),/수도꼭지|거울 그림/);
+  assert.deepEqual(M.compareRecords(M.view(s,'p2'),'p2',['chalk','last']).pages,[]);
 });

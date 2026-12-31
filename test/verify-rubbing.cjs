@@ -11,7 +11,7 @@ function draw(pair,marks){
   rub.sheet(pair,host,marks);
   return {host,paper,bands,status,prompt};
 }
-test('all six impressions require two matching records already in this reader’s possession',()=>{
+test('each impression requires two matching records already in this reader’s possession',()=>{
   const s=R.create('coop',500);R.addPlayer(s,500);s.book='p1';s.bookDrop=null;
   const c=s.mystery,r=c.roll;
   Object.assign(c,{bookFound:true,deskRead:true,mirrorRead:true,broadcastRead:true,threadRead:true,keyTaken:true});
@@ -37,6 +37,10 @@ test('all six impressions require two matching records already in this reader’
   s.day=2;c.pullRead=true;
   assert(!M.compareRecords(s,'p1',['handle']).pages.some(p=>p.key==='pa'));
   c.pa={mask:4};check('handle-pa');
+  c.mirrorNote='시';
+  assert.equal(M.compareRecords(s,'p1',['last','chalk']).selected.length,1);
+  c.chalkNotes=['도','레'];check('chalk-last');
+  assert.match(draw('chalk-last').host.innerHTML,/젖은 분필/);
   assert(!M.compareRecords(s,'p1').pages.some(p=>p.key==='linen'));
   assert.equal(draw('not-a-pair').host.innerHTML,undefined);
 });

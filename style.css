@@ -650,6 +650,7 @@ body:has(#overlay:not([hidden]) :is(.departure,.departureEnd)) :is(header,.vigne
   display:grid;grid-template-columns:1fr 1fr;gap:.85rem;
   border-block:1px solid #6c644c54;padding:.2rem 0;
 }
+#recordPair, #pencilThought, .rubLayer {word-break:keep-all;overflow-wrap:anywhere}
 #recordPair p + p {border-left:1px solid #6c644c54;padding-left:.85rem}
 #recordPair p b {display:block}
 #rubSheet { margin:.85rem .1rem .45rem; filter:drop-shadow(0 2px 2px #392d1d44); }

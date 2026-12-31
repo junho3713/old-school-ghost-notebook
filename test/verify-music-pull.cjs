@@ -55,6 +55,47 @@ test('music door scraps warn of the fourth ending without reciting the handoff',
   }
   assert.match(R.notes(R.createMusicPractice(1000),'p1'),/연습용 덧글\n.*메트로놈/);
 });
+test('shining on the handle alone quiets the shadow but cannot replace the solo stand',()=>{
+  const s=R.createMusicPractice(1000),p=s.players.p1;
+  const press=t=>R.step(s,'p1',null,'use',t).notice;
+  press(1100);
+  assert.match(press(1300),/고요하다/);
+  Object.assign(p,{x:.6,z:5.4,yaw:0,pitch:0});
+  assert.equal(R.context(s,'p1').target,'musicDoor');
+  assert.match(press(2300),/불빛.*추는 아직 흔들린다/);
+  assert.equal(s.music.guardBy,'p1');
+  assert(!R.supportsPianist(s.music,'p1'));
+  assert.match(R.notes(s,'p1'),/내 불빛.*추는 계속/);
+  s.music.steadyBy='stand';
+  assert.match(press(2400),/건반이 떨리던 소리도 그쳤다/);
+  assert(R.supportsPianist(s.music,'p1'));
+});
+test('the grip and the keys describe the same missing measures, then distinguish the guard from the player',()=>{
+  const s=R.create('coop',1000);R.addPlayer(s,1000);
+  s.day=2;s.science.sealed=true;s.book='p2';s.bookDrop=null;s.mystery.bookFound=true;
+  const p=s.players.p1,other=s.players.p2;
+  Object.assign(p,{floor:2,x:.6,z:5.4,yaw:0,pitch:0});
+  const use=(id,t)=>R.step(s,id,null,'use',t).notice;
+  use('p1',1100);
+  s.music.pattern=['라','레','파'];
+  const deadline=s.music.due;
+  for(const [t,trace] of [[2200,/분필 가루/],[2400,/물에 번진/]]){
+    assert.match(use('p1',t),trace);
+    const k=W.spots.piano;
+    Object.assign(other,{x:k.x,z:k.z,floor:2,yaw:k.yaw,pitch:0});
+    aim(other,{x:k.targetX,y:k.targetY,z:k.targetZ});
+    assert.match(R.step(s,'p2',null,'note:라',t+50).notice,trace);
+    s.mystery.chalkNotes=s.music.pattern.slice(0,2);
+  }
+  s.mystery.mirrorNote=s.music.pattern[2];
+  assert.match(use('p1',2600),/내 불빛.*짝의 건반/);
+  assert.equal(s.music.guardBy,'p1');
+  assert(!R.supportsPianist(s.music,'p1'));assert(R.supportsPianist(s.music,'p2'));
+  assert.equal(s.music.progress,0);
+  R.step(s,'p2',null,'note:라',2700);
+  assert.equal(s.music.progress,1);
+  assert.equal(s.music.due,deadline);
+});
 test('only the cursed spindle follows the beat, stopping for light, weight, silence and seal',()=>{
   const s=R.createMusicPractice(1000),k='musicDoor';
   assert.notEqual(angle(s,k,150,0),0);

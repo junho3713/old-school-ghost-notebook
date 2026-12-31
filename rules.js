@@ -260,14 +260,27 @@
     const opening=world().floors[door.floor].doors.find(d=>d.room==='music' && d.role===role);
     return {x:opening.x+door.normalX*distance,z:opening.z+door.normalZ*distance,progress,held:false};
   }
+  function missingPitch(c){
+    if(c.chalkNotes.length!==2)return '악보의 첫 두 칸에 분필 가루만 묻어 있다.';
+    return c.mirrorNote?'':'물에 번진 마지막 음이 아직 비어 있다.';
+  }
   function openMusic(s,id,key,now) {
     const m=s.music;
     if(m.sealed) return '열린 문 너머로 고요한 음악실이 보인다.';
     if(m.startedAt){
       if(m.progress===3)return '두 고리가 멎었다. 피아노 뚜껑에 인장을 찍을 시간은 아직 흐르고 있다.';
-      if(m.steadyBy||m.guardBy)return '고리가 잠잠하다. 건반을 누를 수 있다.';
+      if(now<m.hushUntil)return '문 너머가 고요하다. 고리의 떨림까지 뚝 끊겼다.';
+      if(m.steadyBy||m.guardBy){
+        const blank=missingPitch(s.mystery);
+        if(blank)return '고리는 멎었다. '+blank;
+        if(supportsPianist(m,id))return '고리가 멎었다. 피아노 쪽에서 건반이 떨리던 소리도 그쳤다.';
+        if(s.mode==='solo')return '불빛 안에서만 고리가 멎는다. 창가의 추는 아직 흔들린다.';
+        return m.guardBy===id?'내 불빛 안에서 얼굴이 멈췄다. 짝의 건반도 잠잠해졌을까?':
+          '내 손안에서 추가 떤다. 짝의 건반은 이제 잠잠해졌을까?';
+      }
       if(key!==m.door)return '이 고리는 차갑다. '+hauntedDoor(m)+' 쪽에서만 쇠가 부딪힌다.';
-      return '손바닥을 타고 박자가 전해진다. 쪽지 속 추와 같은 박자다.';
+      return s.mystery.pullRead?'손바닥을 타고 박자가 전해진다. 쪽지 속 추와 같은 박자다.':
+        '고리가 떨릴 때마다 옆에 붙은 쪽지가 살짝 들린다.';
     }
     if(s.mode==='coop'){
       const partner=actors(s).find(p=>p.id!==id);
@@ -849,16 +862,19 @@
       '「유리눈에 동그란 불빛이 맺혀 있을 땐 조용했다. 불빛이 바닥으로 떨어지자 받침대가 한 뼘 가까워졌다.」');
     return entries.join('\n');
   }
+  function scoreMarks({chalkNotes:chalk,mirrorNote:last}){
+    return [chalk[0]||'□',chalk[1]||'□',last||'□'].join('　·　');
+  }
   function scoreLine(s,id){
-    if(s.book!==id || s.day!==2)return '';
-    const {chalkNotes:chalk,mirrorNote:last}=s.mystery;
-    return '찢긴 악보　'+[chalk[0]||'□',chalk[1]||'□',last||'□'].join('　·　');
+    return s.book===id && s.day===2?'찢긴 악보　'+scoreMarks(s.mystery):'';
   }
   const hauntedDoor=m=>m.door==='musicRearDoor'?'뒷문':'앞문';
   function secondNight(s,c,id,filed){
     const m=s.music, chalk=c.chalkNotes,last=c.mirrorNote;
-    const entries=['둘째 밤'],scorePage=m.sealed?filed:entries;
-    scorePage.push(scoreLine(s,id));
+    // Give the three marks their own line next to the seal on small screens.
+    const entries=[m.sealed?'둘째 밤':'둘째 밤 · 찢긴 악보'],scorePage=m.sealed?filed:entries;
+    if(m.sealed)filed.push('찢긴 악보');
+    scorePage.push(scoreMarks(c));
     const pa=c.pa;
     if(pa)(m.sealed || pa.usedAt!=null?filed:entries).push(pa.usedAt!=null?
       '방송실　틀린 음을 한 번 삼킨 뒤 퓨즈가 끊어졌다.':
@@ -873,6 +889,7 @@
       if(supportsPianist(m,id))entries.push('건반의 떨림이 잦아들었다.');
       else if(m.steadyBy===id)entries.push('내 손안에서 추가 떤다. 짝의 손끝에선 건반이 잠잠하다.');
       else if(s.mode==='coop' && m.guardBy===id)entries.push(hauntedDoor(m)+' 너머의 얼굴이 불빛 안에서 멈췄다. 짝이 짚은 건반도 더는 떨리지 않는다.');
+      else if(m.guardBy===id)entries.push('내 불빛 안에서 고리가 멎어도 창가의 추는 계속 흔들렸다.');
       else if(s.mode==='solo')entries.push('피아노 옆 창가에서 추가 흔들릴 때마다 건반이 손끝을 밀어낸다.');
       else entries.push(hauntedDoor(m)+' 틈에서 그 애가 눈을 깜박인다. 창가의 추도, 건반도 한 박자씩 같이 떤다.');
     }
@@ -1183,8 +1200,8 @@
     if(action.startsWith('note:')) {
       if(s.day!==2)return '';
       if(key!=='piano' || m.sealed || !m.startedAt) return '건반에 손이 닿지 않는다.';
-      if(s.mystery.chalkNotes.length!==2)return '악보의 첫 두 칸에 분필 가루만 묻어 있다.';
-      if(!s.mystery.mirrorNote)return '물에 번진 마지막 음이 아직 비어 있다.';
+      const blank=missingPitch(s.mystery);
+      if(blank)return blank;
       if(now<m.hushUntil) return '주변이 고요하다. 첫 연주를 기다리세요.';
       if(m.progress>=3) return mystery().missingSeal(s) || '뚜껑의 붉은 자국이 종이 두 장과 꼭 맞는다.';
       if(!supportsPianist(m,id)) return s.practice?'메트로놈의 추를 멈춰 두면 건반의 떨림이 가라앉습니다.':s.mode==='solo'?'추가 한 번 흔들릴 때마다 건반이 손끝을 밀어낸다.':'문틈의 형체와 메트로놈이 같은 박자로 흔들린다. 혼자서는 건반을 누를 수 없다.';
@@ -1311,12 +1328,12 @@
         if(m.progress===3)return '추는 멎었다. 피아노 뚜껑에 붉은 자국이 번진다.';
         if(m.steadyBy==='stand')return '추는 가운데에 단단히 고정돼 있다. 손을 떼도 건반이 떨리지 않는다.';
         if(m.steadyBy===id) {m.steadyBy=null;m.cue=null;return '메트로놈을 놓았다.';}
-        if(m.steadyBy)return '동료가 추를 잡고 있다. 지금은 내가 건반을 칠 수 있다.';
+        if(m.steadyBy)return '동료가 추를 잡고 있다. 건반 쪽에서 떨림이 가셨다.';
         if(s.mode==='solo'){
           m.steadyBy='stand';
           return '딸깍. 추를 가운데에 고정했다. 이제 두 손이 자유롭다.';
         }
-        m.steadyBy=id; return '추를 붙잡았다. 이 자리에 있는 동안 동료가 건반을 칠 수 있다.';
+        m.steadyBy=id; return '추를 붙잡았다. 내가 이 자리에 있는 동안 짝의 건반이 잠잠해진다.';
       case 'piano':{
         if(m.sealed) return '낡은 피아노가 잠들었다.';
         if(!m.startedAt) return '건반은 움직이지 않는다. 문고리만 박자에 맞춰 떨린다.';
