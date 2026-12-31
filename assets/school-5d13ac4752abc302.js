@@ -95,6 +95,15 @@ const RUBBING=(()=>{
         red(group('rotate(13 139 75)',path('M123 68L129 63V87M138 66Q155 58 151 71L143 75Q154 73 153 81Q151 92 137 86')+
         '<ellipse cx="138" cy="76" rx="31" ry="24"/><ellipse cx="141" cy="73" rx="29" ry="23"/>'))
     },
+    'chalk-last':{
+      mark:'합주부',title:'젖은 분필',
+      line:'난 아래층 거울에 손가락으로 썼어. 위층에서 빨간 분필을 쥔 건 누구야?',
+      ink:group('rotate(5 87 53)',path('M7 12H166V83H7ZM12 17H161V78H12ZM4 83H169V88H4ZM21 82L24 72H55L58 82M66 81L86 78')+
+        repeats(3,i=>group('translate('+(21+47*i)+' 27)',path('M0 0H35V39H0Z')))+
+        path('M29 42L45 35 30 51 46 45 36 58M78 50L94 35 78 40 91 56 77 54M26 59L32 56M94 47L97 44')+
+        red(path('M112 45Q132 25 154 45Q134 62 112 45ZM117 37L121 39M132 30V35M149 38L153 34M125 53V61M143 51V58M135 54V67Q135 73 132 77C124 90 145 90 137 76Z')+
+        circle(133,44,8)+circle(133,44,3)))
+    },
     'handle-pa':{
       mark:'방송부',title:'당직 교대',
       line:'한쪽은 피아노 앞에, 한쪽은 방송실에. 네가 틀려도 내가 먼저 들을게.',
@@ -1607,7 +1616,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     'cloth-left':'자수와 종이를 맞대 보니 갈라진 꽃잎 한쪽만 남는다. 서명 나머지는 원고에 남았을까?',
     'cloth-right':'천 위에서 끊긴 꽃잎이 도장 가장자리에 이어진다. 도장 틈의 가루는 분필보다 거칠다.',
     'left-right':'날짜의 높이가 어긋난다. 글씨를 읽는 쪽에서 찢긴 획부터 맞춰 볼까?',
-    'chalk-last':'칠판의 물방울이 떨어질 자리에 거울의 글씨가 꼭 들어맞는다.',
+    'chalk-last':'거울에 남은 글씨와 칠판 끝의 붉은 글씨. 마지막 획이 똑같이 아래로 흘러내렸다.',
     'chalk-handle':'세 칸짜리 악보와 네 번 반복된 연주. 네 번째는 음표를 세는 숫자가 아니었구나.',
     'handle-last':'맨 끝 물방울은 문고리에 손을 댄 모양으로 번졌다. 유리 건너에서도 내 손을 잡았을까?',
     'chalk-cloth':'천에 수놓은 피아노에도 건반 사이로 분필 가루가 끼어 있었다.',
@@ -1652,8 +1661,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       record(s.items.cloth,'cloth','흰 천의 자수','피아노 곁에서 반으로 갈라진 붉은 꽃잎.');
       record(c.sealLeft,'left','왼쪽 조각','찢긴 도장과 서명. 「마지막 교내 방송」');
       record(c.sealRight,'right','오른쪽 조각','도장 틈에 낀 나뭇가루. 접힌 자리에 「2-B」.');
-      record(c.chalkNotes.length===2,'chalk','칠판','악보 앞의 두 칸. 끝에는 수도꼭지와 거울 그림.');
-      record(c.mirrorNote,'last','거울에 쓴 음','물기가 걷히자 한 음만 남았다.');
+      // If the mirror was wiped first, the board never drew a washbasin.
+      record(c.chalkNotes.length===2,'chalk','칠판',c.mirrorNote?
+        '흰 분필로 쓴 두 음. 맨 끝 한 칸만 붉게 젖어 있다.':'앞의 두 칸에 흰 분필 자국. 끝에는 수도꼭지와 거울 그림.');
+      record(c.mirrorNote,'last','거울에 쓴 음',c.chalkNotes.length?
+        '김을 닦아 내자 유리 안쪽에 한 음만 남았다.':'유리 안쪽에 남은 한 음. 그 옆에 작은 칠판이 그려져 있다.');
       record(c.pullRead,'handle','문고리 쪽지','손을 댄 건 한 번. 같은 곡이 네 번.');
       if(c.pa)record(true,'pa','차단기',c.pa.usedAt!=null?'틀린 음이 울린 순간 퓨즈가 검게 탔다.':
         c.pa.mask?'스위치 하나에 옆 바늘이 따라 움직인다.':'바늘이 모두 누웠다. 잡음 사이로 피아노가 한 번 울렸다.');
@@ -1963,14 +1975,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     const opening=world().floors[door.floor].doors.find(d=>d.room==='music' && d.role===role);
     return {x:opening.x+door.normalX*distance,z:opening.z+door.normalZ*distance,progress,held:false};
   }
+  function missingPitch(c){
+    if(c.chalkNotes.length!==2)return '악보의 첫 두 칸에 분필 가루만 묻어 있다.';
+    return c.mirrorNote?'':'물에 번진 마지막 음이 아직 비어 있다.';
+  }
   function openMusic(s,id,key,now) {
     const m=s.music;
     if(m.sealed) return '열린 문 너머로 고요한 음악실이 보인다.';
     if(m.startedAt){
       if(m.progress===3)return '두 고리가 멎었다. 피아노 뚜껑에 인장을 찍을 시간은 아직 흐르고 있다.';
-      if(m.steadyBy||m.guardBy)return '고리가 잠잠하다. 건반을 누를 수 있다.';
+      if(now<m.hushUntil)return '문 너머가 고요하다. 고리의 떨림까지 뚝 끊겼다.';
+      if(m.steadyBy||m.guardBy){
+        const blank=missingPitch(s.mystery);
+        if(blank)return '고리는 멎었다. '+blank;
+        if(supportsPianist(m,id))return '고리가 멎었다. 피아노 쪽에서 건반이 떨리던 소리도 그쳤다.';
+        if(s.mode==='solo')return '불빛 안에서만 고리가 멎는다. 창가의 추는 아직 흔들린다.';
+        return m.guardBy===id?'내 불빛 안에서 얼굴이 멈췄다. 짝의 건반도 잠잠해졌을까?':
+          '내 손안에서 추가 떤다. 짝의 건반은 이제 잠잠해졌을까?';
+      }
       if(key!==m.door)return '이 고리는 차갑다. '+hauntedDoor(m)+' 쪽에서만 쇠가 부딪힌다.';
-      return '손바닥을 타고 박자가 전해진다. 쪽지 속 추와 같은 박자다.';
+      return s.mystery.pullRead?'손바닥을 타고 박자가 전해진다. 쪽지 속 추와 같은 박자다.':
+        '고리가 떨릴 때마다 옆에 붙은 쪽지가 살짝 들린다.';
     }
     if(s.mode==='coop'){
       const partner=actors(s).find(p=>p.id!==id);
@@ -2552,16 +2577,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       '「유리눈에 동그란 불빛이 맺혀 있을 땐 조용했다. 불빛이 바닥으로 떨어지자 받침대가 한 뼘 가까워졌다.」');
     return entries.join('\n');
   }
+  function scoreMarks({chalkNotes:chalk,mirrorNote:last}){
+    return [chalk[0]||'□',chalk[1]||'□',last||'□'].join('　·　');
+  }
   function scoreLine(s,id){
-    if(s.book!==id || s.day!==2)return '';
-    const {chalkNotes:chalk,mirrorNote:last}=s.mystery;
-    return '찢긴 악보　'+[chalk[0]||'□',chalk[1]||'□',last||'□'].join('　·　');
+    return s.book===id && s.day===2?'찢긴 악보　'+scoreMarks(s.mystery):'';
   }
   const hauntedDoor=m=>m.door==='musicRearDoor'?'뒷문':'앞문';
   function secondNight(s,c,id,filed){
     const m=s.music, chalk=c.chalkNotes,last=c.mirrorNote;
-    const entries=['둘째 밤'],scorePage=m.sealed?filed:entries;
-    scorePage.push(scoreLine(s,id));
+    // Give the three marks their own line next to the seal on small screens.
+    const entries=[m.sealed?'둘째 밤':'둘째 밤 · 찢긴 악보'],scorePage=m.sealed?filed:entries;
+    if(m.sealed)filed.push('찢긴 악보');
+    scorePage.push(scoreMarks(c));
     const pa=c.pa;
     if(pa)(m.sealed || pa.usedAt!=null?filed:entries).push(pa.usedAt!=null?
       '방송실　틀린 음을 한 번 삼킨 뒤 퓨즈가 끊어졌다.':
@@ -2576,6 +2604,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
       if(supportsPianist(m,id))entries.push('건반의 떨림이 잦아들었다.');
       else if(m.steadyBy===id)entries.push('내 손안에서 추가 떤다. 짝의 손끝에선 건반이 잠잠하다.');
       else if(s.mode==='coop' && m.guardBy===id)entries.push(hauntedDoor(m)+' 너머의 얼굴이 불빛 안에서 멈췄다. 짝이 짚은 건반도 더는 떨리지 않는다.');
+      else if(m.guardBy===id)entries.push('내 불빛 안에서 고리가 멎어도 창가의 추는 계속 흔들렸다.');
       else if(s.mode==='solo')entries.push('피아노 옆 창가에서 추가 흔들릴 때마다 건반이 손끝을 밀어낸다.');
       else entries.push(hauntedDoor(m)+' 틈에서 그 애가 눈을 깜박인다. 창가의 추도, 건반도 한 박자씩 같이 떤다.');
     }
@@ -2886,8 +2915,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
     if(action.startsWith('note:')) {
       if(s.day!==2)return '';
       if(key!=='piano' || m.sealed || !m.startedAt) return '건반에 손이 닿지 않는다.';
-      if(s.mystery.chalkNotes.length!==2)return '악보의 첫 두 칸에 분필 가루만 묻어 있다.';
-      if(!s.mystery.mirrorNote)return '물에 번진 마지막 음이 아직 비어 있다.';
+      const blank=missingPitch(s.mystery);
+      if(blank)return blank;
       if(now<m.hushUntil) return '주변이 고요하다. 첫 연주를 기다리세요.';
       if(m.progress>=3) return mystery().missingSeal(s) || '뚜껑의 붉은 자국이 종이 두 장과 꼭 맞는다.';
       if(!supportsPianist(m,id)) return s.practice?'메트로놈의 추를 멈춰 두면 건반의 떨림이 가라앉습니다.':s.mode==='solo'?'추가 한 번 흔들릴 때마다 건반이 손끝을 밀어낸다.':'문틈의 형체와 메트로놈이 같은 박자로 흔들린다. 혼자서는 건반을 누를 수 없다.';
@@ -3014,12 +3043,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ELISE_SCOR
         if(m.progress===3)return '추는 멎었다. 피아노 뚜껑에 붉은 자국이 번진다.';
         if(m.steadyBy==='stand')return '추는 가운데에 단단히 고정돼 있다. 손을 떼도 건반이 떨리지 않는다.';
         if(m.steadyBy===id) {m.steadyBy=null;m.cue=null;return '메트로놈을 놓았다.';}
-        if(m.steadyBy)return '동료가 추를 잡고 있다. 지금은 내가 건반을 칠 수 있다.';
+        if(m.steadyBy)return '동료가 추를 잡고 있다. 건반 쪽에서 떨림이 가셨다.';
         if(s.mode==='solo'){
           m.steadyBy='stand';
           return '딸깍. 추를 가운데에 고정했다. 이제 두 손이 자유롭다.';
         }
-        m.steadyBy=id; return '추를 붙잡았다. 이 자리에 있는 동안 동료가 건반을 칠 수 있다.';
+        m.steadyBy=id; return '추를 붙잡았다. 내가 이 자리에 있는 동안 짝의 건반이 잠잠해진다.';
       case 'piano':{
         if(m.sealed) return '낡은 피아노가 잠들었다.';
         if(!m.startedAt) return '건반은 움직이지 않는다. 문고리만 박자에 맞춰 떨린다.';
