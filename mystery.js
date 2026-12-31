@@ -94,7 +94,7 @@
     11:'「11번.」 종이를 넘기다 누가 속삭인다. 「13번은 결석 처리해.」',
     12:'「12번. 네.」 다음 자리에서 책상을 두 번 친다.',
     14:'「14번.」 아이가 울먹인다. 「제 앞 번호는 왜 건너뛰세요?」',
-    15:'「15번.」 의자 끄는 소리 뒤로 「두 칸만 되감아 봐.」',
+    15:'「15번. 네.」 의자를 끌던 아이가 속삭인다. 「아까 내 앞에 빈자리가 하나 있었어.」',
     16:'「16번. 오늘도 한 명이 비네요.」 누군가 출석부를 거꾸로 넘긴다.'
   };
   function operateTape(s,p,motion,now){
@@ -271,6 +271,7 @@
   }
   // The close-up and the notebook transcribe the same paper. Anything the
   // player sees afterwards (the hand, the stall number) is a separate entry.
+  const clockWarning='「종이 울리는 동안 복도에서 한 발을 내디뎠다. 뒤에서도 한 발.」';
   const papers={
     deskMemo:{
       text:'화장실 수도는 아직도 샌다. 거울에 쓴 번호가 또 지워졌다. 김이 서리면 내 글씨 밑에 누가 쓴 숫자가 올라온다.',
@@ -462,7 +463,7 @@
     }
     if(key==='hallClock'){
       if(m.bookFound)m.clockRead=true;
-      return '4시 44분. 「종이 울리면 복도에서 한 발짝도 떼지 마.」';
+      return '4시 44분. '+clockWarning;
     }
     if(key==='mirrorCode'){
       if(!s.washroom.taps.some(Boolean) || !canRead(s,p,key))return '';
@@ -676,7 +677,6 @@
     }
     return items;
   }
-  // Only the reader at the actual writing can see an undiscovered fragment.
   // The two excerpts are deliberately independent of the hint ladder. Only
   // an actual observation can supply a page. No answer key or future room
   // state is read here, even when a peer hands over the notebook mid-read.
@@ -688,6 +688,16 @@
     'glass-window':'둘 다 유리에 남은 자국이다. 손가락이 먼저 닿은 자리와 나중에 번진 자리가 다르다.',
     'glass-key':'문 아래에 적힌 건 칸 번호였을까, 열쇠 번호였을까?',
     'desk-thread':'청소 일지에 남은 하얀 올. 당번이 쓰던 천이 어디에 걸려 찢어졌을까?',
+    'desk-key':'서윤이의 이름을 읽자 주머니 속 열쇠가 짤랑거렸다. 나는 가만히 있었는데.',
+    'desk-linen':'서윤이의 청소 일지에는 이 천을 빤 날만 적혀 있다. 돌려준 날은 전부 비었다.',
+    'glass-thread':'물기 속에 남은 글씨는 문 아래에서 끊겼다. 타일에 붙은 실은 거기서부터 시작한다.',
+    'glass-log':'유리 너머에 누가 있었을까. 거울에 번진 손자국도, 침대에서 들린 소리도 내 쪽에서 났다.',
+    'linen-thread':'실밥을 잘린 끝에 대 보았다. 자수 사이에 빠진 한 땀이 꼭 맞는다.',
+    'linen-window':'유리에 그려진 모양 그대로 접었더니 수놓은 꽃이 반으로 갈라졌다.',
+    'heart-linen':'이 천을 덮어 보니 피아노 자수가 심장 바로 위에 놓인다. 천 너머로도 박동이 전해진다.',
+    'key-linen':'황동 이빨 사이에 끼인 하얀 올. 천 한 귀퉁이에도 같은 간격으로 이가 빠져 있다.',
+    'heart-key':'가죽표의 약병 도장과 유리문 안쪽의 도장. 잉크가 지워진 모서리까지 똑같다.',
+    'driver-heart':'금속판에 남은 파란 금 위에 드라이버를 놓았다. 손잡이에 묻은 물감은 아직 덜 말랐다.',
     'key-thread':'가죽표를 꿰맨 실은 갈색이다. 열쇠를 감쌌던 게 따로 있었을까?',
     'thread-window':'창에 그려진 천 모서리도 이렇게 풀려 있었다. 그 옆 그림을 어디서 봤더라?',
     'key-log':'두 약병 그림이 꼭 맞는다. 그런데 한밤중에 흰 커튼 뒤에서 뛰던 건 누구 심장이지?',
@@ -702,6 +712,22 @@
     'left-right':'날짜의 높이가 어긋난다. 글씨를 읽는 쪽에서 찢긴 획부터 맞춰 볼까?',
     'chalk-last':'칠판의 물방울이 떨어질 자리에 거울의 글씨가 꼭 들어맞는다.',
     'chalk-handle':'세 칸짜리 악보와 네 번 반복된 연주. 네 번째는 음표를 세는 숫자가 아니었구나.',
+    'handle-last':'맨 끝 물방울은 문고리에 손을 댄 모양으로 번졌다. 유리 건너에서도 내 손을 잡았을까?',
+    'chalk-cloth':'천에 수놓은 피아노에도 건반 사이로 분필 가루가 끼어 있었다.',
+    'cloth-handle':'금이 간 꽃잎 한 장. 그날 문을 잡았던 손에도 빨간 실이 감겨 있었다.',
+    'pa-right':'방송 원고 끝에 남은 네 개의 점. 차단기 눈금 간격과 같다.',
+    'chalk-pa':'칠판의 음을 흉내 내자 움직이지 않던 바늘 하나가 가늘게 떨렸다.',
+    'handle-pa':'문고리를 잡은 손, 스피커 옆에 얹은 손. 두 아이가 떨어져서 같은 떨림을 느꼈다.',
+    'pa-tape':'텅 빈 방송실에서 들린 잡음을 녹음 중에도 들었다. 그때부터 누군가 듣고 있었다.',
+    'register-tag':'출석부 한 줄에 패인 자국이 명찰의 접힌 선과 딱 맞는다. 이름을 반으로 접은 건 누구였지?',
+    'tag-tape':'녹음 속 아이가 대답하기 직전, 천을 펼치는 소리. 실내화 주머니를 열 때 난 소리다.',
+    'mirror-tape':'녹음기에서 이름을 부르자 거울 속 입술이 먼저 움직였다. 대답은 들리지 않았다.',
+    'mirror-register':'출석부의 동그라미를 거울에 비춰 봤다. 빈자리에 누군가 손을 들고 있다.',
+    'shoe-tag':'주머니 끈에 난 매듭이 한쪽 실내화 끈에만 남아 있다. 같은 아이가 묶은 걸까?',
+    'tape-trace':'책상을 두드린 박자를 따라 걷다 멈췄다. 한 번은 내 발소리가 아니었다.',
+    'clock-trace':'시곗바늘이 멈춘 시각에 내 발자국도 멎었다. 그런데 한 줄은 더 이어졌다.',
+    'key-trace':'가죽표의 젖은 모서리에 복도 바닥의 줄무늬가 거꾸로 찍혀 있다.',
+    'latch-register':'출석부를 두 번 눌러 그린 자국. 비상계단의 사슬이 떨던 간격이 손끝에 남는다.',
     'register-tape':'출석부에 그린 동그라미 두 개. 책상을 친 소리도 두 번이었다.',
     'latch-tape':'쇠고리가 부딪힌 간격까지 같다. 테이프의 잡음이라면 벽 너머에서 울릴 리 없는데.',
     'register-shoe':'출석부에서 긁어낸 줄과 한 짝씩 갈라 쓴 반, 번호가 겹친다.',
@@ -714,12 +740,13 @@
     const c=s.mystery,r=c.roll;
     const record=(seen,key,title,text)=>{if(seen)pages.push({key,title,text});};
     if(s.day===1){
-      record(c.deskRead,'desk','당번 쪽지','서윤 · 거울에 쓴 번호가 지워졌다. 숙직실 열쇠는 사라졌는데 멈추면 뒤에서 짤랑거린다.');
-      record(c.paneRead,'window','복도 유리','당번 자리 건너편. 물기 위에 손가락이 지나간 자리.');
+      record(c.deskRead,'desk','당번 쪽지','서윤 · 거울에 쓴 번호가 지워졌다. 숙직실에서 빌린 열쇠는 잃어버렸는데 멈추면 뒤에서 짤랑거린다.');
+      record(c.paneRead,'window','복도 유리',c.paneRead && paneTrace(s));
       record(c.mirrorRead,'glass','세면대 거울','김이 서린 유리. 「03번 칸 · 문 아래」');
-      record(c.clockRead,'clock','괘종시계','4시 44분. 한 발을 내디디자 뒤에서도 한 발.');
+      record(c.clockRead,'clock','괘종시계','4시 44분. '+clockWarning);
       record(c.keyTaken,'key','03번 열쇠','약병이 찍힌 가죽표. 뒤에는 종이 울릴 때 복도에서 겹친 발소리.');
-        record(c.threadRead,'thread','젖은 실밥',fibers[c.ragSpot]?.note);
+      record(c.threadRead,'thread','젖은 실밥',c.threadRead && fibers[c.ragSpot]?.note);
+      record(s.items.cloth,'linen','흰 천','흰 올이 풀린 자리에 피아노 한 대와 갈라진 꽃잎이 수놓여 있다.');
       record(c.broadcastRead,'log','숙직 일지','흰 커튼과 빈 침대. 약병 도장 옆에 쓰다 지운 김서윤의 이름.');
       record(s.items.heart,'heart','심장 뒷면','금속판 위에서 파란 금이 구멍을 만나 끊겼다.');
       record(c.chestPin,'pin','황동 핀','둥근 머리에 일자 홈, 나사산에 묻은 파란 물감.');
@@ -731,24 +758,31 @@
       record(c.chalkNotes.length===2,'chalk','칠판','악보 앞의 두 칸. 끝에는 수도꼭지와 거울 그림.');
       record(c.mirrorNote,'last','거울에 쓴 음','물기가 걷히자 한 음만 남았다.');
       record(c.pullRead,'handle','문고리 쪽지','손을 댄 건 한 번. 같은 곡이 네 번.');
+      if(c.pa)record(true,'pa','차단기',c.pa.usedAt!=null?'틀린 음이 울린 순간 퓨즈가 검게 탔다.':
+        c.pa.mask?'스위치 하나에 옆 바늘이 따라 움직인다.':'바늘이 모두 누웠다. 잡음 사이로 피아노가 한 번 울렸다.');
     }
     if(!r.released){
       record(r.trace,'trace','본뜬 발자국','뒤축에서 두 번째 줄, 고무가 닿지 않은 자리.');
       record(r.shoes,'shoe','실내화','왼쪽에 1-B, 오른쪽에 13. 젖은 밑창 한쪽이 닳았다.');
       record(r.letters[0],'register','출석부','13번의 이름을 긁어내고 빨간 동그라미를 두 번 그렸다.');
       record(r.letters[2],'tape','출석 녹음','13번을 부른 뒤 책상을 두 번 두드렸다.');
-      record(r.eastEchoAt!=null && s.eastLatch?.floor===1,'latch','비상계단','사슬에 걸린 고리. 벽 너머에서 철컥, 철컥.');
+      record(r.eastEchoAt!=null && (r.latchSeen || s.eastLatch?.floor===1),'latch','비상계단','사슬에 걸린 고리. 벽 너머에서 철컥, 철컥.');
       record(r.letters[1],'tag','명찰','붉은 끈 아래 접힌 면. 이름 옆에 그린 화살표.');
       record(r.seen,'mirror','전신거울','거울 속 아이. 「이름을 돌려줘.」');
     }
     const selected=pages.filter(p=>selection.includes(p.key)).slice(0,2);
+    if(selected.length===1){
+      const first=selected[0].key;
+      for(const page of pages)page.linked=Object.hasOwn(connections,[first,page.key].sort().join('-'));
+    }
     let thought='';
     if(selected.length===2){
       const key=selected.map(p=>p.key).sort().join('-');
-      thought=key==='left-right' && !c.sealFit?'모서리를 맞추자 도장 하나가 이어졌다. 꽃잎 사이로 피아노 그림이 비친다.':connections[key]||'두 기록에 함께 남은 흔적이 있을까?';
+      thought=key==='left-right' && !c.sealFit?'모서리를 맞추자 도장 하나가 이어졌다. 꽃잎 사이로 피아노 그림이 비친다.':connections[key]||'겹치는 자국이 없다. 한 장만 바꿔 볼까?';
     }
     return {pages,selected,thought};
   }
+  // Only the reader at the actual writing can see an undiscovered fragment.
   function view(s,id){
     const p=s.players[id],m=s.mystery;
     const visibleChalk=chalkVisible(s,p)?s.music.pattern.slice(0,2):[];
@@ -765,6 +799,6 @@
   }
   root.MYSTERY={create,recorded,targets,label,use,tick,view,evidence,shoeRecord,traceRecord,keyRecord,sealRecord,mirrorVisible,mirrorText,canWipe,wipe,chalkVisible,chalkText,finds,missingSeal,papers,paneTrace,pullWarning,pullLead,pullLit,
     newRoll,rollNotes,rollLead,rollReady,rollRetry,callName,operateTape,turnTag,cabinetDelay,cabinetMoving,loanCard,loanSlip,takeSlip,mirrorBeat,compareRecords,
-    canMix,switchCircuit,fibers,threadVisible};
+    canMix,switchCircuit,fibers,threadVisible,clockWarning};
   if(typeof module!=='undefined' && module.exports)module.exports=root.MYSTERY;
 })(globalThis);

@@ -26,6 +26,16 @@ test('the eye leads the neck and pedestal, a partner freezes all three, and a di
   assert(!m.watched);assert.equal(m.pursuing,p1.id);
   p1.away=true;R.tick(s,start+51000);assert(!m.due && !p1.trapped && !p2.trapped);
 });
+test('returning to the starting mark must not hide the notebook dropped by a captive',()=>{
+  const s=setup(19.5,5.4),p=s.players.p1,m=s.science,home={x:m.x,z:m.z};
+  s.book='p1';s.bookDrop=null;s.mystery.bookFound=true;
+  for(let t=start+100;t<=start+9000;t+=100)R.tick(s,t);
+  assert(range(home,m)>1.5);
+  Object.assign(p,home);
+  for(let t=start+9100;t<=start+30000 && !p.trapped;t+=100)R.tick(s,t);
+  assert(p.trapped && s.bookDrop);assert(range(s.bookDrop,m)>.65);
+  assert(W.canStand(2,home.x,home.z,.01,s.washroom,s.tickAt,m));
+});
 test('the moving plinth replaces the original player collision and cannot cross furniture',()=>{
   for(const [x,z] of [[26.6,5.82],[27.4,5.44],[25.48,2.56],[20.36,.32],[24.3,3.89],[26.8,1.12],[18.2,6.7]]){
     const s=setup(x,z),m=s.science,p=s.players.p1;

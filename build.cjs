@@ -22,6 +22,7 @@ const parts = {
   STALL_PRINT: 'stall-print.js',
   CABINET_CARD: 'cabinet-card.js',
   SLIP_INK: 'slip-ink.js',
+  RUBBING: 'rubbing.js',
   RENDER: 'render.js',
   MUSIC: 'music.js',
   THEME: 'theme.js',

@@ -1094,7 +1094,9 @@
     setText($('soleHint'),study.flip && game.mystery.roll.trace?'밑창을 눌러 자국을 대거나 떼세요. 드래그로 돌릴 수 있습니다.':'드래그하거나 방향키로 돌려 보세요.');
     setText($('traceCompare'),t<0?'오른쪽에 대기':t>0?'발자국 떼기':'왼쪽에 대기');
     setText($('itemLead'),t<0?'한 줄이 남는다. 복도에 찍힌 자국에는 이쪽 뒤축의 두 번째 줄이 없었다.':
-      t>0?'뜯겨 나간 자리까지 딱 맞는다. 종이 울릴 때 내 앞에 멈춰 선 건 1-B의 13번이었다.':
+      t>0?(game.mystery.roll.traceNight===2?
+        '뜯겨 나간 자리까지 딱 맞는다. 내가 멈추고도 한 걸음 더 걸은 건 1-B의 13번이었다.':
+        '뜯겨 나간 자리까지 딱 맞는다. 종이 울릴 때 내 앞에 멈춰 선 건 1-B의 13번이었다.'):
       study.flip && game.mystery.roll.trace?'수첩에 옮긴 마지막 발자국을 한 짝씩 대 보자. 어느 쪽에서 한 줄이 비었지?':
       MYSTERY.shoeRecord(game).lead);
   }
@@ -1950,10 +1952,24 @@
   // Keep pencil marks local. Never repair a missing entry from another
   // player's client or reveal the contents of an unread page.
   let pencil=[];
-  function drawComparison(){
+  function drawComparison(previous){
     const fold=$('comparison'),list=$('recordChoices'),quotes=$('recordPair');
     const {pages,selected,thought}=MYSTERY.compareRecords(game,seat,pencil);
     pencil=pencil.filter(key=>selected.some(entry=>entry.key===key));
+    // Keep an active drag intact across HUD updates. Never build artwork
+    // for a pair the current reader can no longer see.
+    const sheet=$('rubSheet');
+    const pair=selected.length===2?selected.map(p=>p.key).sort().join('-'):'';
+    if(sheet.pair!==pair){
+      sheet.pair=pair;
+      sheet.innerHTML='';
+      sheet.hidden=!pair || !RUBBING.has(pair);
+      sheet.marks=null;
+      if(!sheet.hidden){
+        sheet.marks=previous?.pair===pair?previous.marks:new Set();
+        RUBBING.sheet(pair,sheet,sheet.marks);
+      }
+    }
     fold.hidden=pages.length<2;
     if(fold.hidden){
       fold.open=false;list.innerHTML='';quotes.innerHTML='';list.keysRead='';
@@ -1964,12 +1980,17 @@
       list.keysRead=order;
       list.innerHTML=pages.map(p=>'<button type="button" data-clue="'+p.key+'">'+escapeHtml(p.title)+'</button>').join('');
     }
+    const linked=pages.filter(row=>row.linked).map(row=>row.key);
     for(const button of list.querySelectorAll('[data-clue]')){
+      const match=linked.includes(button.dataset.clue);
+      button.classList.toggle('pencilLink',match);
+      button.setAttribute('aria-label',button.textContent+(match?' · 연필 자국':''));
       button.setAttribute('aria-pressed',String(pencil.includes(button.dataset.clue)));
     }
     const lines=selected.map(p=>'<p><b>'+escapeHtml(p.title)+'</b> '+escapeHtml(p.text)+'</p>').join('');
-    if(quotes.innerHTML!==lines)quotes.innerHTML=lines;
-    setText($('pencilThought'),thought||(selected.length?'옆에 놓을 기록을 하나 더 고르세요.':'기록 두 개를 골라 같은 흔적을 찾아보세요.'));
+    if(quotes.pairText!==lines){quotes.innerHTML=lines;quotes.pairText=lines;}
+    setText($('pencilThought'),thought||(linked.length?'같은 자국이 남은 제목에 연필로 밑줄을 그었다.':
+      selected.length?'아직 맞닿는 흔적을 찾지 못했다.':'기록 두 개를 골라 같은 흔적을 찾아보세요.'));
     $('erasePair').hidden=!selected.length;
   }
   function pickRecord(key){
@@ -1979,9 +2000,9 @@
     else pencil=[...pencil.slice(-1),key];
     drawComparison();
   }
-  function journalText(){
+  function journalText(previous){
     const {current:notes,optional,archive}=RULES.journalPages(game,seat);
-    drawComparison();
+    drawComparison(previous);
     showCue('pageCue','reader');
     $('extraCase').hidden=!optional;
     $('shoeStudy').hidden=!optional || !game.mystery.roll.shoes || game.mystery.roll.released;
@@ -2039,12 +2060,12 @@
     const tray='<div id="collected" role="group" aria-label="수집한 물건 자세히 보기" hidden></div>';
     const compare='<details id="comparison" hidden><summary>단서 대조</summary>'+
       '<div id="recordChoices" role="group" aria-label="대조할 기록 두 개"></div>'+
-      '<div id="recordPair"></div><p id="pencilThought" role="status"></p>'+
+      '<div id="recordPair"></div><p id="pencilThought" role="status"></p><div id="rubSheet" hidden></div>'+
       '<button id="erasePair" data-do="erasePair" hidden>선택 지우기</button></details>';
     modal('journal','괴담 수첩',question+tray+compare+scraps+'<div class="noteBody" id="journalText" aria-live="polite"></div>'+extra+past+'<div class="row"><button id="giveBook" data-do="give">곁의 동료에게 건네기</button></div>','notebook',(game.practice?'':fieldTab(true))+reflect);
     dlg.scrollTop=0;
     showReflection(false);
-    journalText();
+    journalText(back && back.book===game.book && back.day===game.day?back.rubbing:null);
     if(back && back.book===game.book && back.day===game.day){
       if(back.question && back.question===RULES.reflection(game,seat) && back.notes===$('journalText').textContent){
         showReflection(true,Boolean(back.detail && back.detail===RULES.reflection(game,seat,true)));
@@ -2224,7 +2245,8 @@
     if(initial){
       readingPlace=panel==='journal'?{y:dlg.scrollTop,past:$('past').open,extra:$('extraCase').open,
         question:$('question').textContent,detail:$('thoughtDetail').textContent,notes:$('journalText').textContent,
-        compare:$('comparison').open,pencil,book:game.book,day:game.day}:null;
+        compare:$('comparison').open,pencil,book:game.book,day:game.day,
+        rubbing:{pair:$('rubSheet').pair,marks:$('rubSheet').marks}}:null;
       const loan=campaign && MYSTERY.loanSlip(game,seat);
       mapFloor=loan?.mine?2:game?camera.floor:2;
       selectedRoom=game?WORLD.roomAt(camera.floor,camera.x,camera.z)?.id:'music';

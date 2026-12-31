@@ -51,7 +51,7 @@ test('a mirror-first search has a local thread for every cloth location, with no
     getKey(game);
     const page=pages().current;
     assert.match(page,/열쇠가 떨어진 자리.*흰 실/);
-    assert.match(page,trace);assert.match(ask(true),trace);
+    assert.doesNotMatch(page,/대걸레|양옆|세면대/);assert.match(ask(true),trace);
     assert.match(ask(),/실밥.*\?/);
     assert.doesNotMatch(ask()+page,/01번|02번|청소 일지|당번 쪽지|세 번/);
     const save=JSON.parse(JSON.stringify(s));

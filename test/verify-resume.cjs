@@ -35,6 +35,7 @@ function tab(localStorage,clock=performance){
   const duet='globalThis.visit=(s,id)=>{seat=id;game=s;soloClock=s.tickAt;copyPose(own());setPanel("");if(id==="p2")piano();hud(true);};';
   sandbox.paMixerView=paMixerView;
   vm.runInContext(fs.readFileSync(require.resolve('../slip-ink.js'),'utf8'),sandbox);
+  vm.runInContext(fs.readFileSync(require.resolve('../rubbing.js'),'utf8'),sandbox);
   vm.runInContext(client.replace("  window.addEventListener('resize',sceneSize);",harness+glass+team+duet+"  window.addEventListener('resize',sceneSize);"),sandbox);
   return {el,click:id=>el(id).onclick(),hide:()=>listeners.get('pagehide')(),peek:sandbox.peek,coop:sandbox.coop,
     render(t){lastView=null;sandbox.frame(t);return lastView;},
@@ -627,6 +628,11 @@ test('shoe turning and comparing require the two discoveries in the notebook',()
   b.choose('traceCompare');assert.equal(b.view().compare,-1);
   b.choose('traceCompare');assert.equal(b.view().compare,1);
   assert.match(b.el('itemLead').textContent,/1-B의 13번/);
+  assert.match(b.el('itemLead').textContent,/종이 울릴/);
+  b.peek().game.mystery.roll.traceNight=2;
+  for(let i=0;i<3;i++)b.choose('traceCompare');
+  assert.match(b.el('itemLead').textContent,/한 걸음 더/);
+  assert.doesNotMatch(b.el('itemLead').textContent,/종이 울릴/);
   b.choose('resetItem');assert.equal(b.view().compare,0);assert.equal(b.view().flip,false);
   assert.deepEqual([...b.peek().game.mystery.roll.letters],['','','']);
 });

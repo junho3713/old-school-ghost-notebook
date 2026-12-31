@@ -147,6 +147,35 @@ function throughCorridor(camera,b,portal,eyeY){
   }
   return false;
 }
+// A floor cell can straddle two classrooms (e.g. trim or a cupboard
+// mounted in a partition). Keep every opening of *either* room. Assign
+// once at build time, without narrowing the bounds at the cut.
+function floorCellPortal(box,openings,width){
+  if(box.z1<0 || box.x1<0 || box.x2>width)return;
+  let found;
+  for(const gate of openings.values()){
+    const r=gate.room;
+    if(box.z2>=r.z2-.04)return;
+    if(box.x2<r.x1 || box.x1>r.x2)continue;
+    if(!found)found=gate;
+    else found={room:{x1:Math.min(found.room.x1,r.x1),x2:Math.max(found.room.x2,r.x2),z2:r.z2},
+      gaps:found.gaps.concat(gate.gaps)};
+  }
+  return found;
+}
+// Reverse the sight line when the eye is inside a classroom. A box
+// crossing the corridor edge can still be seen from inside the room
+// unless the entire box is beyond one of the two side partitions.
+function outOfRoom(eye,b,gate){
+  const {room,gaps}=gate,depth=room.z2-eye.z;
+  if(depth<.06 || b.z2<=room.z2)return true;
+  if(b.z1<=room.z2+.06 && b.x2>=room.x1-.06 && b.x1<=room.x2+.06)return true;
+  const near=depth/Math.max(depth,b.z1-eye.z),far=depth/(b.z2-eye.z);
+  const a=b.x1-eye.x,d=b.x2-eye.x;
+  const left=eye.x+a*(a<0?near:far),right=eye.x+d*(d>0?near:far);
+  for(const gap of gaps)if(left<=gap[1] && right>=gap[0])return true;
+  return false;
+}
 // At the opaque slab between floors, project the entire target box onto
 // the slab. If that rectangle misses both stairwells no sight line survives.
 // Test the eye height, not the player's floor: they disagree on the return run.
@@ -3133,7 +3162,7 @@ function createSchoolRenderer(canvas) {
       // On the front (+Z) side of the plaque, the reader's right is local +X.
       face([[x-w/2,y+h/2,z],[x+w/2,y+h/2,z],[x+w/2,y-h/2,z],[x-w/2,y-h/2,z]],[0,0,1],'#ffffff',-1,emit,[[u,v],[r,v],[r,b],[u,b]]);
     }
-    function finish(){
+    function finish(openings){
       const blocks=sectioned?[...cells.keys()].sort((a,b)=>a-b).map(k=>cells.get(k)):[data];
       const count=blocks.reduce((n,b)=>n+b.length,0);
       const sections=[];
@@ -3151,6 +3180,12 @@ function createSchoolRenderer(canvas) {
         }
         if(sectioned||template)sections.push({start,count:block.length,x1,x2,y1,y2,z1,z2,portal:block.portal,indoor:sectioned==='floor'});
         start+=block.length;
+      }
+      // Decide before splitting for 16-bit indices. Both halves of a cell
+      // must keep the same visibility, even when one is a very short run.
+      if(openings)for(const box of sections){
+        if(box.count>=1200 && (!box.portal || box.x1<box.portal.room.x1 || box.x2>box.portal.room.x2))
+          box.portal=floorCellPortal(box,openings,WORLD.width);
       }
       const mesh=!wideIndices && used>65535?shortGeometry(vertices,used,indices,sections):
         geometry(vertices.subarray(0,used*13),indices,sections);
@@ -4526,7 +4561,7 @@ function createSchoolRenderer(canvas) {
         for(const x of [-.409,.409])glazing(x,1.409,.318,.726,1.445,'#98ad9e');
       }
     }
-    return {opaque:m.finish(),glass:g.finish(),placements:uploadPlacements(groups)};
+    return {opaque:m.finish(portals[floor]),glass:g.finish(),placements:uploadPlacements(groups)};
   }
   function buildStairs(){
     const m=meshBuilder(true),{box:B,beam,face:F}=m;
@@ -5478,7 +5513,8 @@ function createSchoolRenderer(canvas) {
       gl.uniform1f(uniforms.spareTorch,0);
     }
   }
-  let viewPlanes=[],viewRoom=null,viewEye,viewHeight=0;
+  let viewPlanes=[],viewRoom=null,viewEye,viewHeight=0,viewGate,viewRevision=0;
+  let previousView;
   // Solid partitions run from the outside wall to the corridor.
   // Keep every box straddling a wall or reaching a corridor opening.
   function behindPartition(x1,x2,z2){
@@ -5486,31 +5522,44 @@ function createSchoolRenderer(canvas) {
   }
   function inView(b,floorY=0,indoor=b.indoor){
     if(behindPartition(b.x1,b.x2,b.z2))return false;
+    for(let p=0;p<viewPlanes.length;p++){
+      const plane=viewPlanes[p],i=plane[0],j=plane[1],k=plane[2];
+      if(i*(i>0?b.x2:b.x1)+j*(floorY+(j>0?b.y2:b.y1))+k*(k>0?b.z2:b.z1)<plane[3]-.04)return false;
+    }
     if(b.portal && !throughCorridor(viewEye,b,b.portal,viewHeight-floorY))return false;
     if(indoor){
+      if(viewGate && floorY===(previousView.floor-1)*rise && !outOfRoom(viewEye,b,viewGate))return false;
       if(!throughFoyer(viewEye,b,foyer,foyerDoor))return false;
       if((floorY===0?viewHeight>rise:viewHeight<rise) &&
         !throughStairwell(viewEye,viewHeight,b,floorY,rise,WORLD.stairs))return false;
     }
-    for(const [i,j,k,d] of viewPlanes){
-      if(i*(i>0?b.x2:b.x1)+j*(floorY+(j>0?b.y2:b.y1))+k*(k>0?b.z2:b.z1)<d-.04)return false;
-    }
     return true;
   }
-  function drawSections(mesh,floorY){
-    let first=0,count=0;
-    if(mesh.elements)gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.elements);
-    function flush(){
-      gl.drawElements(gl.TRIANGLES,count,mesh.bytes===4?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT,first*mesh.bytes);
-      count=0;
-    }
-    for(const b of mesh.sections){
+  // Static floor sections and repeated furniture both use contiguous
+  // ranges. Keep just the most recent list (in indices or instances).
+  // Moving objects, illumination and reflections still update each frame.
+  function visibleRanges(group,boxes,floorY){
+    const cache=group.visible??={runs:new Uint32Array(2*boxes.length)};
+    if(cache.frame===viewRevision && cache.room===viewRoom && cache.gate===viewGate && cache.base===floorY)return cache;
+    let end=0,used=0,open=false;
+    for(const b of boxes){
       if(inView(b,floorY)){
-        if(!count)first=b.start;
-        count+=b.count;
-      }else if(count)flush();
+        if(!open)cache.runs[used++]=end;
+        open=true;
+      }else if(open){cache.runs[used++]=end;open=false;}
+      end+=b.count;
     }
-    if(count)flush();
+    if(open)cache.runs[used++]=end;
+    cache.frame=viewRevision;cache.room=viewRoom;cache.gate=viewGate;cache.base=floorY;cache.used=used;
+    return cache;
+  }
+  function drawSections(mesh,floorY){
+    const {runs,used}=visibleRanges(mesh,mesh.sections,floorY);
+    if(!used)return;
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.elements);
+    for(let i=0;i<used;i+=2){
+      gl.drawElements(gl.TRIANGLES,runs[i+1]-runs[i],mesh.bytes===4?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT,runs[i]*mesh.bytes);
+    }
   }
   function useVertices(mesh){
     if(mesh.buffer!==lastBuffer){
@@ -5532,28 +5581,20 @@ function createSchoolRenderer(canvas) {
       gl.enableVertexAttribArray(attr);
       batches.vertexAttribDivisorANGLE(attr,1);
     }
-    for(const {boxes,model,start} of placements.list){
-      let bound=false,first=-1,cursor=0;
-      for(let i=0;i<=boxes.length;i++){
-        const box=boxes[i],end=cursor;
-        if(box)cursor+=box.count;
-        if(box&&inView(box,y)){
-          if(first<0)first=end;
-          continue;
-        }
-        if(first<0)continue;
-        if(!bound){
-          useVertices(model);
-          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,model.elements);
-          gl.bindBuffer(gl.ARRAY_BUFFER,placements.buffer);
-          bound=true;
-        }
+    for(const group of placements.list){
+      const {boxes,model,start}=group;
+      const {runs,used}=visibleRanges(group,boxes,y);
+      if(!used)continue;
+      useVertices(model);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,model.elements);
+      gl.bindBuffer(gl.ARRAY_BUFFER,placements.buffer);
+      for(let i=0;i<used;i+=2){
+        const first=runs[i],end=runs[i+1];
         // Point at a contiguous visible run. No buffer updates when walking.
         const byte=(start+8*first)*4;
         gl.vertexAttribPointer(placementAttrs[0],4,gl.FLOAT,false,32,byte);
         gl.vertexAttribPointer(placementAttrs[1],4,gl.FLOAT,false,32,byte+16);
         batches.drawElementsInstancedANGLE(gl.TRIANGLES,model.count,model.bytes===4?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT,0,end-first);
-        first=-1;
       }
     }
     for(const attr of placementAttrs){
@@ -5785,10 +5826,17 @@ function createSchoolRenderer(canvas) {
     const height=Math.round(rect?rect.h*scaleY:canvas.height*(camera.cropY||1));
     if(!width||!height||!plans[floor])return;
     const syScale=rect?2*paRack.lens:1.48,sx=syScale*height/width;
-    viewPlanes=[[-cy*sx,0,sy*sx],[cy*sx,0,-sy*sx],[-sy*sp*syScale,cp*syScale,-cy*sp*syScale],
-      [sy*sp*syScale,-cp*syScale,cy*sp*syScale]].map(([i,j,k])=>{
-        i+=sy*cp;j+=sp;k+=cy*cp;return [i,j,k,i*x+j*y+k*z];
-      });
+    viewGate=null;
+    const prev=previousView;
+    if(!prev || prev.x!==x || prev.y!==y || prev.z!==z || prev.floor!==floor || prev.pitch!==pitch ||
+       prev.yaw!==yaw || prev.sx!==sx || prev.syScale!==syScale){
+      previousView={x,y,z,floor,pitch,yaw,sx,syScale};
+      viewRevision++;
+      viewPlanes=[[-cy*sx,0,sy*sx],[cy*sx,0,-sy*sx],[-sy*sp*syScale,cp*syScale,-cy*sp*syScale],
+        [sy*sp*syScale,-cp*syScale,cy*sp*syScale]].map(([i,j,k])=>{
+          i+=sy*cp;j+=sp;k+=cy*cp;return [i,j,k,i*x+j*y+k*z];
+        });
+    }
     gl.viewport(rect?Math.round(rect.x*scaleX):0,canvas.height-height-(rect?Math.round(rect.y*scaleY):0),width,height);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.uniform2f(uniforms.scale,sx,syScale);
@@ -5903,6 +5951,7 @@ function createSchoolRenderer(canvas) {
       lightsUploaded=true;
     }
     viewRoom=WORLD.floors[floor].rooms.find(r=>r.z1===0 && x>r.x1 && x<r.x2 && z<r.z2-.06);
+    if(viewRoom && z>=0 && !/^(stairs|east)/.test(viewRoom.id))viewGate=portals[floor].get(viewRoom.id);
     const visitor=prepareLockup(camera,game,gameNow??game?.tickAt??0);
     const nearby=WORLD.stairAt(x,z,4.0),other=floor===1?2:1;
     // The only opening between stories is the stairwell. Stay conservative

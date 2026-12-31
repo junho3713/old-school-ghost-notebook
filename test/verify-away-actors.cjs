@@ -29,6 +29,24 @@ function music(){
   return s;
 }
 
+test('a missing partner cannot start a fresh performance, even on the deadline tick',()=>{
+  for(const absent of ['away','trapped','timeout']){
+    const s=music(),p=s.players.p2;
+    at(s,'p2','piano');
+    if(absent!=='timeout'){
+      R.tick(s,R.finalDeadline(s.music));
+      p.trapped=false;p[absent]=true;
+    }
+    const result=R.step(s,'p1',null,'use',R.finalDeadline(s.music)||s.tickAt+50);
+    assert.equal(s.music.startedAt,0);
+    assert.match(result.notice,absent==='away'?/돌아와/:/2-B/);
+    assert.doesNotMatch(R.context(s,'p1').label,/시작/);
+    if(absent==='timeout')assert(p.trapped);
+    p.away=p.trapped=false;
+    act(s);assert(s.music.startedAt);
+  }
+});
+
 test('only occupied corridors can arm the dismissal bell or leave a trail',()=>{
   const s=pair(),{p1,p2}=s.players;
   s.mystery.keyTaken=true;

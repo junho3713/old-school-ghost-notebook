@@ -123,6 +123,18 @@ test('the upstairs release still works before the notebook, and the practice roo
   assert(!practice.eastOpen);
 });
 
+test('checking the lower chain leaves a record after the upper latch opens',()=>{
+  for(const seen of [true,false]){
+    const s=setup(),p=s.players.p1;
+    if(seen){aim(p,'east1');press(s);}
+    aim(p,'rollTape');rewind(s);press(s,'tape:play');
+    const found=()=>M.compareRecords(s,'p1').pages.some(page=>page.key==='latch');
+    assert.equal(found(),seen);
+    aim(p,'east2');press(s);
+    assert(s.eastOpen);assert.equal(found(),seen);
+  }
+});
+
 test('day two accepts a recorded syllable from older saves and restart clears the latch',()=>{
   const s=setup();
   s.day=2;

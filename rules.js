@@ -263,6 +263,11 @@
       if(key!==m.door)return '이 고리는 차갑다. '+hauntedDoor(m)+' 쪽에서만 쇠가 부딪힌다.';
       return '손바닥을 타고 박자가 전해진다. 쪽지 속 추와 같은 박자다.';
     }
+    if(s.mode==='coop'){
+      const partner=actors(s).find(p=>p.id!==id);
+      if(partner?.trapped)return '2-B에서 사물함이 덜컹거린다. 먼저 동료를 꺼내 줘야 한다.';
+      if(!isFree(partner))return '맞은편에 손자국 하나가 비어 있다. 동료가 돌아와야 문고리가 돈다.';
+    }
     if(!s.book) return '손잡이에 새겨진 무늬가 수첩 표지와 같다. '+notes(s,id);
     Object.assign(m,{startedAt:now,hushUntil:now+900,round:1,due:now+900+rounds[0],
       door:key,playerStarted:id,shadow:shadowPosition(S(key),0)});
@@ -566,8 +571,8 @@
     g.strikeAt??=Math.max(g.due,now+850);
     if(now<g.strikeAt)return;
     capture(s,p,now);
-    const empty=free.every(q=>q.trapped || q.floor!==2 ||
-      Math.hypot(q.x-anchor.targetX,q.z-anchor.targetZ)>.65);
+    const clear=q=>q?.floor!==2 || Math.hypot(q.x-anchor.targetX,q.z-anchor.targetZ)>.65;
+    const empty=clear(s.bookDrop) && free.every(q=>q.trapped || clear(q));
     if(empty){
       placeCast(s,anchor.targetX,anchor.targetZ,now);
       Object.assign(g,{yaw:0,neck:0,gaze:0,bow:0});
@@ -719,7 +724,8 @@
       return result(key,s.mode==='solo'?'메트로놈 추 고정하기':'메트로놈 추 붙잡기');
     }
     if(!key)return result(null,'','');
-    const handleLabel=s.music.sealed?'음악실 문 살피기':s.music.startedAt?'음악실 문틈 살피기':'문고리 잡고 연주 시작';
+    const handleLabel=s.music.sealed?'음악실 문 살피기':s.music.startedAt?'음악실 문틈 살피기':
+      !s.book || (s.mode==='coop' && !isFree(other))?'음악실 문고리 살피기':'문고리 잡고 연주 시작';
     const labels={musicDoor:handleLabel,musicRearDoor:handleLabel,east2:'비상계단 빗장 풀기',washKnock:'문 두드리기',
       rescue:'가운데 철문을 열어 동료 구출하기',
       exit:(s.science.sealed && s.music.sealed)?'현관문 열고 탈출하기':'현관 봉인 확인',
@@ -814,12 +820,7 @@
         s.items.cloth?'세 줄의 물자국 옆에 그려진 흰 천을 찾았다.':mystery().paneTrace(s));
     }else if(c.keyTaken && !c.threadRead && !s.items.cloth){
       // A mirror-first search can bypass the cleaning log entirely.
-      const thread={
-        ragRack:'젖은 흰 실밥에 대걸레에서 빠진 회색 올이 엉켜 있다.',
-        ragStall1:'타일에 흰 실밥이 띄엄띄엄 붙어 있다. 세면대 물소리가 가까워질수록 실밥이 많아진다.',
-        ragStall2:'흰 실밥이 끊긴 문턱에 물이 고였다. 양옆 칸에서 빗장이 동시에 울렸다.'
-      }[c.ragSpot];
-      entries.push('','열쇠가 떨어진 자리　'+thread);
+      entries.push('','열쇠가 떨어진 자리　이빨에 걸린 흰 실밥이 끊어졌다. 다른 쪽 끝은 아직 타일에 붙어 있다.');
     }
     if(c.threadRead){
       const fiber=mystery().fibers[c.ragSpot];
@@ -832,7 +833,7 @@
       const past=s.bell && s.tickAt>=s.bell.endAt;
       const tag=mystery().keyRecord(s);
       (past?filed:entries).push('',tag?'하교 방송 · '+(c.clockRead?'괘종시계와 ':'')+'03번 열쇠 꼬리표 뒷면':'하교 방송 · 오후 4시 44분',
-        tag?tag.backNote:'시계 밑에 새긴 글씨　「종이 울리는 동안 복도에서 한 발을 내디뎠다. 뒤에서도 한 발.」');
+        tag?tag.backNote:'시계 밑에 새긴 글씨　'+mystery().clockWarning);
     }
     if(c.broadcastRead){
       (s.items.heart?filed:entries).push('','숙직 일지에 눌린 글씨',broadcastLog.text,broadcastLog.margin);
@@ -856,6 +857,7 @@
     if(pa)(m.sealed || pa.usedAt!=null?filed:entries).push(pa.usedAt!=null?
       '방송실　틀린 음을 한 번 삼킨 뒤 퓨즈가 끊어졌다.':
       !pa.mask?'방송실　바늘이 전부 왼쪽으로 누웠다. 잘못 친 음 하나쯤은 들리지 않을 거야.':
+      m.startedAt?'방송실　첫 음이 울린 뒤로는 스위치가 꼼짝도 하지 않는다.':
       '방송실　「하나만 내렸는데 옆 바늘도 움직였다. 그날 모든 회선이 잠잠해졌을 때 그 애가 문밖을 지나갔다.」');
     if(lastRollPending(s))entries.push('현관 빗장이 풀렸다. 피아노가 멎은 뒤에도 거울 속 아이는 손을 들고 있다.');
     else if(m.sealed)entries.push('아래층 현관에서 빗장이 풀리는 소리가 났다.');
@@ -897,6 +899,7 @@
     return entries.join('\n');
   }
   function bookLocation(s){
+    if(s.players[s.book]?.away)return '수첩을 든 동료와 연락이 끊겼다. 다시 연결되면 건네받을 수 있다.';
     if(s.book)return '수첩은 동료가 들고 있다. 곁에서 건네받을 수 있다.';
     const drop=s.bookDrop;
     if(!drop || drop.id)return '현관 벤치에 낡은 수첩이 놓여 있었다.';
@@ -1275,6 +1278,7 @@
           s.eastLatch={floor:1,at:now};
           return '위층에서 걸어 둔 사슬이 팽팽하다. 자물쇠 오른쪽에 긁힌 자국이 두 줄 있다.';
         }
+        if(s.eastLatch?.floor===1)s.mystery.roll.latchSeen=true;
         s.eastLatch={floor:p.floor,at:now};
         s.eastOpen=true;
         if(s.mode==='coop')addLog(s,'동쪽 비상계단의 사슬이 풀렸다.');
