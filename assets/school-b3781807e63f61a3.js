@@ -6869,7 +6869,7 @@ function createSchoolRenderer(canvas) {
         // on the neck pin, independently of the torso and the cardiac socket.
         if(surface.y < -13.5){
           vec3 centre=vec3(${vec3Text(SCHOOL_PROPS.castPivots.slice(3))});
-          mat2 glance=turnY(castPose.z),tilt=turnY(-castPose.w);
+          mat2 glance=turnY(castPose.z),tilt=turnY(-.4*castPose.y);
           localPos-=centre;
           localPos.yz=tilt*localPos.yz;
           localPos.xz=glance*localPos.xz;
@@ -6885,7 +6885,8 @@ function createSchoolRenderer(canvas) {
         localPos+=pivot;
         localNormal.yz=nod*localNormal.yz;
         localNormal.xz=twist*localNormal.xz;
-        material.y=0.;
+        // Only the glass eye keeps its joint tag when a beam holds the cast.
+        material.y=surface.y < -13.5 ? -14.*castPose.w : 0.;
       }else if(surface.y < -10.5){
         // Glove, barrel and glass pivot together on the rescuer's right wrist.
         mat2 tilt=mat2(wristTilt.x,-wristTilt.y,wristTilt.y,wristTilt.x);
@@ -7523,7 +7524,20 @@ function createSchoolRenderer(canvas) {
           paint*=(.89+.18*smoothstep(.045,.24,dye.r))*(.89+.11*roots);
           paint=mix(paint,min(paint,vec3(.104,.100,.116)+dye*.72),1.-roots);
         }
-        if(m<22.5 && q.z>.13){
+        if(abs(style.y+14.)<.5){
+          // Millimetres from the glass pivot, before the eye and neck turn.
+          // The clamp below the face reflects lower than a handheld beam.
+          vec3 glass=(q-vec3(${vec3Text(SCHOOL_PROPS.castPivots.slice(3))}))*1000.;
+          vec2 lens=glass.xy-vec2(-6.7,.8);
+          lens.x-=(glass.z-22.)*.29;
+          float front=smoothstep(13.,20.,glass.z)*smoothstep(.05,.6,dot(normalize(normal),view));
+          float clampLight=step(.5,spareTorch);
+          float spot=length(lens-vec2(-1.8,mix(2.3,-1.7,clampLight)))/(2.5+min(3.,sqrt(d2)*1.5));
+          float core=1.-smoothstep(.48,1.,spot);
+          float bloom=1.-smoothstep(0.,2.5,spot);
+          paint*=1.-.52*front*(1.-smoothstep(3.,4.5,length(lens)));
+          paint+=mix(vec3(1.,.964,.84),vec3(1.,.78,.43),clampLight)*front*(2.4*core+.26*bloom);
+        }else if(m<22.5 && q.z>.13){
           // The upper lid darkens the exposed cornea, even as the iris rotates.
           vec2 eyeOffset=q.xy-vec2(-.07117,1.60392);
           vec2 underLid=vec2(dot(eyeOffset,vec2(.923,.386)),dot(eyeOffset,vec2(-.386,.923)));
@@ -12241,7 +12255,8 @@ function createSchoolRenderer(canvas) {
         const yaw=ritual?0:unit?.yaw||0;
         const bare=ritual?ritual.lift>.26:!unit?.sealed;
         if(ritual)gl.uniform4f(uniforms.castPose,0,0,0,0);
-        else gl.uniform4f(uniforms.castPose,unit?.neck||0,unit?.bow||0,unit?.gaze||0,.4*(unit?.bow||0));
+        else gl.uniform4f(uniforms.castPose,unit?.neck||0,unit?.bow||0,unit?.gaze||0,
+          game?.day===1 && !unit?.sealed && (fixed || unit?.watched)?1:0);
         if(fixed)gl.uniform1f(uniforms.spareTorch,1);
         if(bare)bind(actors.model,modelX,rise,modelZ,yaw);
         if(unit?.sealed){
