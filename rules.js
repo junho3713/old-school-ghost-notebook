@@ -1395,6 +1395,10 @@
     const scrap=key==='sealLeft'||key==='sealRight';
     const firstPickup=(key==='stallKey'||key==='wetTrace'||scrap) && !mystery().recorded(s,key);
     const notice=interact(s,id,key,action,now);
+    // Watching the shadow is a private inspection. It must never arm the bell
+    // or grant a footprint. The actual warning can be read before the book.
+    if(action==='use' && key==='hallClock' && notice && (p.lamp || s.lights.entrance))
+      return {notice,examined:key,teleport:false};
     if(action==='use' && key==='paMixer' && mystery().canMix(s,p))
       return {notice,examined:key,teleport:false};
     if(action==='use' && key==='pullNote' && mystery().pullLit(s,p))

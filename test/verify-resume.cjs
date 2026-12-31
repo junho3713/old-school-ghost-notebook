@@ -30,7 +30,8 @@ function tab(localStorage,clock=performance){
     window:{addEventListener:(k,f)=>listeners.set(k,f)},matchMedia:()=>({matches:false}),
     createSchoolRenderer:()=>({draw(view){lastView=view;}}),requestAnimationFrame:noop,setTimeout:noop,clearTimeout:noop});
   const harness='globalThis.peek=()=>({game,soloClock,panel});globalThis.coop=()=>{game=RULES.create("coop");session={};};globalThis.studyView=closeUp;globalThis.captiveView=lockupCamera;globalThis.turn=look;';
-  const glass='globalThis.glassView=glassCamera;globalThis.finishSweep=()=>advanceSweep(performance.now()+1500);';
+  const glass='globalThis.glassView=glassCamera;globalThis.finishSweep=()=>advanceSweep(performance.now()+1500);'+
+    'globalThis.hazard=(s,t)=>{game=s;seat="p1";session={};copyPose(own());bellHud(t);};';
   const team='globalThis.drawPeers=peers;globalThis.frame=drawFrame;globalThis.playPose=pose;globalThis.castAt=(id,t)=>{seat=id;copyPose(own());setPanel("");castHud(t);};';
   const duet='globalThis.visit=(s,id)=>{seat=id;game=s;soloClock=s.tickAt;copyPose(own());setPanel("");if(id==="p2")piano();hud(true);};';
   sandbox.paMixerView=paMixerView;
@@ -49,7 +50,7 @@ function tab(localStorage,clock=performance){
       if(action==='pointerdown')pads[clientX].onpointerdown(e);
       else listeners.get(action)(e);
     },
-    glass:sandbox.glassView,finishSweep:sandbox.finishSweep,
+    glass:sandbox.glassView,finishSweep:sandbox.finishSweep,hazard:sandbox.hazard,
     tap:(x,y,type='pointerup')=>{
       const e={pointerId:2,button:0,buttons:1,target:el('overlay'),clientX:x,clientY:y,preventDefault:noop};
       el('overlay').onpointerdown(e);listeners.get(type)({...e,type,buttons:0});
@@ -70,6 +71,45 @@ function tab(localStorage,clock=performance){
     examine:item=>listeners.get('dialog-click')({target:{closest:()=>({dataset:{item}})}}),
     choose:action=>listeners.get('dialog-click')({target:{closest:()=>({dataset:{do:action}})}})};
 }
+test('tilting the clock light uses local presentation time and never starts or records the real bell',()=>{
+  const {face}=require('./verify-school-ritual.cjs'),spot=WORLD.spots.hallClock;
+  const s=RULES.create('solo',1000);
+  Object.assign(s.players.p1,{floor:1,x:spot.x,z:spot.z,lamp:true},face(spot,spot));
+  for(const found of [false,true]){
+    if(found){s.book='p1';s.bookDrop=null;s.mystery.bookFound=true;}
+    let now=2000;
+    const b=tab(storage(s),{now:()=>now});
+    b.click('continueSolo');b.click('use');
+    const {game,panel,soloClock}=b.peek();
+    assert.equal(panel,'inspect');assert.equal(game.mystery.clockRead,found);
+    assert.equal(b.view().regulator.shift,0);
+    const before=JSON.stringify(game);
+    b.choose('tiltClock');
+    for(const [elapsed,shift,marks] of [[1000,1,0],[2000,2,1],[3100,3,1],[3200,3,2],[10000,10,2],[30000,10,2]]){
+      now=2000+elapsed;
+      const view=b.view();
+      assert.equal(view.regulator.shift,shift);assert.equal(view.regulator.marks,marks);
+    }
+    assert.match(b.el('clockLine').textContent,/열 칸/);
+    assert.equal(b.peek().soloClock,soloClock);
+    assert.equal(JSON.stringify(game),before);assert(!game.bell && !game.mystery.roll.trace);
+    b.choose('tiltClock');assert.equal(b.view().regulator.marks,0);
+    b.key('KeyE');assert.equal(b.peek().panel,'');
+  }
+});
+test('the real cooperative bell remains legible while a partner is reading in a safe room',()=>{
+  const b=tab(storage()),s=RULES.create('coop',1000);
+  RULES.addPlayer(s,1000);s.mystery.keyTaken=true;
+  Object.assign(s.players.p2,{floor:1,x:14,z:9.6});
+  RULES.tick(s,1100);
+  b.visit(s,'p1');b.click('bookBtn');assert.equal(b.peek().panel,'journal');
+  b.hazard(s,1100);assert(!b.el('readingBell').hidden);
+  assert.match(b.el('readingTime').textContent,/하교 종까지/);
+  assert.match(b.el('readingCall').textContent,/복도로/);
+  b.hazard(s,s.bell.ringAt);assert.match(b.el('readingTime').textContent,/10초/);
+  b.hazard(s,s.bell.endAt);assert.match(b.el('readingCall').textContent,/멎었다/);
+  b.hazard(s,s.bell.endAt+3000);assert(b.el('readingBell').hidden);
+});
 test('two muted screens exchange just the current mark by button, keyboard and open journal',()=>{
   const {face}=require('./verify-school-ritual.cjs');
   const reader=tab(storage()),pianist=tab(storage());

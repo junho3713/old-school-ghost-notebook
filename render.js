@@ -5090,6 +5090,40 @@ function createSchoolRenderer(canvas) {
     exitBinding.print('charm',[[x-.061,1.706,.317],[x+.062,1.693,.317],[x+.095,1.152,.36],[x-.036,1.16,.36]],[0,0,1]);
   }
   const lockMesh=exitBinding.finish();
+  // Both hands and the red second hand belong to the Blender model.
+  // Its extra shadow lives between the printed dial and the brass spindle.
+  // Allocate the three small meshes only on first inspection.
+  let dialInk;
+  function clockInk(){
+    const shade=meshBuilder();
+    shade.face([[-.002,-.039,0],[.002,-.039,0],[.0018,.187,0],[-.0018,.187,0]],[0,0,1],'#442924');
+    shade.face([[0,.194,0],[-.005,.17,0],[.005,.17,0]],[0,0,1],'#442924');
+    function shoe(right){
+      const m=meshBuilder(),side=right?-1:1,scale=right?.00087:.00107;
+      const xy=(a,b)=>[(right?-.046:-.093)+side*(a-.094*b)*scale,
+        (right?.042:-.06)+(b+.094*a)*scale,0];
+      // Rubber ribs are separated by bare enamel, including the missing
+      // second heel bar on the smaller shoe from the lost property shelf.
+      const widths=[7,11,13,14,14,13,12,11,10,9,8,8,9,10,10,10,9,7];
+      for(let i=0;i<widths.length-1;i++){
+        if(i===11 || (right && i===13))continue;
+        const y=36-i*4.2,top=widths[i],base=widths[i+1];
+        const l=i<8?-1.3:i<13?2:0;
+        const mark=[xy(l-base,y-3.25),xy(l+base,y-3.25),xy(l+top,y),xy(l-top,y)];
+        m.face(right?mark.reverse():mark,[0,0,1],right?'#713a2c':'#473930');
+      }
+      return m.finish();
+    }
+    return {shadow:shade.finish(),first:shoe(false),echo:shoe(true)};
+  }
+  function drawClockInk({shift,marks}){
+    const {targetX:x,targetY:y,targetZ:z}=WORLD.spots.hallClock;
+    const ink=dialInk??=clockInk();
+    const angle=Math.atan2(.108,.151)+shift*Math.PI/30;
+    bind(ink.shadow,x,y,z+.002,0,-angle);
+    if(marks)bind(ink.first,x,y,z+.001);
+    if(marks>1)bind(ink.echo,x,y,z+.001);
+  }
   const seal=meshBuilder();
   const stripY=x=>1.24+(x/piano.w+.48)*.68+.006;
   function paperMark(x,z,w,d,color,level=0){
@@ -5994,6 +6028,7 @@ function createSchoolRenderer(canvas) {
       drawDutyPane(game.mystery,clock);
     else gl.uniform4f(uniforms.dutyGlass,0,0,0,0);
     if(floor===1||nearStairs){
+      if(camera.regulator)drawClockInk(camera.regulator);
       if(escape || inView(exitBounds)){
         for(const [index,leaf] of gateLeaves.entries()){
           const side=1-2*index;

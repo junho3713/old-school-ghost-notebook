@@ -193,6 +193,25 @@ body:has(#overlay:not([hidden]) .rollDialog) :is(header,#hud>:not(#bellCue),.vig
 }
 #bellCue[data-phase="ring"] {--signal:#ff9c82}
 #bellCue[data-phase="clear"] {--signal:#bdd7bc}
+/* This small strip stays outside the inert HUD while a partner can still
+   trigger the real bell. Leave the reticle and paper actions untouched. */
+#readingBell {
+  position:fixed; z-index:8; top:env(safe-area-inset-top,0px); left:50%; transform:translateX(-50%);
+  display:flex; align-items:baseline; gap:.9em; padding:.38rem .9rem; background:#121714f5;
+  border-bottom:1px solid #92734f; color:#ffce94; font:600 clamp(.74rem,3.45vw,.88rem) var(--sans);
+  font-variant-numeric:tabular-nums; white-space:nowrap; pointer-events:none;
+}
+#readingBell[data-phase="ring"] {color:#ffa991}
+#readingBell[data-phase="clear"] {color:#b9d5bd}
+#readingBell strong {font-family:var(--serif);color:#f3efdb}
+@media(min-width:681px){
+  body:has(#dialog.evidence) #readingBell {left:30.5%}
+}
+.clockStudy #clockLine {min-height:4.6em}
+@media(max-width:680px){
+  .clockStudy #clockLine {min-height:3em}
+  .clockStudy .row button {min-height:44px}
+}
 #bellCue small {color:var(--signal);font:600 .8rem var(--sans);font-variant-numeric:tabular-nums;letter-spacing:.08em}
 #bellCue strong {display:block;margin-top:.32rem;color:#f7edda;font:600 clamp(1.05rem,3vw,1.35rem) var(--serif)}
 @media(max-width:1070px){#bellCue:not([hidden])~.mission{visibility:hidden}}

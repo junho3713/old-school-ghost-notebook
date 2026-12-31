@@ -520,6 +520,7 @@
     $('home').hidden = name!=='home'; $('hud').hidden = !game || name==='home' || cinematic;
     $('pause').hidden = !game || cinematic; $('overlay').hidden = !name || name==='home';
     $('hud').inert=!$('overlay').hidden;
+    $('readingBell').hidden=true;
     if(!$('overlay').hidden){dlg.className='';dlg.focus({preventScroll:true});}
   }
   function modal(name,title,body,cls='',actions='') {
@@ -798,7 +799,8 @@
       else if(panel==='piano' && previous.mystery.pa?.usedAt==null && game.mystery.pa?.usedAt!=null)fuseClick();
       else if(result.examined && !panel)inspect(result);
       else if(panel==='inspect' && inspected==='looseThread' && (teleported || !MYSTERY.threadVisible(game,own())))closePanel(false);
-      else if((deck||tagStudy||panel==='inspect' && inspected==='rollBook') && teleported)closePanel(false);
+      else if((deck||tagStudy||panel==='inspect' && ['rollBook','hallClock'].includes(inspected)) && teleported)closePanel(false);
+      else if(panel==='inspect' && inspected==='hallClock' && !camera.lamp && !game.lights.entrance)closePanel(false);
       else if(deck && packet.action.startsWith('tape:'))refreshTape(result.notice);
       else if(result.notice && !(packet.action.startsWith('slip:') && panel && result.notice.startsWith('배치도')) &&
         !packet.action.startsWith('align:') && !(study?.fitting && packet.action.startsWith('fit:')) &&
@@ -995,6 +997,41 @@
   }
   let inspected='',tapeHiss,study=null,deck=null,tagStudy=null,inspectedPull;
   let registerStart=-Infinity;
+  let clockStart=null;
+  const clockSmudge='초침 끝에 묻은 검은 얼룩. 빛을 기울이면 가장자리가 갈라진다.';
+  function readClock(notice){
+    clockStart=null;
+    modal('inspect','멈춘 괘종시계','<div class="evidenceLine">현관　/　유리 안쪽의 글씨</div>'+
+      '<p>'+escapeHtml(notice)+'</p><p id="clockLine" class="evidenceBack" role="status">'+clockSmudge+'</p>'+
+      '<div class="row"><button data-do="tiltClock" id="tiltClock">비스듬히 비추기</button>'+
+      '<button data-do="close">물러서기　E</button></div>','evidence clockStudy');
+  }
+  function tiltClock(){
+    if(panel!=='inspect'||inspected!=='hallClock')return;
+    if(clockStart!==null){clockStart=null;return;}
+    clockStart=matchMedia('(prefers-reduced-motion: reduce)').matches?-Infinity:performance.now();
+  }
+  function clockCamera(spot,cropX,cropY){
+    // Ten marks on a motionless dial. This observation is independent of
+    // the real bell and keeps running while the solo simulation is paused.
+    const active=clockStart!==null;
+    const age=active?Math.max(0,performance.now()-clockStart):0;
+    const progress=(t,d)=>{const k=Math.max(0,Math.min(1,(age-t)/d));return k*k*(3-2*k);};
+    const focus=progress(0,540),ticks=Math.min(10,Math.floor(age/1000));
+    const shadow=ticks+(ticks<10?progress(ticks*1000+842,158):0);
+    const marks=age>=3200?2:age>=2000?1:0;
+    setText($('tiltClock'),active?'빛 거두기':'비스듬히 비추기');
+    setText($('clockLine'),!active?clockSmudge:
+      ticks===10?'그림자가 열 칸 만에 멎었다. 작은 발자국은 뒤축에 한 줄이 비었다.':
+      marks===2?'한 걸음 뒤에 또 하나. 내 신발과는 크기가 다르다.':
+      marks===1?'유리 안에 젖은 발자국이 찍혔다.':'붉은 초침은 그대론데 그림자만 움직인다.');
+    const ratio=innerHeight*cropY/(innerWidth*cropX);
+    const d=Math.max(.884-.424*focus,(.54-.12*focus)*ratio);
+    const side=.115*focus;
+    return {floor:1,x:spot.targetX-side,z:spot.targetZ+d,eyeHeight:spot.targetY-.195*(1-focus),
+      yaw:Math.PI-Math.atan2(side,d),pitch:0,lamp:camera.lamp,cropX,cropY,
+      regulator:{shift:shadow,marks}};
+  }
   function resetStudy(){
     const sheet=inspected.startsWith('seal')||inspected==='loanCard';
     study={sheet,flip:false,compare:0,turn:inspected==='chestPin'?.83:sheet?.04:inspected==='heart'?0:-.19,
@@ -1593,6 +1630,7 @@
     if(result.examined==='rollShoes'){showStudy(MYSTERY.shoeRecord(game));return;}
     study=null;
     inspected=result.examined;
+    if(inspected==='hallClock'){readClock(result.notice);return;}
     if(inspected==='pullNote')inspectedPull=WORLD.musicPulls[result.mount];
     clearTimeout(toastTimer);$('toast').textContent='';
     if(inspected==='rollTape'){recorder(result);return;}
@@ -1627,6 +1665,7 @@
     if(tagStudy)return tagCamera();
     const spot=WORLD.spots[inspected],small=innerWidth<=680;
     const cropX=small?1:.61,cropY=small?(deck&&innerHeight<=700?.44:.54):1;
+    if(inspected==='hallClock')return clockCamera(spot,cropX,cropY);
     if(inspected==='looseThread'){
       const d=Math.max(.425,.34*innerHeight*cropY/(innerWidth*cropX)),tilt=1.31;
       return {floor:1,x:spot.targetX,z:spot.targetZ+d*Math.cos(tilt),eyeHeight:spot.targetY+d*Math.sin(tilt),
@@ -2130,6 +2169,8 @@
   }
   function bellHud(clock){
     const phase=RULES.bellPhase(game,clock),cue=$('bellCue');
+    const strip=$('readingBell');
+    strip.hidden=!(session && phase && panel && !own().trapped && ['inspect','map','journal','pause','glass'].includes(panel));
     cue.hidden=!phase||own().trapped;
     if(cue.hidden)return;
     cue.setAttribute('data-phase',phase);
@@ -2149,6 +2190,11 @@
       call='발은 그대로. '+where+' 바닥에 물소리가 난다.';
     }else if(hall)call='종이 멎을 때까지 움직이지 마.';
     setText($('bellCall'),call);
+    if(!strip.hidden){
+      strip.setAttribute('data-phase',phase);
+      setText($('readingTime'),$('bellDetail').textContent);
+      setText($('readingCall'),clear?'종이 멎었다.':hall?'발을 움직이지 마.':'복도로 나가지 마.');
+    }
   }
   function lockerHint(clock){
     const e=game.lockup;
@@ -2342,6 +2388,7 @@
       case 'fieldMap':openMap();break;
       case 'fieldNotes':journal();break;
       case 'erasePair':pickRecord();break;
+      case 'tiltClock':tiltClock();break;
       case 'cue':passNote();break;
       case 'skipDeparture':if(panel==='departure')showConclusion();break;
       case 'turnTag':turnTag();break;
