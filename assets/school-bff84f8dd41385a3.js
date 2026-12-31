@@ -15508,8 +15508,19 @@ function createWashroomAudio(context, world, destination=context.destination) {
     }
     Object.assign(camera,next);
   }
+  // Isolated item previews have no world animation. Compare the sampled
+  // pose, including the moving half of the paper, after advancing closeUp.
+  function samePreview(next,previous){
+    if(!previous)return false;
+    for(const key in next){
+      if(next[key]===previous[key])continue;
+      if(key!=='sealFit' || !samePreview(next[key],previous[key]))return false;
+    }
+    return true;
+  }
+  let lastPreview=null;
   // A zero deadline forces the first frame after a view or surface change.
-  function invalidateScene(){frameAt=0;}
+  function invalidateScene(){frameAt=0;lastPreview=null;}
   function sceneSize(){
     const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight);
     const scale=Math.min(devicePixelRatio||1,quality==='normal'?1.25:.75,(quality==='normal'?1450:820)/Math.max(w,h));
@@ -15603,6 +15614,11 @@ function createWashroomAudio(context, world, destination=context.destination) {
     if(!game){camera.yaw=WORLD.title.yaw+Math.sin(t*.00014)*.028;camera.pitch=WORLD.title.pitch+Math.sin(t*.0002)*.004;}
     if(mixer)mixer.view.paMixer.phase=Math.min(1,Math.max(0,(t-mixer.started)/380));
     const view=mixer?mixer.view:calling?calling.view:instrument?instrument.camera:wiping?glassCamera():panel==='inspect'?closeUp():own()?.trapped?lockupCamera():camera;
+    if(view.study && !session && game?.mode==='solo'){
+      const seal=game.music.sealCode;
+      if(lastPreview && lastPreview.seal===seal && samePreview(view,lastPreview.view))return;
+      lastPreview={view,seal};
+    }else lastPreview=null;
     renderer.draw({...view,playerPose:reflectedPose(view)},game,
       instrument||wiping||calling||panel==='inspect'?[]:peers(1/frameRate),quality,game?gameTime(t):undefined);
   }
