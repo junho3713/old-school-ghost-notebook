@@ -586,6 +586,19 @@ body:has(#overlay:not([hidden]) :is(.departure,.departureEnd)) :is(header,.vigne
   .touchPad button { width: 44px; height: 44px; }
 }
 
+.previousRoom {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.7rem;
+  padding:.85rem; border:1px solid #a0b18b66; border-left:3px solid var(--acid);
+  background:#2c392966; color:#cfddcb;
+}
+.previousRoom b { margin-left:.3rem; font:700 1.1rem/1.5 monospace; letter-spacing:.08em; color:var(--acid); }
+.previousRoom button { min-height:44px; padding-inline:.75rem; }
+.previousRoom .errorText { flex-basis:100%; word-break:keep-all; margin:0; }
+@media (max-width:370px) {
+  .previousRoom { gap:.45rem; padding:.65rem; }
+  .previousRoom b { margin-left:0; font-size:1rem; }
+}
+
 /* An ink copy of the marks already seen on the fogged mirror. */
 #glassMemo {margin:.45rem 0 .7rem;clear:both;scroll-margin-top:5rem}
 #glassMemo summary {font:700 1rem/1.7 var(--serif);padding:.28rem 0;color:#693325}

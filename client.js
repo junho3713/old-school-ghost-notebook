@@ -13,7 +13,7 @@
   let quality = 'normal', sound = !previewMuted && readSound(), audioCtx, masterGain, suspendRequested=false;
   let pianoTrack, themeTrack, toastTimer, dayTimer, mapFloor = 2, selectedRoom = 'music';
   let lastPage='';
-  let showSounds = true, routes=false, drag = null, pendingLookup = false;
+  let showSounds = true, routes=false, drag = null, pendingLookup = false, reconnecting=null;
   let modelCell='', nextDrip=0, washroomTrack;
   let wiping=null;
   let instrument=null;
@@ -492,6 +492,9 @@
     pianoTrack.update(game.music,session ? game.tickAt : soloClock,t,inside,distance,.68*direction,transmission);
   }
   function setPanel(name) {
+    // An automatic lookup may finish inside the lobby. Closing it, choosing
+    // solo or looking at the map must never pull the player into a late room.
+    if(name!=='party')reconnecting=null;
     if(panel==='journal')clearGlassPage();
     invalidateScene();
     if(threadCues.length)stopThreadSound();
@@ -625,8 +628,10 @@
   }
   function home() {
     departure=null;
-    if(session)post('leave',{...session}).catch(()=>{});
-    try{sessionStorage.removeItem('old-school-session');}catch{}
+    if(session){
+      post('leave',{...session}).catch(()=>{});
+      forgetRoom();
+    }
     generation++;session=null;syncing=false;pending=[];retryPacket=null;seq=0;peerAway=false;netFail=0;game=null;seat='p1';camera={...WORLD.title};pianoTrack?.leave();
     clearTimeout(dayTimer);$('dayNotice').hidden=true;themeTrack?.reset();modelCell='';nextDrip=0;
     setPanel('home');$('toast').textContent='';sceneSize();showSlot();
@@ -719,15 +724,37 @@
     modal('end',title,'<p>'+(won?outcome:'구조할 동료가 남아 있지 않습니다. 새 탐사를 시작할 수 있습니다.')+'</p><div class="row"><button class="primary" data-do="home">제목 화면으로</button></div>',departure?'departureEnd':'');
     tone(won?392:98,.07,.8);
   }
-  function party(error='') {
+  const roomSlot='old-school-session';
+  function savedRoom(){
+    if(location.protocol==='file:' || document.documentElement?.dataset?.solo!==undefined)return null;
+    try{
+      const seat=JSON.parse(sessionStorage.getItem(roomSlot));
+      if(seat && ['p1','p2'].includes(seat.seat) && typeof seat.token==='string' && seat.token &&
+         typeof seat.code==='string' && seat.code)return seat;
+    }catch{}
+    return null;
+  }
+  function forgetRoom(){
+    try{sessionStorage.removeItem(roomSlot);}catch{}
+  }
+  const closedRoom=e=>[403,404,410].includes(e.status);
+  function party(error='',retry=false) {
+    clearTimeout(toastTimer);$('toast').textContent='';
     const localFile=location.protocol==='file:';
     if(session && game?.phase==='waiting') {
       modal('party','동료 기다리는 중','<p>같은 서버에 접속한 친구에게 이 방 코드를 알려주세요.</p><strong class="roomCode">'+escapeHtml(session.code)+'</strong><div class="row"><button data-do="copy">코드 복사</button><button data-do="home">나가기</button></div>');return;
     }
     const errorText=error?'<p class="errorText" role="alert">'+escapeHtml(error)+'</p>':'';
+    const saved=reconnecting||savedRoom();
+    const previous=saved?'<section class="previousRoom"><div>이전 방 <b>'+escapeHtml(saved.code)+'</b></div>'+
+      '<button type="button" class="primary" data-do="reconnect"'+(reconnecting?' disabled>연결 중…':'>다시 연결')+'</button>'+
+      (retry?errorText:'')+'</section>':'';
     const body=localFile?'<p>2인 협동은 서버 주소에서 열 수 있어요. 제공된 서버 ZIP을 풀고 <code>node server.cjs</code>를 실행한 뒤 표시된 주소로 접속하세요.</p><button class="primary" data-do="solo">혼자 탐사</button>':
-      '<p>한 사람이 방을 만들고 친구가 같은 주소에서 코드로 참가합니다.</p><button data-do="create" class="primary">방 만들기</button><hr class="divider"><label for="code">친구의 방 코드</label><form id="joinForm" class="row"><input id="code" required maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false"><button>참가</button></form>'+errorText;
-    modal('party','2인 협동',body);
+      '<p>한 사람이 방을 만들고 친구가 같은 주소에서 코드로 참가합니다.</p>'+
+      '<button data-do="create" class="'+(saved?'secondary':'primary')+'">방 만들기</button><hr class="divider">'+
+      '<label for="code">친구의 방 코드</label><form id="joinForm" class="row"><input id="code" required maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false"><button>참가</button></form>';
+    modal('party','2인 협동',previous+body+(retry&&saved?'':errorText));
+    if(reconnecting)dlg.querySelectorAll('form button,input,[data-do="create"]').forEach(b=>b.disabled=true);
   }
   async function post(path,body) {
     const response=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(9000)});
@@ -735,14 +762,17 @@
     if(!response.ok || data.error){const error=new Error(data.error||'서버 연결에 실패했습니다.');error.status=response.status;throw error;}return data;
   }
   async function enterRoom(join) {
-    if(pendingLookup)return;
-    const epoch=generation,code=($('code')?.value||'').trim().toUpperCase();pendingLookup=true;
-    dlg.querySelectorAll('form button,[data-do="create"]').forEach(b=>b.disabled=true);
+    if(pendingLookup||reconnecting)return;
+    const epoch=generation,code=($('code')?.value||'').trim().toUpperCase();
+    // The seat is already occupied. Joining it again would give a full-room error.
+    if(join && code && savedRoom()?.code.toUpperCase()===code)return resumeRoom();
+    pendingLookup=true;
+    dlg.querySelectorAll('form button,[data-do="create"],[data-do="reconnect"]').forEach(b=>b.disabled=true);
     try{
       wakeAudio();const result=await post(join?'join':'create',join?{code}:{});
       if(epoch!==generation||panel!=='party')return;
-      session={code:result.code,token:result.token};seat=result.id;game=result.state;copyPose(own());
-      try{sessionStorage.setItem('old-school-session',JSON.stringify({...session,seat}));}catch{}
+      session={code:result.code,token:result.token};seat=result.id;game=result.state;peerAway=Boolean(result.peerAway);copyPose(own());
+      try{sessionStorage.setItem(roomSlot,JSON.stringify({...session,seat}));}catch{}
       if(game.phase==='waiting')party();else{setPanel('');hud(true);showDay();toast('동료와 연결되었습니다. 화면을 클릭해 탐사를 시작하세요.');}
     }catch(e){if(epoch===generation&&panel==='party')party(e.message);}
     finally{pendingLookup=false;}
@@ -839,7 +869,7 @@
       if(!panel && !teleported && previous.day===1 && !previous.items.heart && game.items.heart && !result.examined)
         toast('동료가 심장을 찾았다. 배치도(M)에 공구 쪽지 두 장이 끼워졌다.');
       if(game.phase==='won'||game.phase==='lost')ending();hud(true);
-    }catch(e){if(epoch===generation && [403,404,410].includes(e.status)){home();party('방이 닫혔습니다. 새 방에서 다시 만날 수 있습니다.');}
+    }catch(e){if(epoch===generation && closedRoom(e)){home();party('방이 닫혔습니다. 새 방에서 다시 만날 수 있습니다.');}
       else if(epoch===generation && (!netFail++||packet.action))toast(e.message||'서버 응답을 기다리고 있습니다.');}
     finally{
       if(epoch===generation){
@@ -2505,6 +2535,7 @@
     if(b.dataset.floor){mapFloor=Number(b.dataset.floor);selectedRoom=WORLD.floors[mapFloor].rooms[0].id;openMap(false);return;}
     if(b.dataset.room){selectedRoom=b.dataset.room;openMap(false);return;}
     switch(b.dataset.do){
+      case 'reconnect':resumeRoom();break;
       case 'fieldMap':openMap();break;
       case 'fieldNotes':journal();break;
       case 'erasePair':pickRecord();break;
@@ -2927,17 +2958,34 @@
   }
   function graphicError(message){$('hardError').hidden=false;$('hardError').textContent=message;$('solo').disabled=true;$('party').disabled=true;}
   async function resumeRoom(){
-    if(location.protocol==='file:' || document.documentElement?.dataset?.solo!==undefined)return;
-    let saved;try{saved=JSON.parse(sessionStorage.getItem('old-school-session')||'null');}catch{}
-    if(!saved?.token)return;
-    const epoch=generation;
+    if(game || reconnecting || pendingLookup || (panel!=='home' && panel!=='party'))return;
+    const saved=savedRoom();
+    if(!saved)return;
+    reconnecting=saved;
+    if(panel==='party')party();
+    let result;
     try{
-      const result=await post('sync',{code:saved.code,token:saved.token});
-      if(generation!==epoch || panel!=='home')return;
-      if(!result.state?.players[saved.seat])return;
-      session={code:saved.code,token:saved.token};seq=result.lastSeq??Date.now()*10;seat=saved.seat;game=result.state;copyPose(own());
-      if(game.phase==='waiting')party();else if(game.phase==='active'){setPanel('');hud(true);toast('협동 방에 다시 연결했습니다.');}else ending();
-    }catch{}
+      result=await post('sync',{code:saved.code,token:saved.token});
+      if(!result.state?.players?.[saved.seat])throw new Error('Missing room seat');
+    }catch(e){
+      if(reconnecting!==saved)return;
+      reconnecting=null;
+      const closed=closedRoom(e);
+      if(closed)forgetRoom();
+      const message=closed?'이전 방이 닫혔거나 참가 정보가 만료되었습니다.':
+        panel==='party'?'서버에 연결하지 못했습니다. 잠시 후 다시 시도하세요.':
+        '협동 방에 연결하지 못했습니다. 2인 협동에서 다시 연결할 수 있습니다.';
+      if(panel==='party')party(message,!closed);else toast(message);
+      return;
+    }
+    if(reconnecting!==saved)return;
+    reconnecting=null;
+    session={code:saved.code,token:saved.token};seq=result.lastSeq??Date.now()*10;
+    seat=saved.seat;game=result.state;peerAway=Boolean(result.peerAway);copyPose(own());
+    if(game.phase==='waiting')party();
+    else if(game.phase==='active'){
+      setPanel('');hud(true);toast(own().trapped?captureHint():'협동 방에 다시 연결했습니다.');
+    }else ending();
   }
   window.addEventListener('resize',sceneSize);
   window.addEventListener('focus',invalidateScene);

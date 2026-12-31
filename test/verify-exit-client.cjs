@@ -22,8 +22,10 @@ function atModel(mode='solo'){
   assert.equal(RULES.context(s,'p1').target,'mannequin');
   return s;
 }
-function browser({saved=atExit(),room,reduced=false}={}){
+function browser({saved=atExit(),room,reduced=false,seat='p1',defer=false,pages=false}={}){
   const nodes=new Map(),events=new Map(),storage=new Map(),draws=[],requests=[];
+  const tab=new Map();
+  if(room)tab.set('old-school-session',JSON.stringify({seat,code:'AB235',token:'seat-only'}));
   if(saved)storage.set(slot,JSON.stringify(saved));
   let now=0,next;
   function el(id){
@@ -35,16 +37,24 @@ function browser({saved=atExit(),room,reduced=false}={}){
   const listen=(name,fn)=>events.set(name,fn),emit=name=>events.get(name)();
   const document={hidden:false,getElementById:el,querySelectorAll:()=>[],addEventListener:listen,
     exitPointerLock(){this.pointerLockElement=null;emit('pointerlockchange');}};
+  if(pages)document.documentElement={dataset:{solo:''}};
   const env={WORLD,RULES,MYSTERY,document,window:{addEventListener:listen},
     location:{protocol:room?'https:':'file:',search:'?muted=1'},URLSearchParams,AbortSignal,
     performance:{now:()=>now},innerWidth:960,innerHeight:540,devicePixelRatio:1,
     localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
-    sessionStorage:{getItem:()=>room?JSON.stringify({seat:'p1',code:'room',token:'test'}):null,removeItem:noop},
+    sessionStorage:{getItem:k=>tab.get(k)??null,setItem:(k,v)=>tab.set(k,v),removeItem:k=>tab.delete(k)},
     matchMedia:q=>({matches:reduced&&q.includes('prefers-reduced-motion')}),setTimeout:noop,clearTimeout:noop,
     async fetch(path,init){
-      const packet=JSON.parse(init.body);requests.push({path,packet});
-      const reply=packet.action?RULES.step(room,'p1',packet.pose,packet.action,room.tickAt+100):{};
-      return {ok:true,json:async()=>({...reply,state:MYSTERY.view(room,'p1')})};
+      const packet=JSON.parse(init.body),request={path,packet};requests.push(request);
+      if(defer && path==='/api/sync' && !packet.seq){
+        const {promise,resolve,reject}=Promise.withResolvers();
+        request.fail=reject;
+        request.reply=(status=200,extra={})=>resolve({ok:status===200,status,
+          json:async()=>status===200?{state:MYSTERY.view(room,seat),...extra}:{error:'room unavailable'}});
+        return promise;
+      }
+      const reply=packet.action?RULES.step(room,seat,packet.pose,packet.action,room.tickAt+100):{};
+      return {ok:true,json:async()=>({...reply,state:MYSTERY.view(room,seat)})};
     },
     requestAnimationFrame(fn){assert(!next);next=fn;},
     createSchoolRenderer:()=>({draw(view,game,peers,quality,clock){
@@ -54,12 +64,72 @@ function browser({saved=atExit(),room,reduced=false}={}){
   const hook='globalThis.qa={peek:()=>({panel,game}),ending,sync};';
   vm.runInNewContext(client.replace(insert,hook+insert),env);
   if(!room)el(saved?'continueSolo':'solo').onclick();
-  return {...env.qa,el,document,emit,draws,requests,storage,
+  return {...env.qa,el,document,emit,draws,requests,storage,tab,
+    join(code){el('code').value=code;events.get('dialogsubmit')({target:{id:'joinForm'},preventDefault:noop});},
     frame(t){now=t;const f=next;next=null;f(t);},
     key(code,repeat=false){events.get('keydown')({code,key:code,repeat,target:{tagName:'BODY',dataset:{}},preventDefault:noop});},
     choose(action){events.get('dialogclick')({target:{closest:()=>({dataset:{do:action}})}});},
     hide(hidden){document.hidden=hidden;emit('visibilitychange');}};
 }
+
+test('opening the lobby during refresh accepts one guest reconnect and the server sequence',async()=>{
+  const room=atModel('coop'),b=browser({room,seat:'p2',defer:true});
+  const solo=b.storage.get(slot);
+  b.el('party').onclick();
+  assert.match(b.el('dialog').innerHTML,/AB235.*disabled>연결 중/);
+  assert(!b.el('dialog').innerHTML.includes('seat-only'));
+  b.choose('reconnect');b.choose('create');b.join('AB235');
+  assert.equal(b.requests.length,1);
+  b.requests[0].reply(200,{lastSeq:431,peerAway:true});await flush();
+  assert.equal(b.peek().panel,'');assert.equal(b.peek().game.mode,'coop');
+  assert.match(b.el('partner').textContent,/동료 연결/);
+  await b.sync();
+  assert.equal(b.requests[1].packet.seq,432);
+  assert.equal(b.requests[1].packet.pose.x,room.players.p2.x);
+  assert.equal(b.storage.get(slot),solo);
+  b.choose('home');assert.equal(b.requests.at(-1).path,'/api/leave');
+  assert(!b.tab.has('old-school-session'));
+});
+test('a returning host sees the existing code until the other player arrives',async()=>{
+  const room=RULES.create('coop',1000),b=browser({room,defer:true});
+  b.el('party').onclick();b.requests[0].reply();await flush();
+  assert.match(b.el('dialog').innerHTML,/동료 기다리는 중.*AB235/);
+  assert.doesNotMatch(b.el('dialog').innerHTML,/joinForm|data-do="reconnect"/);
+  RULES.addPlayer(room,1200);await b.sync();
+  assert.equal(b.peek().game.phase,'active');assert.equal(b.peek().panel,'');
+  assert.deepEqual(b.requests.map(r=>r.path),['/api/sync','/api/sync']);
+});
+test('a transient failure keeps the original seat available by button or matching code, even in a locker',async()=>{
+  const room=atModel('coop'),b=browser({room,defer:true});
+  b.requests[0].fail(new Error('offline'));await flush();
+  assert.match(b.el('toast').textContent,/2인 협동/);
+  b.el('party').onclick();b.choose('reconnect');
+  b.requests[1].reply(503);await flush();
+  assert.match(b.el('dialog').innerHTML,/다시 시도.*<\/section>/);
+  assert(b.tab.has('old-school-session'));
+  b.join(' ab235 ');room.players.p1.trapped=true;
+  b.requests[2].reply();await flush();
+  assert.equal(b.peek().panel,'');assert.match(b.el('toast').textContent,/사물함/);
+  assert(b.requests.every(r=>r.path==='/api/sync' && r.packet.token==='seat-only' && !r.packet.action));
+});
+test('a closed lobby ignores late replies and expired seats cannot hide the normal join form',async()=>{
+  for(const code of [403,404,410]){
+    const b=browser({room:atModel('coop'),defer:true});
+    b.el('party').onclick();b.choose('close');b.el('party').onclick();b.choose('reconnect');
+    b.requests[0].reply();await flush();
+    assert.equal(b.peek().panel,'party');assert.equal(b.peek().game,null);
+    b.requests[1].reply(code);await flush();
+    assert(!b.tab.has('old-school-session'));assert.match(b.el('dialog').innerHTML,/joinForm.*만료/);
+    assert.doesNotMatch(b.el('dialog').innerHTML,/data-do="reconnect"/);
+    b.join('AB235');assert.equal(b.requests.at(-1).path,'/api/join');await flush();
+  }
+});
+test('solo play cannot be interrupted by a late room, and the public solo build never attempts a lookup',async()=>{
+  const room=atModel('coop'),b=browser({room,defer:true});
+  b.el('continueSolo').onclick();b.requests[0].reply();await flush();
+  assert.equal(b.peek().game.mode,'solo');assert(b.tab.has('old-school-session'));
+  assert.equal(browser({room,defer:true,pages:true}).requests.length,0);
+});
 
 test('a real science seal saves the entrance first, then shows both captions over 3.8 seconds',()=>{
   const b=browser({saved:atModel()});
